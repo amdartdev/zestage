@@ -65,9 +65,22 @@ class _StudioShellState extends State<StudioShell> {
   // Selection state for character-level formatting
   TextSelection _currentSelection = const TextSelection.collapsed(offset: -1);
   String? _selectionSlideId;
+  int? _selectionSlideIndex;
+
+  ProjectionSlide? get _selectedVerseSlide {
+    final item = _currentPlaylistItem;
+    if (item == null || item.slides.isEmpty) return null;
+    if (_selectionSlideIndex != null &&
+        _selectionSlideIndex! >= 0 &&
+        _selectionSlideIndex! < item.slides.length) {
+      return item.slides[_selectionSlideIndex!];
+    }
+    final slideIdx = _activeSlideIndex.clamp(0, item.slides.length - 1);
+    return item.slides[slideIdx];
+  }
 
   bool get _hasActiveSelection {
-    final slide = _currentSlide;
+    final slide = _selectedVerseSlide;
     return slide != null &&
         _selectionSlideId == slide.id &&
         _currentSelection.isValid &&
@@ -77,7 +90,7 @@ class _StudioShellState extends State<StudioShell> {
 
   String get _selectedTextSnippet {
     if (!_hasActiveSelection) return '';
-    final slide = _currentSlide;
+    final slide = _selectedVerseSlide;
     if (slide == null) return '';
     final clean = ChordParser.stripChords(slide.body);
     final rawStart = _currentSelection.start;
@@ -91,7 +104,7 @@ class _StudioShellState extends State<StudioShell> {
 
   bool _selectionHasType(EmphasisType type) {
     if (!_hasActiveSelection) return false;
-    final slide = _currentSlide;
+    final slide = _selectedVerseSlide;
     if (slide == null) return false;
     final clean = ChordParser.stripChords(slide.body);
     final rawStart = _currentSelection.start;
@@ -107,7 +120,7 @@ class _StudioShellState extends State<StudioShell> {
 
   Color? get _selectionTextColor {
     if (!_hasActiveSelection) return null;
-    final slide = _currentSlide;
+    final slide = _selectedVerseSlide;
     if (slide == null) return null;
     final clean = ChordParser.stripChords(slide.body);
     final rawStart = _currentSelection.start;
@@ -136,7 +149,8 @@ class _StudioShellState extends State<StudioShell> {
     EmphasisType type, {
     Color? color,
   }) {
-    final slide = _currentSlide;
+    final slide = _selectedVerseSlide;
+    final targetSlideIndex = _selectionSlideIndex ?? _activeSlideIndex;
     if (slide == null || !_hasActiveSelection) return;
 
     final cleanText = ChordParser.stripChords(slide.body);
@@ -206,13 +220,16 @@ class _StudioShellState extends State<StudioShell> {
     }
 
     final updatedSlide = slide.copyWith(annotations: existingAnnotations);
-    _playlist.updateSlide(_activeItemIndex, _activeSlideIndex, updatedSlide);
-    widget.hub.projectSlide(updatedSlide);
+    _playlist.updateSlide(_activeItemIndex, targetSlideIndex, updatedSlide);
+    if (targetSlideIndex == _activeSlideIndex) {
+      widget.hub.projectSlide(updatedSlide);
+    }
     setState(() {});
   }
 
   void _clearSelectionFormatting() {
-    final slide = _currentSlide;
+    final slide = _selectedVerseSlide;
+    final targetSlideIndex = _selectionSlideIndex ?? _activeSlideIndex;
     if (slide == null || !_hasActiveSelection) return;
 
     final cleanText = ChordParser.stripChords(slide.body);
@@ -227,8 +244,10 @@ class _StudioShellState extends State<StudioShell> {
     }).toList();
 
     final updatedSlide = slide.copyWith(annotations: remaining);
-    _playlist.updateSlide(_activeItemIndex, _activeSlideIndex, updatedSlide);
-    widget.hub.projectSlide(updatedSlide);
+    _playlist.updateSlide(_activeItemIndex, targetSlideIndex, updatedSlide);
+    if (targetSlideIndex == _activeSlideIndex) {
+      widget.hub.projectSlide(updatedSlide);
+    }
     setState(() {});
   }
 
@@ -236,6 +255,7 @@ class _StudioShellState extends State<StudioShell> {
     setState(() {
       _currentSelection = const TextSelection.collapsed(offset: -1);
       _selectionSlideId = null;
+      _selectionSlideIndex = null;
     });
   }
 
@@ -250,6 +270,7 @@ class _StudioShellState extends State<StudioShell> {
       _customTextColor = null;
       _currentSelection = const TextSelection.collapsed(offset: -1);
       _selectionSlideId = null;
+      _selectionSlideIndex = null;
     });
     final slide = _currentSlide;
     if (slide != null && slide.annotations.isNotEmpty) {
@@ -1954,122 +1975,198 @@ class _StudioShellState extends State<StudioShell> {
                     children: List.generate(currentItem.slides.length, (idx) {
                       final slide = currentItem.slides[idx];
                       final isSelectedSlide = _activeSlideIndex == idx;
+                      final isSlideWithSelection = _selectionSlideId == slide.id;
+                      final cleanVerseText = ChordParser.stripChords(slide.body);
+                      final verseSegments = sliceTextWithAnnotations(cleanVerseText, slide.annotations);
 
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 8),
-                        child: InkWell(
-                          onTap: () => _selectSlide(idx),
-                          borderRadius: BorderRadius.circular(10),
-                          child: Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: isSelectedSlide ? StudioColors.bannerGreen : StudioColors.panel,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: isSelectedSlide
-                                    ? StudioColors.lime.withValues(alpha: 0.8)
-                                    : StudioColors.borderLight,
-                                width: isSelectedSlide ? 1.5 : 1,
-                              ),
-                              boxShadow: isSelectedSlide
-                                  ? [
-                                      BoxShadow(
-                                        color: StudioColors.lime.withValues(alpha: 0.1),
-                                        blurRadius: 8,
-                                        offset: const Offset(0, 2),
-                                      ),
-                                    ]
-                                  : null,
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: isSelectedSlide ? StudioColors.bannerGreen : StudioColors.panel,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: isSlideWithSelection
+                                  ? StudioColors.lime
+                                  : (isSelectedSlide
+                                      ? StudioColors.lime.withValues(alpha: 0.8)
+                                      : StudioColors.borderLight),
+                              width: (isSelectedSlide || isSlideWithSelection) ? 1.5 : 1,
                             ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Row(
-                                  children: [
-                                    Text(
-                                      (idx + 1).toString().padLeft(2, '0'),
-                                      style: TextStyle(
-                                        fontFamily: 'JetBrains Mono',
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.bold,
-                                        color: isSelectedSlide ? StudioColors.lime : StudioColors.textMuted,
-                                      ),
+                            boxShadow: isSelectedSlide
+                                ? [
+                                    BoxShadow(
+                                      color: StudioColors.lime.withValues(alpha: 0.1),
+                                      blurRadius: 8,
+                                      offset: const Offset(0, 2),
                                     ),
-                                    const SizedBox(width: 14),
-                                    Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          slide.stanzaTag ?? 'SLIDE ${idx + 1}',
-                                          style: TextStyle(
-                                            fontSize: 9.5,
-                                            fontWeight: FontWeight.w800,
-                                            letterSpacing: 0.6,
-                                            color: isSelectedSlide ? const Color(0xFF6EE7B7) : StudioColors.textSecondary,
+                                  ]
+                                : null,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              // Top Bar: Verse number + Stanza tag + Cue / Preview status button
+                              InkWell(
+                                onTap: () => _selectSlide(idx),
+                                borderRadius: BorderRadius.circular(6),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 2),
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Text(
+                                            (idx + 1).toString().padLeft(2, '0'),
+                                            style: TextStyle(
+                                              fontFamily: 'JetBrains Mono',
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.bold,
+                                              color: isSelectedSlide ? StudioColors.lime : StudioColors.textMuted,
+                                            ),
                                           ),
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text.rich(
-                                          TextSpan(
-                                            children: sliceTextWithAnnotations(
-                                              ChordParser.stripChords(slide.body.split('\n').take(2).join('\n')),
-                                              slide.annotations,
-                                            ).map((seg) {
-                                              return TextSpan(
-                                                text: seg.text,
+                                          const SizedBox(width: 10),
+                                          Text(
+                                            slide.stanzaTag ?? 'SLIDE ${idx + 1}',
+                                            style: TextStyle(
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.w800,
+                                              letterSpacing: 0.6,
+                                              color: isSelectedSlide ? const Color(0xFF6EE7B7) : StudioColors.textSecondary,
+                                            ),
+                                          ),
+                                          if (isSlideWithSelection && _hasActiveSelection) ...[
+                                            const SizedBox(width: 8),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                              decoration: BoxDecoration(
+                                                color: StudioColors.deepGreen,
+                                                borderRadius: BorderRadius.circular(4),
+                                                border: Border.all(color: StudioColors.lime.withValues(alpha: 0.6)),
+                                              ),
+                                              child: const Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Icon(Icons.format_paint, size: 10, color: StudioColors.lime),
+                                                  SizedBox(width: 3),
+                                                  Text(
+                                                    'Selecting',
+                                                    style: TextStyle(
+                                                      fontSize: 9,
+                                                      fontWeight: FontWeight.bold,
+                                                      color: StudioColors.lime,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                      if (isSelectedSlide)
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                          decoration: BoxDecoration(
+                                            color: StudioColors.deepGreenBorder,
+                                            borderRadius: BorderRadius.circular(6),
+                                            border: Border.all(color: StudioColors.lime.withValues(alpha: 0.4)),
+                                          ),
+                                          child: const Row(
+                                            children: [
+                                              Text(
+                                                'In preview',
                                                 style: TextStyle(
-                                                  fontSize: 12,
-                                                  fontWeight: seg.isBold
-                                                      ? FontWeight.bold
-                                                      : (isSelectedSlide ? FontWeight.bold : FontWeight.w500),
-                                                  fontStyle: seg.isItalic ? FontStyle.italic : FontStyle.normal,
-                                                  decoration: TextDecoration.combine([
-                                                    if (seg.isUnderlined) TextDecoration.underline,
-                                                    if (seg.isStrikethrough) TextDecoration.lineThrough,
-                                                  ]),
-                                                  color: seg.foregroundColor ??
-                                                      (isSelectedSlide ? Colors.white : const Color(0xFFCBD5E1)),
-                                                  backgroundColor: seg.isHighlighted
-                                                      ? (seg.highlightColor ??
-                                                          const Color(StudioColors.highlightGoldArgb).withValues(alpha: 0.35))
-                                                      : null,
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: StudioColors.lime,
                                                 ),
-                                              );
-                                            }).toList(),
+                                              ),
+                                              SizedBox(width: 4),
+                                              Icon(Icons.play_arrow, size: 12, color: StudioColors.lime),
+                                            ],
                                           ),
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(height: 1.3),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                                if (isSelectedSlide)
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                    decoration: BoxDecoration(
-                                      color: StudioColors.deepGreenBorder,
-                                      borderRadius: BorderRadius.circular(6),
-                                      border: Border.all(color: StudioColors.lime.withValues(alpha: 0.4)),
-                                    ),
-                                    child: const Row(
-                                      children: [
-                                        Text(
-                                          'In preview',
-                                          style: TextStyle(
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.bold,
-                                            color: StudioColors.lime,
+                                        )
+                                      else
+                                        InkWell(
+                                          onTap: () => _selectSlide(idx),
+                                          borderRadius: BorderRadius.circular(4),
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                            decoration: BoxDecoration(
+                                              color: StudioColors.card,
+                                              borderRadius: BorderRadius.circular(4),
+                                              border: Border.all(color: StudioColors.borderLight),
+                                            ),
+                                            child: const Row(
+                                              children: [
+                                                Text(
+                                                  'Cue',
+                                                  style: TextStyle(
+                                                    fontSize: 10,
+                                                    color: StudioColors.textSecondary,
+                                                  ),
+                                                ),
+                                                SizedBox(width: 3),
+                                                Icon(Icons.arrow_forward, size: 10, color: StudioColors.textSecondary),
+                                              ],
+                                            ),
                                           ),
                                         ),
-                                        SizedBox(width: 4),
-                                        Icon(Icons.play_arrow, size: 12, color: StudioColors.lime),
-                                      ],
-                                    ),
+                                    ],
                                   ),
-                              ],
-                            ),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              // Selectable Verse Body Text
+                              SelectableText.rich(
+                                TextSpan(
+                                  children: verseSegments.map((seg) {
+                                    return TextSpan(
+                                      text: seg.text,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: seg.isBold
+                                            ? FontWeight.bold
+                                            : (isSelectedSlide ? FontWeight.w600 : FontWeight.w400),
+                                        fontStyle: seg.isItalic ? FontStyle.italic : FontStyle.normal,
+                                        decoration: TextDecoration.combine([
+                                          if (seg.isUnderlined) TextDecoration.underline,
+                                          if (seg.isStrikethrough) TextDecoration.lineThrough,
+                                        ]),
+                                        color: seg.foregroundColor ??
+                                            (isSelectedSlide ? Colors.white : const Color(0xFFCBD5E1)),
+                                        backgroundColor: seg.isHighlighted
+                                            ? (seg.highlightColor ??
+                                                const Color(StudioColors.highlightGoldArgb).withValues(alpha: 0.35))
+                                            : null,
+                                      ),
+                                    );
+                                  }).toList(),
+                                ),
+                                cursorColor: StudioColors.lime,
+                                showCursor: false,
+                                style: const TextStyle(height: 1.4),
+                                onSelectionChanged: (selection, cause) {
+                                  setState(() {
+                                    if (selection.isValid &&
+                                        !selection.isCollapsed &&
+                                        selection.start != selection.end) {
+                                      _currentSelection = selection;
+                                      _selectionSlideId = slide.id;
+                                      _selectionSlideIndex = idx;
+                                      _activeSlideIndex = idx;
+                                      widget.hub.projectSlide(slide);
+                                    } else if (_selectionSlideId == slide.id) {
+                                      _currentSelection = const TextSelection.collapsed(offset: -1);
+                                      _selectionSlideId = null;
+                                      _selectionSlideIndex = null;
+                                    }
+                                  });
+                                },
+                              ),
+                            ],
                           ),
                         ),
                       );
@@ -2716,10 +2813,8 @@ class _StudioShellState extends State<StudioShell> {
             ],
           ),
           border: Border.all(
-            color: _hasActiveSelection
-                ? StudioColors.lime.withValues(alpha: 0.6)
-                : const Color(0xFF163624),
-            width: _hasActiveSelection ? 1.5 : 1,
+            color: const Color(0xFF163624),
+            width: 1,
           ),
           boxShadow: [
             BoxShadow(
@@ -2738,62 +2833,32 @@ class _StudioShellState extends State<StudioShell> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  // Top Row: PREVIEW Badge & Selection Cue
+                  // Top Row: PREVIEW Badge
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: const Color(0xD90D2216),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: StudioColors.lime.withValues(alpha: 0.4)),
-                            ),
-                            child: const Row(
-                              children: [
-                                Icon(Icons.circle, size: 6, color: StudioColors.lime),
-                                SizedBox(width: 5),
-                                Text(
-                                  'PREVIEW',
-                                  style: TextStyle(
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.bold,
-                                    letterSpacing: 0.6,
-                                    color: StudioColors.lime,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (_hasActiveSelection) ...[
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: const Color(0xE614281E),
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(color: StudioColors.lime),
-                              ),
-                              child: Row(
-                                children: [
-                                  const Icon(Icons.touch_app_rounded, size: 11, color: StudioColors.lime),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    'SELECTED: "$_selectedTextSnippet"',
-                                    style: const TextStyle(
-                                      fontSize: 9.5,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: 0.5,
-                                      color: StudioColors.lime,
-                                    ),
-                                  ),
-                                ],
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: const Color(0xD90D2216),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: StudioColors.lime.withValues(alpha: 0.4)),
+                        ),
+                        child: const Row(
+                          children: [
+                            Icon(Icons.circle, size: 6, color: StudioColors.lime),
+                            SizedBox(width: 5),
+                            Text(
+                              'PREVIEW',
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 0.6,
+                                color: StudioColors.lime,
                               ),
                             ),
                           ],
-                        ],
+                        ),
                       ),
                       if (slide != null && slide.annotations.isNotEmpty)
                         InkWell(
@@ -2830,29 +2895,13 @@ class _StudioShellState extends State<StudioShell> {
                     ],
                   ),
 
-                  // Center Worship Lyrics (Selectable)
+                  // Center Worship Lyrics (Non-selectable Presentation Canvas)
                   Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      SelectableText.rich(
+                      Text.rich(
                         TextSpan(children: textSpans),
                         textAlign: _textAlign,
-                        cursorColor: StudioColors.lime,
-                        showCursor: false,
-                        onSelectionChanged: (selection, cause) {
-                          if (slide == null) return;
-                          setState(() {
-                            if (selection.isValid &&
-                                !selection.isCollapsed &&
-                                selection.start != selection.end) {
-                              _currentSelection = selection;
-                              _selectionSlideId = slide.id;
-                            } else {
-                              _currentSelection = const TextSelection.collapsed(offset: -1);
-                              _selectionSlideId = null;
-                            }
-                          });
-                        },
                       ),
                       const SizedBox(height: 12),
                       // Song Caption with Lime Accent Underline

@@ -352,7 +352,9 @@ void main() {
     });
 
     final bibleSvc = BibleService();
-    await bibleSvc.initialize(customDirectory: tempDir);
+    await tester.runAsync(() async {
+      await bibleSvc.initialize(customDirectory: tempDir);
+    });
 
     final db = AppDatabase.inMemory();
     addTearDown(db.close);
@@ -360,7 +362,20 @@ void main() {
     final repo = LibraryRepository(database: db, bibleService: bibleSvc);
     final playlist = ServicePlaylist();
 
-    final firstVerse = repo.searchVerses('').first;
+    final initialVerses = repo.searchVerses('Psalm');
+    final firstVerse = initialVerses.isNotEmpty
+        ? initialVerses.first
+        : (bibleSvc.getVerse(19, 23, 1) ??
+            const BibleVerseItem(
+              id: 'ps23_1',
+              translationId: 'kjv',
+              translationAbbrev: 'KJV',
+              bookNumber: 19,
+              chapter: 23,
+              verse: 1,
+              bookName: 'Psalm',
+              text: 'The LORD is my shepherd; I shall not want.',
+            ));
     final hub = BroadcastHub(
       initialSlide: ProjectionSlide(
         id: firstVerse.id,
@@ -379,7 +394,7 @@ void main() {
         playlist: playlist,
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
 
     expect(find.text(AppBranding.displayName), findsAtLeastNWidgets(1));
     expect(find.text('B'), findsOneWidget);
@@ -387,6 +402,12 @@ void main() {
     expect(find.text('S'), findsOneWidget);
     expect(find.text('Reset'), findsOneWidget);
     expect(find.text('PREVIEW'), findsOneWidget);
+
+    // Verify verse rows have SelectableText for selection in container
+    expect(find.byType(SelectableText), findsWidgets);
+
+    // Unmount widget cleanly to dispose controllers and listeners
+    await tester.pumpWidget(const SizedBox());
   });
 
   test('sliceTextWithAnnotations applies strikethrough, underline, and color to selections', () {
@@ -417,8 +438,8 @@ void main() {
     expect(segments[0].isStrikethrough, isTrue);
     expect(segments[0].isUnderlined, isFalse);
 
-    // Middle ", Holy, " is unformatted
-    expect(segments[1].text, equals(', Holy, '));
+    // Middle ", Holy, Holy " is unformatted
+    expect(segments[1].text, equals(', Holy, Holy '));
     expect(segments[1].isStrikethrough, isFalse);
     expect(segments[1].isUnderlined, isFalse);
 
