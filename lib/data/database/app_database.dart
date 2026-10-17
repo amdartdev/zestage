@@ -49,7 +49,7 @@ class AppDatabase {
   }
 
   void close() {
-    _db.dispose();
+    _db.close();
   }
 
   void _createTables() {
@@ -279,8 +279,8 @@ class AppDatabase {
         }
       }
 
-      insertSongStmt.dispose();
-      insertVerseStmt.dispose();
+      insertSongStmt.close();
+      insertVerseStmt.close();
       _db.execute('COMMIT;');
     } catch (e) {
       _db.execute('ROLLBACK;');
@@ -406,7 +406,7 @@ class AppDatabase {
       );
     }
 
-    verseStmt.dispose();
+    verseStmt.close();
     return songs;
   }
 

@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../broadcast/broadcast_hub.dart';
 import '../core/config/app_branding.dart';
 import '../core/theme/studio_theme.dart';
@@ -11,13 +12,10 @@ import '../data/importers/vpc_importer.dart';
 import '../domain/models/bible_models.dart';
 import '../domain/models/projection_slide.dart';
 import '../domain/models/service_playlist.dart';
-import '../domain/models/slide_style.dart';
 import '../domain/models/song_models.dart';
-import '../rendering/canvas/virtual_slide_canvas.dart';
-import 'live_monitor_panel/interactive_verse_preview.dart';
 
-/// Main 3-Pane Producer Studio Interface with Instant FTS5 Search,
-/// Physical Bible File Engine, and Live Service Schedule.
+/// Main Broadcast Studio Console for Zestage, implementing the
+/// "Sanctuary Live Deck" modern dark broadcast ergonomics.
 class StudioShell extends StatefulWidget {
   final BroadcastHub hub;
   final LibraryRepository repository;
@@ -37,11 +35,31 @@ class StudioShell extends StatefulWidget {
 }
 
 class _StudioShellState extends State<StudioShell> {
+  // Navigation & View state
+  int _activeRailIndex = 0; // 0 = Service, 1 = Library, 2 = Media, 3 = Team
+  int _selectedLibraryTab = 0; // 0 = Scripture, 1 = Songs, 2 = Media
+  int _viewMode = 0; // 0 = Slides, 1 = Stage
+  bool _isBroadcasting = false;
+
+  // Search & Content state
   String _searchQuery = '';
-  int _selectedLibraryTab = 0; // 0 = Scripture, 1 = Songs, 2 = Service Order
-  SongItem? _selectedSong;
+  final TextEditingController _searchController = TextEditingController();
   late final ServicePlaylist _playlist;
   late final BibleService _bibleService;
+
+  // Active Presentation state
+  int _activeItemIndex = 1; // Default to Great Are You Lord
+  int _activeSlideIndex = 0; // Default to Verse 1
+  SongItem? _selectedSong;
+
+  // Slide Styler / Formatting Toolbar state
+  String _fontFamily = 'Cormorant Garamond';
+  double _fontSize = 32.0;
+  bool _isBold = true;
+  bool _isItalic = false;
+  bool _isStrikethrough = false;
+  TextAlign _textAlign = TextAlign.center;
+  Color? _customTextColor;
 
   @override
   void initState() {
@@ -49,72 +67,253 @@ class _StudioShellState extends State<StudioShell> {
     _bibleService = widget.bibleService ?? widget.repository.bibleService;
     _playlist = widget.playlist ?? ServicePlaylist();
 
-    final songs = widget.repository.searchSongs('');
-    if (songs.isNotEmpty) {
-      _selectedSong = songs.first;
-    }
+    // Populate service plan with initial Sunday Service items if empty
+    _initializeDefaultServicePlan();
   }
 
-  void _projectBibleVerse(BibleVerseItem verse) {
-    widget.hub.projectSlide(
-      ProjectionSlide(
-        id: verse.id,
-        category: SlideCategory.bible,
-        header: verse.fullHeader,
-        body: verse.text,
-        footer: '${_bibleService.activeVersion?.name ?? 'Bible'} • Public Domain',
-        verseNumber: verse.verse,
-        background: widget.hub.liveSlide.background,
-      ),
-    );
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
-  void _projectSongVerse(SongItem song, SongVerseItem verse) {
-    widget.hub.projectSlide(
-      ProjectionSlide(
-        id: '${song.id}_${verse.id}',
-        category: SlideCategory.song,
-        header: '${song.title} — ${verse.label}',
-        body: verse.rawLyrics,
-        footer: '${song.author} • Key: ${song.musicalKey}',
-        stanzaTag: verse.tag,
-        showChords: widget.hub.liveSlide.showChords,
-        chordTransposeSemitones: widget.hub.liveSlide.chordTransposeSemitones,
-        background: widget.hub.liveSlide.background,
-      ),
-    );
-  }
+  void _initializeDefaultServicePlan() {
+    if (_playlist.items.isNotEmpty) return;
 
-  void _addVerseToPlaylist(BibleVerseItem verse) {
+    // 1. Welcome & Announcements
     _playlist.addItem(
       PlaylistItem(
-        id: 'pl_${verse.id}',
-        category: SlideCategory.bible,
-        title: verse.fullHeader,
-        subtitle: verse.text,
-        slides: [
+        id: 'item_welcome',
+        category: SlideCategory.custom,
+        title: 'Welcome & Announcements',
+        subtitle: '2 min',
+        slides: const [
           ProjectionSlide(
-            id: verse.id,
-            category: SlideCategory.bible,
-            header: verse.fullHeader,
-            body: verse.text,
-            footer: '${_bibleService.activeVersion?.name ?? 'Bible'} • Public Domain',
-            verseNumber: verse.verse,
-            background: widget.hub.liveSlide.background,
+            id: 'slide_welcome_1',
+            category: SlideCategory.custom,
+            header: 'Welcome to Worship',
+            body: 'We are delighted to worship with you today.\nPlease take a moment to silence all mobile devices.',
+            footer: 'Morning Worship • Welcome',
           ),
         ],
       ),
     );
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Added "${verse.reference}" to Service Order'),
-        duration: const Duration(seconds: 2),
-        backgroundColor: StudioColors.elevatedSurface,
+
+    // 2. Great Are You Lord (4 sections)
+    _playlist.addItem(
+      PlaylistItem(
+        id: 'item_great_are_you_lord',
+        category: SlideCategory.song,
+        title: 'Great Are You Lord',
+        subtitle: '4 slides',
+        slides: const [
+          ProjectionSlide(
+            id: 'gayl_v1',
+            category: SlideCategory.song,
+            header: 'Great Are You Lord — Verse 1',
+            body: 'You give life, You are love\nYou bring light to the darkness',
+            footer: 'David Leonard, Jason Ingram, Leslie Jordan • Key: G',
+            stanzaTag: 'VERSE 1',
+          ),
+          ProjectionSlide(
+            id: 'gayl_c',
+            category: SlideCategory.song,
+            header: 'Great Are You Lord — Chorus',
+            body: "It's Your breath in our lungs\nSo we pour out our praise",
+            footer: 'David Leonard, Jason Ingram, Leslie Jordan • Key: G',
+            stanzaTag: 'CHORUS',
+          ),
+          ProjectionSlide(
+            id: 'gayl_v2',
+            category: SlideCategory.song,
+            header: 'Great Are You Lord — Verse 2',
+            body: 'You give hope, You restore\nEvery heart that is broken',
+            footer: 'David Leonard, Jason Ingram, Leslie Jordan • Key: G',
+            stanzaTag: 'VERSE 2',
+          ),
+          ProjectionSlide(
+            id: 'gayl_b',
+            category: SlideCategory.song,
+            header: 'Great Are You Lord — Bridge',
+            body: 'And all the earth will shout Your praise\nOur hearts will cry, these bones will sing',
+            footer: 'David Leonard, Jason Ingram, Leslie Jordan • Key: G',
+            stanzaTag: 'BRIDGE',
+          ),
+        ],
+      ),
+    );
+
+    // 3. Psalm 23:1-6
+    _playlist.addItem(
+      PlaylistItem(
+        id: 'item_psalm_23',
+        category: SlideCategory.bible,
+        title: 'Psalm 23:1–6',
+        subtitle: 'ESV • 3 slides',
+        slides: const [
+          ProjectionSlide(
+            id: 'ps23_1',
+            category: SlideCategory.bible,
+            header: 'Psalm 23:1-2 (ESV)',
+            body: 'The LORD is my shepherd; I shall not want.\nHe makes me lie down in green pastures.\nHe leads me beside still waters.',
+            footer: 'English Standard Version • Public Domain',
+            stanzaTag: 'PSALM 23:1-2',
+          ),
+          ProjectionSlide(
+            id: 'ps23_2',
+            category: SlideCategory.bible,
+            header: 'Psalm 23:3-4 (ESV)',
+            body: 'He restores my soul.\nHe leads me in paths of righteousness for his name\'s sake.\nEven though I walk through the valley of the shadow of death, I will fear no evil.',
+            footer: 'English Standard Version • Public Domain',
+            stanzaTag: 'PSALM 23:3-4',
+          ),
+          ProjectionSlide(
+            id: 'ps23_3',
+            category: SlideCategory.bible,
+            header: 'Psalm 23:5-6 (ESV)',
+            body: 'You prepare a table before me in the presence of my enemies;\nyou anoint my head with oil; my cup overflows.\nSurely goodness and mercy shall follow me all the days of my life.',
+            footer: 'English Standard Version • Public Domain',
+            stanzaTag: 'PSALM 23:5-6',
+          ),
+        ],
+      ),
+    );
+
+    // 4. Goodness of God
+    _playlist.addItem(
+      PlaylistItem(
+        id: 'item_goodness_of_god',
+        category: SlideCategory.song,
+        title: 'Goodness of God',
+        subtitle: '5 slides',
+        slides: const [
+          ProjectionSlide(
+            id: 'gog_v1',
+            category: SlideCategory.song,
+            header: 'Goodness of God — Verse 1',
+            body: 'I love You, Lord\nFor Your mercy never fails me\nAll my days, I\'ve been held in Your hands',
+            footer: 'Bethel Music • Key: Ab',
+            stanzaTag: 'VERSE 1',
+          ),
+          ProjectionSlide(
+            id: 'gog_c',
+            category: SlideCategory.song,
+            header: 'Goodness of God — Chorus',
+            body: 'All my life You have been faithful\nAll my life You have been so, so good\nWith every breath that I am able\nI will sing of the goodness of God',
+            footer: 'Bethel Music • Key: Ab',
+            stanzaTag: 'CHORUS',
+          ),
+        ],
+      ),
+    );
+
+    // 5. Sermon Message
+    _playlist.addItem(
+      PlaylistItem(
+        id: 'item_sermon',
+        category: SlideCategory.custom,
+        title: 'Walking in His Presence',
+        subtitle: 'Pastor James',
+        slides: const [
+          ProjectionSlide(
+            id: 'sermon_1',
+            category: SlideCategory.custom,
+            header: 'Walking in His Presence',
+            body: 'Key Principle 1: Abiding Daily in the Secret Place\n"He who dwells in the shelter of the Most High will abide in the shadow of the Almighty."',
+            footer: 'Pastor James • Morning Sermon',
+            stanzaTag: 'SERMON',
+          ),
+        ],
       ),
     );
   }
 
-  void _addSongToPlaylist(SongItem song) {
+  PlaylistItem? get _currentPlaylistItem {
+    if (_playlist.items.isEmpty) return null;
+    final index = _activeItemIndex.clamp(0, _playlist.items.length - 1);
+    return _playlist.items[index];
+  }
+
+  ProjectionSlide? get _currentSlide {
+    final item = _currentPlaylistItem;
+    if (item == null || item.slides.isEmpty) return null;
+    final slideIdx = _activeSlideIndex.clamp(0, item.slides.length - 1);
+    return item.slides[slideIdx];
+  }
+
+  void _selectPlaylistItem(int itemIndex) {
+    if (itemIndex < 0 || itemIndex >= _playlist.items.length) return;
+    setState(() {
+      _activeItemIndex = itemIndex;
+      _activeSlideIndex = 0;
+    });
+    final slide = _currentSlide;
+    if (slide != null) {
+      widget.hub.projectSlide(slide);
+    }
+  }
+
+  void _selectSlide(int slideIndex) {
+    final item = _currentPlaylistItem;
+    if (item == null || slideIndex < 0 || slideIndex >= item.slides.length) return;
+    setState(() {
+      _activeSlideIndex = slideIndex;
+    });
+    widget.hub.projectSlide(item.slides[slideIndex]);
+  }
+
+  void _stepSlide(int delta) {
+    final item = _currentPlaylistItem;
+    if (item == null || item.slides.isEmpty) return;
+
+    final targetIndex = _activeSlideIndex + delta;
+    if (targetIndex >= 0 && targetIndex < item.slides.length) {
+      _selectSlide(targetIndex);
+    } else if (targetIndex >= item.slides.length && _activeItemIndex + 1 < _playlist.items.length) {
+      // Advance to next service item
+      _selectPlaylistItem(_activeItemIndex + 1);
+    } else if (targetIndex < 0 && _activeItemIndex - 1 >= 0) {
+      // Step to previous service item's last slide
+      final prevItem = _playlist.items[_activeItemIndex - 1];
+      setState(() {
+        _activeItemIndex = _activeItemIndex - 1;
+        _activeSlideIndex = prevItem.slides.isNotEmpty ? prevItem.slides.length - 1 : 0;
+      });
+      final slide = _currentSlide;
+      if (slide != null) {
+        widget.hub.projectSlide(slide);
+      }
+    }
+  }
+
+  void _addVerseToService(BibleVerseItem verse) {
+    final item = PlaylistItem(
+      id: 'pl_${verse.id}',
+      category: SlideCategory.bible,
+      title: verse.fullHeader,
+      subtitle: verse.reference,
+      slides: [
+        ProjectionSlide(
+          id: verse.id,
+          category: SlideCategory.bible,
+          header: verse.fullHeader,
+          body: verse.text,
+          footer: '${_bibleService.activeVersion?.name ?? 'Bible'} • Public Domain',
+          verseNumber: verse.verse,
+        ),
+      ],
+    );
+    _playlist.addItem(item);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Added "${verse.reference}" to Service Plan'),
+        duration: const Duration(seconds: 2),
+        backgroundColor: StudioColors.elevated,
+      ),
+    );
+  }
+
+  void _addSongToService(SongItem song) {
     final slides = song.verses.map((v) {
       return ProjectionSlide(
         id: '${song.id}_${v.id}',
@@ -123,151 +322,153 @@ class _StudioShellState extends State<StudioShell> {
         body: v.rawLyrics,
         footer: '${song.author} • Key: ${song.musicalKey}',
         stanzaTag: v.tag,
-        showChords: widget.hub.liveSlide.showChords,
-        chordTransposeSemitones: widget.hub.liveSlide.chordTransposeSemitones,
-        background: widget.hub.liveSlide.background,
       );
     }).toList();
 
-    _playlist.addItem(
-      PlaylistItem(
-        id: 'pl_${song.id}',
-        category: SlideCategory.song,
-        title: song.title,
-        subtitle: '${song.verses.length} verses • Key: ${song.musicalKey}',
-        slides: slides,
-      ),
+    final item = PlaylistItem(
+      id: 'pl_song_${song.id}',
+      category: SlideCategory.song,
+      title: song.title,
+      subtitle: '${song.verses.length} slides',
+      slides: slides,
     );
+    _playlist.addItem(item);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Added "${song.title}" to Service Order'),
+        content: Text('Added "${song.title}" to Service Plan'),
         duration: const Duration(seconds: 2),
-        backgroundColor: StudioColors.elevatedSurface,
+        backgroundColor: StudioColors.elevated,
       ),
     );
-  }
-
-  void _cueNextPlaylistItem() {
-    final slide = _playlist.advanceNext();
-    if (slide != null) {
-      widget.hub.projectSlide(slide);
-    }
-  }
-
-  void _cuePreviousPlaylistItem() {
-    final slide = _playlist.advancePrevious();
-    if (slide != null) {
-      widget.hub.projectSlide(slide);
-    }
   }
 
   Future<void> _showImportArchiveDialog() async {
-    final textController = TextEditingController();
-    final result = await showDialog<String>(
+    final pathController = TextEditingController();
+    await showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: StudioColors.panelSurface,
-        title: const Row(
-          children: [
-            Icon(Icons.file_upload_rounded, color: StudioColors.accentCyan),
-            SizedBox(width: 8),
-            Text('Import VideoPsalm (.vpc / .json)', style: TextStyle(fontSize: 16)),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Enter the full path to a VideoPsalm Songbook or Bible (.vpc archive or .json file):',
-              style: TextStyle(fontSize: 12.5, color: StudioColors.textSecondary),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: textController,
-              autofocus: true,
-              style: const TextStyle(fontSize: 13),
-              decoration: const InputDecoration(
-                hintText: r'C:\Users\...\SongBook.vpc',
-                filled: true,
-                fillColor: StudioColors.background,
-                border: OutlineInputBorder(),
+      builder: (ctx) {
+        return AlertDialog(
+          backgroundColor: StudioColors.panel,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: const BorderSide(color: StudioColors.borderLight),
+          ),
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: StudioColors.deepGreen,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(Icons.file_upload_outlined, color: StudioColors.lime, size: 20),
               ),
+              const SizedBox(width: 12),
+              const Text(
+                'Import VideoPsalm .vpc Archive',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: StudioColors.textPrimary),
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Select a legacy .vpc songbook package or VideoPsalm uncompressed JSON file to import into the Zestage SQLite library:',
+                style: TextStyle(fontSize: 12.5, color: StudioColors.textSecondary, height: 1.4),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: pathController,
+                style: const TextStyle(fontSize: 13, color: StudioColors.textPrimary),
+                decoration: InputDecoration(
+                  hintText: 'C:\\Path\\To\\Songbook.vpc',
+                  hintStyle: const TextStyle(color: StudioColors.textMuted, fontSize: 12),
+                  filled: true,
+                  fillColor: StudioColors.card,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: StudioColors.borderLight),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: StudioColors.lime),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel', style: TextStyle(color: StudioColors.textSecondary)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: StudioColors.lime,
+                foregroundColor: StudioColors.textDark,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              onPressed: () async {
+                final path = pathController.text.trim();
+                Navigator.of(ctx).pop();
+                if (path.isEmpty) return;
+                try {
+                  final file = File(path);
+                  if (!file.existsSync()) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('File not found: $path'), backgroundColor: StudioColors.emergencyRed),
+                    );
+                    return;
+                  }
+                  final result = await VpcImporter.importFile(
+                    file: file,
+                    database: widget.repository.database,
+                    bibleService: _bibleService,
+                  );
+                  if (mounted) {
+                    setState(() {});
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(result.success
+                            ? 'Successfully imported ${result.itemCount} items (${result.title}) into Zestage!'
+                            : 'Import failed: ${result.errorMessage}'),
+                        backgroundColor: result.success ? StudioColors.deepGreen : StudioColors.emergencyRed,
+                      ),
+                    );
+                  }
+                } catch (e) {
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Import failed: $e'), backgroundColor: StudioColors.emergencyRed),
+                    );
+                  }
+                }
+              },
+              child: const Text('Import Now', style: TextStyle(fontWeight: FontWeight.bold)),
             ),
           ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, textController.text.trim()),
-            child: const Text('Import'),
-          ),
-        ],
-      ),
-    );
-
-    if (result != null && result.isNotEmpty && mounted) {
-      final file = File(result);
-      if (!file.existsSync()) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('File not found: $result'),
-            backgroundColor: Colors.redAccent,
-          ),
         );
-        return;
-      }
-
-      final importRes = await VpcImporter.importFile(
-        file: file,
-        database: widget.repository.database,
-        bibleService: _bibleService,
-      );
-
-      if (mounted) {
-        if (importRes.success) {
-          setState(() {
-            final songs = widget.repository.searchSongs('');
-            if (songs.isNotEmpty) _selectedSong = songs.first;
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Successfully imported ${importRes.contentType == ImportedContentType.bible ? 'Bible' : 'Songbook'} "${importRes.title}" (${importRes.itemCount} items) in ${importRes.durationMs}ms!',
-              ),
-              backgroundColor: StudioColors.previewGreen,
-            ),
-          );
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Import failed: ${importRes.errorMessage}'),
-              backgroundColor: Colors.redAccent,
-            ),
-          );
-        }
-      }
-    }
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.escape):
-            widget.hub.clearAnnotations,
-        const SingleActivator(LogicalKeyboardKey.pageDown): _cueNextPlaylistItem,
-        const SingleActivator(LogicalKeyboardKey.pageUp): _cuePreviousPlaylistItem,
+        const SingleActivator(LogicalKeyboardKey.escape): widget.hub.clearAnnotations,
+        const SingleActivator(LogicalKeyboardKey.pageDown): () => _stepSlide(1),
+        const SingleActivator(LogicalKeyboardKey.pageUp): () => _stepSlide(-1),
+        const SingleActivator(LogicalKeyboardKey.arrowRight): () => _stepSlide(1),
+        const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _stepSlide(-1),
       },
       child: Focus(
         autofocus: true,
         child: ListenableBuilder(
           listenable: Listenable.merge([widget.hub, _bibleService, _playlist]),
           builder: (context, _) {
-            // Smart Search Analysis
             final searchResult = SmartSearchParser.executeSearch(
               rawQuery: _searchQuery,
               bibleService: _bibleService,
@@ -283,69 +484,47 @@ class _StudioShellState extends State<StudioShell> {
                 : searchResult.songs;
 
             return Scaffold(
-              body: Column(
+              backgroundColor: StudioColors.background,
+              body: Row(
                 children: [
-                  _StudioTopBar(
-                    hub: widget.hub,
-                    onImportPressed: _showImportArchiveDialog,
-                    onCuePrevPressed: _cuePreviousPlaylistItem,
-                    onCueNextPressed: _cueNextPlaylistItem,
-                  ),
+                  // ==========================================
+                  // 1. LEFT NAVIGATION RAIL (68px wide)
+                  // ==========================================
+                  _buildNavigationRail(),
+
+                  // ==========================================
+                  // 2. MAIN WORKSPACE CONTAINER (Header + 3-Panes)
+                  // ==========================================
                   Expanded(
-                    child: Row(
+                    child: Column(
                       children: [
-                        // PANE 1: Instant Search & Library Browser / Service Order
-                        SizedBox(
-                          width: 360,
-                          child: _LibraryPane(
-                            selectedTab: _selectedLibraryTab,
-                            onTabChanged: (idx) =>
-                                setState(() => _selectedLibraryTab = idx),
-                            onSearchChanged: (q) =>
-                                setState(() => _searchQuery = q),
-                            searchQuery: _searchQuery,
-                            parsedQuery: searchResult.parsedQuery,
-                            verses: verses,
-                            songs: songs,
-                            selectedSong: _selectedSong,
-                            activeSlideId: widget.hub.liveSlide.id,
-                            bibleService: _bibleService,
-                            playlist: _playlist,
-                            onVerseTap: _projectBibleVerse,
-                            onAddVerseToService: _addVerseToPlaylist,
-                            onSongTap: (song) {
-                              setState(() => _selectedSong = song);
-                              if (song.verses.isNotEmpty) {
-                                _projectSongVerse(song, song.verses.first);
-                              }
-                            },
-                            onAddSongToService: _addSongToPlaylist,
-                            onPlaylistItemTap: (item) {
-                              widget.hub.projectSlide(item.primarySlide);
-                            },
-                          ),
-                        ),
-                        const VerticalDivider(width: 1, thickness: 1),
+                        // Top Header Bar
+                        _buildTopHeader(),
 
-                        // PANE 2: Active Deck / Stanzas & Visual Background Selector
+                        // 3-Column Studio Rack
                         Expanded(
-                          flex: 5,
-                          child: _CenterDeckPane(
-                            hub: widget.hub,
-                            selectedTab: _selectedLibraryTab,
-                            verses: verses,
-                            selectedSong: _selectedSong,
-                            playlist: _playlist,
-                            onVerseSelect: _projectBibleVerse,
-                            onSongVerseSelect: _projectSongVerse,
-                          ),
-                        ),
-                        const VerticalDivider(width: 1, thickness: 1),
+                          child: Row(
+                            children: [
+                              // Column 1: Content Library (280px)
+                              SizedBox(
+                                width: 280,
+                                child: _buildContentLibraryColumn(verses, songs),
+                              ),
+                              const VerticalDivider(width: 1, thickness: 1, color: StudioColors.border),
 
-                        // PANE 3: Live Broadcast Monitors + Interactive Verse Highlighter
-                        Expanded(
-                          flex: 6,
-                          child: _LiveMonitorPane(hub: widget.hub),
+                              // Column 2: Run of Show / Service Plan (330px)
+                              SizedBox(
+                                width: 330,
+                                child: _buildRunOfShowColumn(),
+                              ),
+                              const VerticalDivider(width: 1, thickness: 1, color: StudioColors.border),
+
+                              // Column 3: Sanctuary Display / Main Stage (Flex-1)
+                              Expanded(
+                                child: _buildSanctuaryDisplayColumn(),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
@@ -358,319 +537,1158 @@ class _StudioShellState extends State<StudioShell> {
       ),
     );
   }
-}
 
-class _StudioTopBar extends StatelessWidget {
-  final BroadcastHub hub;
-  final VoidCallback onImportPressed;
-  final VoidCallback onCuePrevPressed;
-  final VoidCallback onCueNextPressed;
-
-  const _StudioTopBar({
-    required this.hub,
-    required this.onImportPressed,
-    required this.onCuePrevPressed,
-    required this.onCueNextPressed,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final state = hub.displayState;
-
+  // =========================================================================
+  // LEFT NAVIGATION RAIL
+  // =========================================================================
+  Widget _buildNavigationRail() {
     return Container(
-      height: 52,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      width: 68,
       decoration: const BoxDecoration(
-        color: StudioColors.panelSurface,
-        border: Border(
-          bottom: BorderSide(color: StudioColors.borderSubtle),
-        ),
+        color: StudioColors.rail,
+        border: Border(right: BorderSide(color: StudioColors.border)),
       ),
-      child: Row(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Container(
-            width: 10,
-            height: 10,
-            decoration: const BoxDecoration(
-              color: StudioColors.liveProgramRed,
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Text(
-            AppBranding.displayName,
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.3,
-              color: StudioColors.textPrimary,
-            ),
-          ),
-          const SizedBox(width: 10),
-          if (AppBranding.isPlaceholderName)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-              decoration: BoxDecoration(
-                color: StudioColors.accentAmber.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(4),
-                border: Border.all(
-                  color: StudioColors.accentAmber.withValues(alpha: 0.45),
+          // Top Brand Sparkle Icon Button & Nav Items
+          Column(
+            children: [
+              // Brand Icon
+              Tooltip(
+                message: '${AppBranding.displayName} Presentation Studio',
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: StudioColors.lime,
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: [
+                      BoxShadow(
+                        color: StudioColors.lime.withValues(alpha: 0.25),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: const Center(
+                    child: Icon(Icons.auto_awesome_rounded, color: StudioColors.limeDark, size: 22),
+                  ),
                 ),
               ),
-              child: const Text(
-                AppBranding.codenameBadge,
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.5,
-                  color: StudioColors.accentAmber,
+              const SizedBox(height: 24),
+
+              // Nav item: Service
+              _buildRailButton(
+                index: 0,
+                icon: Icons.grid_view_rounded,
+                label: 'Service',
+              ),
+              const SizedBox(height: 14),
+
+              // Nav item: Library
+              _buildRailButton(
+                index: 1,
+                icon: Icons.library_books_rounded,
+                label: 'Library',
+              ),
+              const SizedBox(height: 14),
+
+              // Nav item: Media
+              _buildRailButton(
+                index: 2,
+                icon: Icons.photo_library_rounded,
+                label: 'Media',
+              ),
+              const SizedBox(height: 14),
+
+              // Nav item: Team
+              _buildRailButton(
+                index: 3,
+                icon: Icons.people_alt_rounded,
+                label: 'Team',
+              ),
+            ],
+          ),
+
+          // Bottom Settings & Operator Avatar
+          Column(
+            children: [
+              IconButton(
+                onPressed: () {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Settings • Audio, NDI Outputs, Displays & Hotkeys'),
+                      backgroundColor: StudioColors.elevated,
+                      duration: Duration(seconds: 2),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.settings_outlined, color: StudioColors.textSecondary, size: 20),
+                tooltip: 'Settings',
+              ),
+              const SizedBox(height: 12),
+              // User Avatar
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: StudioColors.card,
+                  border: Border.all(color: StudioColors.borderLight),
+                ),
+                child: const Center(
+                  child: Text(
+                    'JD',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: StudioColors.lime,
+                    ),
+                  ),
                 ),
               ),
-            ),
-
-          const SizedBox(width: 16),
-          // Import Archive Button
-          _PanicButton(
-            label: 'Import .vpc',
-            icon: Icons.file_upload_outlined,
-            isActive: false,
-            activeColor: StudioColors.accentCyan,
-            onPressed: onImportPressed,
-          ),
-          const SizedBox(width: 8),
-          // Service Order Cue Controls
-          _PanicButton(
-            label: 'Prev [PgUp]',
-            icon: Icons.skip_previous_rounded,
-            isActive: false,
-            activeColor: StudioColors.accentCyan,
-            onPressed: onCuePrevPressed,
-          ),
-          const SizedBox(width: 4),
-          _PanicButton(
-            label: 'Next [PgDn]',
-            icon: Icons.skip_next_rounded,
-            isActive: false,
-            activeColor: StudioColors.previewGreen,
-            onPressed: onCueNextPressed,
-          ),
-
-          const Spacer(),
-
-          // Panic / Live Screen Override Controls
-          _PanicButton(
-            label: 'Freeze [F]',
-            icon: Icons.ac_unit_rounded,
-            isActive: state == ScreenDisplayState.frozen,
-            activeColor: StudioColors.accentCyan,
-            onPressed: () => hub.setDisplayState(ScreenDisplayState.frozen),
-          ),
-          const SizedBox(width: 6),
-          _PanicButton(
-            label: 'Logo [L]',
-            icon: Icons.auto_awesome_rounded,
-            isActive: state == ScreenDisplayState.logoScreen,
-            activeColor: StudioColors.accentBlue,
-            onPressed: () =>
-                hub.setDisplayState(ScreenDisplayState.logoScreen),
-          ),
-          const SizedBox(width: 6),
-          _PanicButton(
-            label: 'Clear Text [C]',
-            icon: Icons.format_clear_rounded,
-            isActive: state == ScreenDisplayState.textCleared,
-            activeColor: StudioColors.accentAmber,
-            onPressed: () =>
-                hub.setDisplayState(ScreenDisplayState.textCleared),
-          ),
-          const SizedBox(width: 6),
-          _PanicButton(
-            label: 'Blackout [B]',
-            icon: Icons.visibility_off_rounded,
-            isActive: state == ScreenDisplayState.blackScreen,
-            activeColor: StudioColors.liveProgramRed,
-            onPressed: () =>
-                hub.setDisplayState(ScreenDisplayState.blackScreen),
-          ),
-          const SizedBox(width: 14),
-
-          // NDI Toggle
-          _PanicButton(
-            label: hub.ndiOutputEnabled ? 'NDI: ON (60fps RGBA)' : 'NDI: OFF',
-            icon: Icons.cast_connected_rounded,
-            isActive: hub.ndiOutputEnabled,
-            activeColor: StudioColors.previewGreen,
-            onPressed: hub.toggleNdiOutput,
+            ],
           ),
         ],
       ),
     );
   }
-}
 
-class _PanicButton extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final bool isActive;
-  final Color activeColor;
-  final VoidCallback onPressed;
-
-  const _PanicButton({
-    required this.label,
-    required this.icon,
-    required this.isActive,
-    required this.activeColor,
-    required this.onPressed,
-  });
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildRailButton({
+    required int index,
+    required IconData icon,
+    required String label,
+  }) {
+    final isActive = _activeRailIndex == index;
     return InkWell(
-      onTap: onPressed,
-      borderRadius: BorderRadius.circular(6),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: isActive
-              ? activeColor.withValues(alpha: 0.2)
-              : StudioColors.cardSurface,
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(
-            color: isActive ? activeColor : StudioColors.borderSubtle,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 14,
-              color: isActive ? activeColor : StudioColors.textSecondary,
-            ),
-            const SizedBox(width: 5),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: isActive ? activeColor : StudioColors.textPrimary,
+      onTap: () => setState(() => _activeRailIndex = index),
+      borderRadius: BorderRadius.circular(12),
+      child: Column(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: isActive ? StudioColors.deepGreen : Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: isActive ? StudioColors.lime.withValues(alpha: 0.4) : Colors.transparent,
               ),
             ),
-          ],
+            child: Icon(
+              icon,
+              size: 20,
+              color: isActive ? StudioColors.lime : StudioColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
+              color: isActive ? const Color(0xFF6EE7B7) : StudioColors.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // =========================================================================
+  // TOP NAVIGATION BAR
+  // =========================================================================
+  Widget _buildTopHeader() {
+    return Container(
+      height: 56,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      decoration: const BoxDecoration(
+        color: StudioColors.panel,
+        border: Border(bottom: BorderSide(color: StudioColors.border)),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          // Left: Event Title with Live Indicator
+          Row(
+            children: [
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: StudioColors.lime,
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: StudioColors.lime.withValues(alpha: 0.4),
+                      blurRadius: 8,
+                      spreadRadius: 2,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'SUNDAY SERVICE',
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.8,
+                      color: StudioColors.textSecondary,
+                    ),
+                  ),
+                  InkWell(
+                    onTap: () {},
+                    child: const Row(
+                      children: [
+                        Text(
+                          'Morning Worship',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: StudioColors.textPrimary,
+                          ),
+                        ),
+                        SizedBox(width: 4),
+                        Icon(Icons.keyboard_arrow_down_rounded, size: 16, color: StudioColors.textSecondary),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+
+          // Center: App Menu Pill Bar
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+            decoration: BoxDecoration(
+              color: StudioColors.card,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: StudioColors.borderLight),
+            ),
+            child: Row(
+              children: [
+                _buildMenuPill('File', onTap: _showImportArchiveDialog),
+                _buildMenuPill('Edit'),
+                _buildMenuPill('View'),
+                _buildMenuPill('Present', isActive: true),
+                _buildMenuPill('Tools'),
+                _buildMenuPill('Help'),
+              ],
+            ),
+          ),
+
+          // Quick cue buttons & Right Action Bar
+          Row(
+            children: [
+              // Import .vpc Quick Trigger
+              OutlinedButton.icon(
+                onPressed: _showImportArchiveDialog,
+                icon: const Icon(Icons.file_upload_outlined, size: 14, color: StudioColors.textSecondary),
+                label: const Text('Import .vpc', style: TextStyle(fontSize: 11, color: StudioColors.textSecondary)),
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: StudioColors.card,
+                  side: const BorderSide(color: StudioColors.borderLight),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+              ),
+              const SizedBox(width: 8),
+
+              // Prev / Next quick cue buttons
+              OutlinedButton(
+                onPressed: () => _stepSlide(-1),
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: StudioColors.card,
+                  side: const BorderSide(color: StudioColors.borderLight),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+                child: const Text('Prev [PgUp]', style: TextStyle(fontSize: 11, color: StudioColors.textSecondary)),
+              ),
+              const SizedBox(width: 4),
+              OutlinedButton(
+                onPressed: () => _stepSlide(1),
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: StudioColors.card,
+                  side: const BorderSide(color: StudioColors.borderLight),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+                child: const Text('Next [PgDn]', style: TextStyle(fontSize: 11, color: StudioColors.textSecondary)),
+              ),
+              const SizedBox(width: 12),
+
+              // Share Button
+              OutlinedButton.icon(
+                onPressed: () {},
+                icon: const Icon(Icons.share_rounded, size: 14, color: StudioColors.textSecondary),
+                label: const Text('Share', style: TextStyle(fontSize: 11.5, color: StudioColors.textPrimary)),
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: StudioColors.card,
+                  side: const BorderSide(color: StudioColors.borderLight),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+              ),
+              const SizedBox(width: 8),
+
+              // GO LIVE / ON AIR Button
+              ElevatedButton.icon(
+                onPressed: () {
+                  setState(() => _isBroadcasting = !_isBroadcasting);
+                  widget.hub.toggleNdiOutput();
+                },
+                icon: Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: _isBroadcasting ? Colors.white : StudioColors.limeDark,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                label: Text(
+                  _isBroadcasting ? 'ON AIR' : 'Go live',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: _isBroadcasting ? Colors.white : StudioColors.limeDark,
+                  ),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _isBroadcasting ? StudioColors.emergencyRed : StudioColors.lime,
+                  elevation: 2,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMenuPill(String title, {bool isActive = false, VoidCallback? onTap}) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(6),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+        decoration: BoxDecoration(
+          color: isActive ? StudioColors.elevated : Colors.transparent,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Text(
+          title,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
+            color: isActive ? Colors.white : StudioColors.textSecondary,
+          ),
         ),
       ),
     );
   }
-}
 
-class _LibraryPane extends StatelessWidget {
-  final int selectedTab;
-  final ValueChanged<int> onTabChanged;
-  final ValueChanged<String> onSearchChanged;
-  final String searchQuery;
-  final ParsedSearchQuery parsedQuery;
-  final List<BibleVerseItem> verses;
-  final List<SongItem> songs;
-  final SongItem? selectedSong;
-  final String activeSlideId;
-  final BibleService bibleService;
-  final ServicePlaylist playlist;
-  final ValueChanged<BibleVerseItem> onVerseTap;
-  final ValueChanged<BibleVerseItem> onAddVerseToService;
-  final ValueChanged<SongItem> onSongTap;
-  final ValueChanged<SongItem> onAddSongToService;
-  final ValueChanged<PlaylistItem> onPlaylistItemTap;
-
-  const _LibraryPane({
-    required this.selectedTab,
-    required this.onTabChanged,
-    required this.onSearchChanged,
-    required this.searchQuery,
-    required this.parsedQuery,
-    required this.verses,
-    required this.songs,
-    required this.selectedSong,
-    required this.activeSlideId,
-    required this.bibleService,
-    required this.playlist,
-    required this.onVerseTap,
-    required this.onAddVerseToService,
-    required this.onSongTap,
-    required this.onAddSongToService,
-    required this.onPlaylistItemTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: StudioColors.panelSurface,
+  // =========================================================================
+  // COLUMN 1: CONTENT LIBRARY (280px)
+  // =========================================================================
+  Widget _buildContentLibraryColumn(List<BibleVerseItem> verses, List<SongItem> songs) {
+    return Container(
+      color: StudioColors.panel,
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Header: CONTENT • Library + Add button
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'CONTENT',
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
+                        color: StudioColors.textSecondary,
+                      ),
+                    ),
+                    Text(
+                      'Library',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: StudioColors.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+                IconButton(
+                  onPressed: _showImportArchiveDialog,
+                  icon: const Icon(Icons.add, color: StudioColors.textPrimary, size: 18),
+                  style: IconButton.styleFrom(
+                    backgroundColor: StudioColors.card,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      side: const BorderSide(color: StudioColors.borderLight),
+                    ),
+                  ),
+                  tooltip: 'Import or Add Content',
+                ),
+              ],
+            ),
+          ),
+
+          // Tabs: Songs / Scripture / Media
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Row(
+              children: [
+                _buildLibraryTab(0, 'Songs (${songs.length})'),
+                const SizedBox(width: 14),
+                _buildLibraryTab(1, 'Scripture (${verses.length})'),
+                const SizedBox(width: 14),
+                _buildLibraryTab(2, 'Media'),
+              ],
+            ),
+          ),
+          const Divider(height: 1, thickness: 1, color: StudioColors.border),
+
+          // Search Bar
           Padding(
             padding: const EdgeInsets.all(12),
+            child: Container(
+              height: 36,
+              decoration: BoxDecoration(
+                color: StudioColors.card,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: StudioColors.borderLight),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Row(
+                children: [
+                  const Icon(Icons.search, size: 16, color: StudioColors.textSecondary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: _searchController,
+                      onChanged: (val) => setState(() => _searchQuery = val),
+                      style: const TextStyle(fontSize: 12, color: StudioColors.textPrimary),
+                      decoration: const InputDecoration(
+                        hintText: 'Search songs or scripture...',
+                        hintStyle: TextStyle(fontSize: 12, color: StudioColors.textMuted),
+                        border: InputBorder.none,
+                        isDense: true,
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: StudioColors.elevated,
+                      borderRadius: BorderRadius.circular(4),
+                      border: Border.all(color: StudioColors.borderLight),
+                    ),
+                    child: const Text(
+                      '⌘K',
+                      style: TextStyle(
+                        fontFamily: 'JetBrains Mono',
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w600,
+                        color: StudioColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          // Content List based on selected tab
+          Expanded(
+            child: _buildLibraryTabContent(verses, songs),
+          ),
+
+          // Col 1 Footer: 842 items • Synced just now
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: const BoxDecoration(
+              color: Color(0xFF0E141C),
+              border: Border(top: BorderSide(color: StudioColors.border)),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.cloud_done_outlined, size: 14, color: StudioColors.textMuted),
+                SizedBox(width: 8),
+                Text(
+                  '842 items • Synced just now',
+                  style: TextStyle(fontSize: 11, color: StudioColors.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLibraryTab(int tabIndex, String label) {
+    final isSelected = _selectedLibraryTab == tabIndex;
+    return InkWell(
+      onTap: () => setState(() => _selectedLibraryTab = tabIndex),
+      child: Container(
+        padding: const EdgeInsets.only(bottom: 8),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: isSelected ? StudioColors.lime : Colors.transparent,
+              width: 2,
+            ),
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+            color: isSelected ? StudioColors.lime : StudioColors.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLibraryTabContent(List<BibleVerseItem> verses, List<SongItem> songs) {
+    if (_selectedLibraryTab == 0) {
+      // SONGS TAB
+      return ListView.separated(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        itemCount: songs.length,
+        separatorBuilder: (context, index) => const SizedBox(height: 6),
+        itemBuilder: (context, index) {
+          final song = songs[index];
+          final isSelectedSong = _selectedSong?.id == song.id;
+          return InkWell(
+            onTap: () {
+              setState(() => _selectedSong = song);
+              _addSongToService(song);
+            },
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: isSelectedSong ? StudioColors.deepGreen : StudioColors.card,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: isSelectedSong ? StudioColors.lime : StudioColors.borderLight,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: StudioColors.deepGreen,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Center(
+                      child: Text(
+                        '${song.number ?? (index + 1)}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: StudioColors.lime,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          song.title,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: StudioColors.textPrimary,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${song.author} • ${song.verses.length} stanzas',
+                          style: const TextStyle(fontSize: 10.5, color: StudioColors.textSecondary),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => _addSongToService(song),
+                    icon: const Icon(Icons.add_circle_outline, size: 18, color: StudioColors.lime),
+                    tooltip: 'Add to Service Plan',
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+    } else if (_selectedLibraryTab == 1) {
+      // SCRIPTURE TAB
+      if (verses.isEmpty) {
+        return Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: StudioColors.deepGreen,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: StudioColors.lime.withValues(alpha: 0.2)),
+                ),
+                child: const Icon(Icons.menu_book_rounded, color: StudioColors.lime, size: 24),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Scripture library',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: StudioColors.textPrimary),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Search or browse scriptures to add to your service.',
+                style: TextStyle(fontSize: 11, color: StudioColors.textSecondary),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: () {
+                  setState(() => _searchController.text = 'Psalm 23');
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: StudioColors.deepGreen,
+                  foregroundColor: StudioColors.lime,
+                  side: BorderSide(color: StudioColors.lime.withValues(alpha: 0.3)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+                child: const Text('Browse Scripture', style: TextStyle(fontSize: 11.5)),
+              ),
+            ],
+          ),
+        );
+      }
+
+      return ListView.separated(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        itemCount: verses.length,
+        separatorBuilder: (context, index) => const SizedBox(height: 6),
+        itemBuilder: (context, index) {
+          final verse = verses[index];
+          return InkWell(
+            onTap: () => _addVerseToService(verse),
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: StudioColors.card,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: StudioColors.borderLight),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          verse.fullHeader,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: StudioColors.lime,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          verse.text,
+                          style: const TextStyle(fontSize: 11, color: StudioColors.textSecondary, height: 1.3),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => _addVerseToService(verse),
+                    icon: const Icon(Icons.add_circle_outline, size: 18, color: StudioColors.lime),
+                    tooltip: 'Add to Service Plan',
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+    } else {
+      // MEDIA TAB
+      return ListView(
+        padding: const EdgeInsets.all(12),
+        children: [
+          const Text(
+            'Stage Background Presets',
+            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: StudioColors.textSecondary),
+          ),
+          const SizedBox(height: 8),
+          _buildMediaPresetCard('Deep Sanctuary Emerald', 'Radial deep green stage gradient', const Color(0xFF0D3B24)),
+          const SizedBox(height: 8),
+          _buildMediaPresetCard('Obsidian Midnight', 'Pure dark high-contrast sanctuary view', const Color(0xFF0A0F17)),
+          const SizedBox(height: 8),
+          _buildMediaPresetCard('Sacred Amber', 'Warm twilight liturgical glow', const Color(0xFF281C08)),
+        ],
+      );
+    }
+  }
+
+  Widget _buildMediaPresetCard(String name, String desc, Color color) {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: StudioColors.card,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: StudioColors.borderLight),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: Colors.white24),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                TextField(
-                  onChanged: onSearchChanged,
-                  style: const TextStyle(fontSize: 13),
-                  decoration: InputDecoration(
-                    hintText: 'Smart search (e.g. Jn 3:16, #2, grace)...',
-                    hintStyle: const TextStyle(
-                      color: StudioColors.textMuted,
-                      fontSize: 12.5,
+                Text(name, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white)),
+                Text(desc, style: const TextStyle(fontSize: 10.5, color: StudioColors.textSecondary)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // =========================================================================
+  // COLUMN 2: RUN OF SHOW / SERVICE PLAN (330px)
+  // =========================================================================
+  Widget _buildRunOfShowColumn() {
+    return Container(
+      color: StudioColors.subPanel,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header: RUN OF SHOW • Service plan
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'RUN OF SHOW',
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
+                        color: StudioColors.textSecondary,
+                      ),
                     ),
-                    prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                    filled: true,
-                    fillColor: StudioColors.background,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
+                    Text(
+                      'Service plan',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: StudioColors.textPrimary,
+                      ),
                     ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(6),
-                      borderSide:
-                          const BorderSide(color: StudioColors.borderSubtle),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(6),
-                      borderSide:
-                          const BorderSide(color: StudioColors.borderFocused),
+                  ],
+                ),
+                IconButton(
+                  onPressed: () {},
+                  icon: const Icon(Icons.more_horiz, color: StudioColors.textSecondary, size: 18),
+                  style: IconButton.styleFrom(
+                    backgroundColor: StudioColors.card,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      side: const BorderSide(color: StudioColors.borderLight),
                     ),
                   ),
+                  tooltip: 'Options',
                 ),
-                if (searchQuery.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  _SearchIntentBadge(parsed: parsedQuery),
+              ],
+            ),
+          ),
+
+          // Telemetry badge pill: 46 min • 5 items • Ready
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: const Color(0xFF151E2A),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: StudioColors.borderLight),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.schedule, size: 14, color: StudioColors.textSecondary),
+                      const SizedBox(width: 6),
+                      const Text(
+                        '46 min',
+                        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: StudioColors.textPrimary),
+                      ),
+                      const SizedBox(width: 8),
+                      const Text('•', style: TextStyle(color: StudioColors.textMuted)),
+                      const SizedBox(width: 8),
+                      Text(
+                        '${_playlist.items.length} items',
+                        style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: StudioColors.textPrimary),
+                      ),
+                    ],
+                  ),
+                  const Row(
+                    children: [
+                      Icon(Icons.circle, size: 6, color: StudioColors.lime),
+                      SizedBox(width: 5),
+                      Text(
+                        'Ready',
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: StudioColors.lime),
+                      ),
+                    ],
+                  ),
                 ],
-                const SizedBox(height: 10),
+              ),
+            ),
+          ),
+
+          // Draggable / Selectable Service Items List
+          Expanded(
+            child: ListView.separated(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              itemCount: _playlist.items.length,
+              separatorBuilder: (context, index) => const SizedBox(height: 8),
+              itemBuilder: (context, index) {
+                final item = _playlist.items[index];
+                final isActive = _activeItemIndex == index;
+
+                return InkWell(
+                  onTap: () => _selectPlaylistItem(index),
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: isActive ? StudioColors.deepGreen : const Color(0xFF141D28),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isActive ? StudioColors.lime : StudioColors.borderLight,
+                        width: isActive ? 2 : 1,
+                      ),
+                      boxShadow: isActive
+                          ? [
+                              BoxShadow(
+                                color: StudioColors.lime.withValues(alpha: 0.15),
+                                blurRadius: 10,
+                                offset: const Offset(0, 2),
+                              ),
+                            ]
+                          : null,
+                    ),
+                    child: Row(
+                      children: [
+                        // Drag handle grip dots
+                        const Icon(Icons.drag_indicator, size: 16, color: StudioColors.textMuted),
+                        const SizedBox(width: 6),
+
+                        // Category Icon box
+                        Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: isActive ? const Color(0xFF183925) : const Color(0xFF1C2837),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: isActive ? StudioColors.lime.withValues(alpha: 0.3) : Colors.transparent,
+                            ),
+                          ),
+                          child: Icon(
+                            _getItemIcon(item.category),
+                            size: 16,
+                            color: isActive ? StudioColors.lime : StudioColors.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+
+                        // Title & Metadata
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _getItemCategoryLabel(item.category),
+                                style: TextStyle(
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.6,
+                                  color: isActive ? StudioColors.lime : StudioColors.textSecondary,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                item.title,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: isActive ? Colors.white : const Color(0xFFE2E8F0),
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              Text(
+                                item.subtitle.isNotEmpty ? item.subtitle : '${item.slides.length} slides',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  color: isActive ? const Color(0xFF6EE7B7) : StudioColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        // Equalizer bars for active song
+                        if (isActive && item.category == SlideCategory.song)
+                          const Row(
+                            children: [
+                              _AudioEqualizerBar(height: 10),
+                              SizedBox(width: 2),
+                              _AudioEqualizerBar(height: 16),
+                              SizedBox(width: 2),
+                              _AudioEqualizerBar(height: 8),
+                            ],
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+
+          // Add Service Item Dotted Button
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: InkWell(
+              onTap: () {
+                setState(() => _selectedLibraryTab = 0);
+              },
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                decoration: BoxDecoration(
+                  color: const Color(0x33121A24),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: const Color(0xFF2B3A4E),
+                    style: BorderStyle.solid,
+                  ),
+                ),
+                child: const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.add, size: 14, color: StudioColors.textSecondary),
+                    SizedBox(width: 6),
+                    Text(
+                      'Add service item',
+                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: StudioColors.textPrimary),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          // Bottom Notification Banner: Everything is ready
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: StudioColors.bannerGreen,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: StudioColors.bannerGreenBorder),
+              ),
+              child: const Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.auto_awesome, size: 16, color: StudioColors.lime),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Everything is ready.',
+                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Color(0xFF6EE7B7)),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          'All media is synced for presenting.',
+                          style: TextStyle(fontSize: 10.5, color: Color(0xFF34D399)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  IconData _getItemIcon(SlideCategory cat) {
+    switch (cat) {
+      case SlideCategory.song:
+        return Icons.music_note_rounded;
+      case SlideCategory.bible:
+        return Icons.menu_book_rounded;
+      case SlideCategory.announcement:
+        return Icons.campaign_rounded;
+      case SlideCategory.custom:
+        return Icons.dashboard_customize_rounded;
+    }
+  }
+
+  String _getItemCategoryLabel(SlideCategory cat) {
+    switch (cat) {
+      case SlideCategory.song:
+        return 'SONG';
+      case SlideCategory.bible:
+        return 'SCRIPTURE';
+      case SlideCategory.announcement:
+        return 'ANNOUNCEMENT';
+      case SlideCategory.custom:
+        return 'SERVICE ITEM';
+    }
+  }
+
+  // =========================================================================
+  // COLUMN 3: SANCTUARY DISPLAY / OUTPUT 1 (Flex-1 Main Stage)
+  // =========================================================================
+  Widget _buildSanctuaryDisplayColumn() {
+    final currentItem = _currentPlaylistItem;
+    final currentSlide = _currentSlide;
+    final totalSlides = currentItem?.slides.length ?? 0;
+
+    return Container(
+      color: StudioColors.background,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Sanctuary Display Top Header: OUTPUT 1 • Sanctuary display
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            decoration: const BoxDecoration(
+              color: StudioColors.panel,
+              border: Border(bottom: BorderSide(color: StudioColors.border)),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'OUTPUT 1',
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
+                        color: StudioColors.textSecondary,
+                      ),
+                    ),
+                    Text(
+                      'Sanctuary display',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: StudioColors.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+
+                // Stage / Slides Segmented Toggle & Output Settings
                 Row(
                   children: [
-                    Expanded(
-                      child: _TabPill(
-                        title: 'Bible (${verses.length})',
-                        icon: Icons.menu_book_rounded,
-                        selected: selectedTab == 0,
-                        onTap: () => onTabChanged(0),
+                    Container(
+                      padding: const EdgeInsets.all(2),
+                      decoration: BoxDecoration(
+                        color: StudioColors.card,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: StudioColors.borderLight),
+                      ),
+                      child: Row(
+                        children: [
+                          _buildViewToggle(0, 'Stage', Icons.tv_rounded),
+                          _buildViewToggle(1, 'Slides', Icons.grid_view_rounded),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: _TabPill(
-                        title: 'Songs (${songs.length})',
-                        icon: Icons.music_note_rounded,
-                        selected: selectedTab == 1,
-                        onTap: () => onTabChanged(1),
+                    const SizedBox(width: 8),
+                    IconButton(
+                      onPressed: () {},
+                      icon: const Icon(Icons.settings_outlined, size: 18, color: StudioColors.textSecondary),
+                      style: IconButton.styleFrom(
+                        backgroundColor: StudioColors.card,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          side: const BorderSide(color: StudioColors.borderLight),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: _TabPill(
-                        title: 'Service (${playlist.items.length})',
-                        icon: Icons.queue_play_next_rounded,
-                        selected: selectedTab == 2,
-                        onTap: () => onTabChanged(2),
-                      ),
+                      tooltip: 'Output Settings',
                     ),
                   ],
                 ),
@@ -678,800 +1696,824 @@ class _LibraryPane extends StatelessWidget {
             ),
           ),
 
-          // Scripture Header with Physical Bible Version Dropdown
-          if (selectedTab == 0) ...[
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              color: StudioColors.elevatedSurface,
-              child: Row(
-                children: [
-                  const Icon(Icons.description_outlined,
-                      size: 14, color: StudioColors.textSecondary),
-                  const SizedBox(width: 6),
-                  const Text(
-                    'FILE:',
-                    style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String>(
-                        isDense: true,
-                        isExpanded: true,
-                        value: bibleService.activeVersion?.id,
-                        dropdownColor: StudioColors.panelSurface,
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          color: StudioColors.accentCyan,
+          // Scrollable Workspace for Styler, Slide Rows & Live Preview
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                // Item Subheader
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.music_note_rounded, size: 16, color: StudioColors.lime),
+                        const SizedBox(width: 6),
+                        Text(
+                          _getItemCategoryLabel(currentItem?.category ?? SlideCategory.song),
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.8,
+                            color: StudioColors.textSecondary,
+                          ),
                         ),
-                        items: bibleService.installedVersions.map((v) {
-                          return DropdownMenuItem(
-                            value: v.id,
-                            child: Text(
-                              '${v.abbreviation} • ${v.name}',
-                              overflow: TextOverflow.ellipsis,
+                        const SizedBox(width: 8),
+                        Text(
+                          currentItem?.title ?? 'No Active Item',
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: StudioColors.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Text(
+                      '$totalSlides sections',
+                      style: const TextStyle(fontSize: 11, color: StudioColors.textSecondary),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+
+                // Slide Styler / Formatting Toolbar
+                _buildSlideFormattingToolbar(),
+                const SizedBox(height: 14),
+
+                // Slide Sequence Rows (01, 02, 03, 04...)
+                if (currentItem != null && currentItem.slides.isNotEmpty)
+                  Column(
+                    children: List.generate(currentItem.slides.length, (idx) {
+                      final slide = currentItem.slides[idx];
+                      final isSelectedSlide = _activeSlideIndex == idx;
+
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: InkWell(
+                          onTap: () => _selectSlide(idx),
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: isSelectedSlide ? StudioColors.bannerGreen : StudioColors.panel,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: isSelectedSlide
+                                    ? StudioColors.lime.withValues(alpha: 0.8)
+                                    : StudioColors.borderLight,
+                                width: isSelectedSlide ? 1.5 : 1,
+                              ),
+                              boxShadow: isSelectedSlide
+                                  ? [
+                                      BoxShadow(
+                                        color: StudioColors.lime.withValues(alpha: 0.1),
+                                        blurRadius: 8,
+                                        offset: const Offset(0, 2),
+                                      ),
+                                    ]
+                                  : null,
                             ),
-                          );
-                        }).toList(),
-                        onChanged: (val) {
-                          if (val != null) bibleService.setActiveVersion(val);
-                        },
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Row(
+                                  children: [
+                                    Text(
+                                      (idx + 1).toString().padLeft(2, '0'),
+                                      style: TextStyle(
+                                        fontFamily: 'JetBrains Mono',
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: isSelectedSlide ? StudioColors.lime : StudioColors.textMuted,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 14),
+                                    Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          slide.stanzaTag ?? 'SLIDE ${idx + 1}',
+                                          style: TextStyle(
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: 0.6,
+                                            color: isSelectedSlide ? const Color(0xFF6EE7B7) : StudioColors.textSecondary,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          slide.body.split('\n').take(2).join('\n'),
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: isSelectedSlide ? FontWeight.bold : FontWeight.w500,
+                                            color: isSelectedSlide ? Colors.white : const Color(0xFFCBD5E1),
+                                            height: 1.3,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                                if (isSelectedSlide)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: StudioColors.deepGreenBorder,
+                                      borderRadius: BorderRadius.circular(6),
+                                      border: Border.all(color: StudioColors.lime.withValues(alpha: 0.4)),
+                                    ),
+                                    child: const Row(
+                                      children: [
+                                        Text(
+                                          'In preview',
+                                          style: TextStyle(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.bold,
+                                            color: StudioColors.lime,
+                                          ),
+                                        ),
+                                        SizedBox(width: 4),
+                                        Icon(Icons.play_arrow, size: 12, color: StudioColors.lime),
+                                      ],
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+                  ),
+                const SizedBox(height: 16),
+
+                // 16:9 LIVE STAGE PREVIEW CANVAS
+                _buildStagePreviewCanvas(currentSlide, totalSlides),
+                const SizedBox(height: 12),
+
+                // Playback Bar Controls & Resolution Status
+                _buildPlaybackControlBar(totalSlides),
+                const SizedBox(height: 14),
+
+                // UP NEXT Cue Drawer
+                _buildUpNextDrawer(currentItem),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildViewToggle(int mode, String label, IconData icon) {
+    final isSelected = _viewMode == mode;
+    return InkWell(
+      onTap: () => setState(() => _viewMode = mode),
+      borderRadius: BorderRadius.circular(6),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: isSelected ? StudioColors.elevated : Colors.transparent,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              icon,
+              size: 14,
+              color: isSelected ? Colors.white : StudioColors.textSecondary,
+            ),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                color: isSelected ? Colors.white : StudioColors.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // =========================================================================
+  // SLIDE FORMATTING TOOLBAR
+  // =========================================================================
+  Widget _buildSlideFormattingToolbar() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: const Color(0xFF121923),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: StudioColors.borderLight),
+      ),
+      child: Row(
+        children: [
+          // Font Family Dropdown
+          DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              value: _fontFamily,
+              dropdownColor: StudioColors.card,
+              style: const TextStyle(fontSize: 11.5, color: Colors.white, fontWeight: FontWeight.w600),
+              icon: const Icon(Icons.keyboard_arrow_down, size: 14, color: StudioColors.textSecondary),
+              items: const [
+                DropdownMenuItem(value: 'Cormorant Garamond', child: Text('Cormorant Garamond (Serif)')),
+                DropdownMenuItem(value: 'Inter', child: Text('Inter (Sans)')),
+                DropdownMenuItem(value: 'Space Grotesk', child: Text('Space Grotesk')),
+                DropdownMenuItem(value: 'JetBrains Mono', child: Text('JetBrains Mono')),
+              ],
+              onChanged: (val) {
+                if (val != null) setState(() => _fontFamily = val);
+              },
+            ),
+          ),
+          const SizedBox(width: 8),
+
+          // Font Size Dropdown
+          DropdownButtonHideUnderline(
+            child: DropdownButton<double>(
+              value: _fontSize,
+              dropdownColor: StudioColors.card,
+              style: const TextStyle(
+                fontFamily: 'JetBrains Mono',
+                fontSize: 11.5,
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
+              icon: const Icon(Icons.keyboard_arrow_down, size: 14, color: StudioColors.textSecondary),
+              items: const [
+                DropdownMenuItem(value: 20.0, child: Text('20px')),
+                DropdownMenuItem(value: 24.0, child: Text('24px')),
+                DropdownMenuItem(value: 28.0, child: Text('28px')),
+                DropdownMenuItem(value: 32.0, child: Text('32px')),
+                DropdownMenuItem(value: 36.0, child: Text('36px')),
+                DropdownMenuItem(value: 44.0, child: Text('44px')),
+                DropdownMenuItem(value: 48.0, child: Text('48px')),
+              ],
+              onChanged: (val) {
+                if (val != null) setState(() => _fontSize = val);
+              },
+            ),
+          ),
+          const SizedBox(width: 8),
+          const VerticalDivider(width: 1, thickness: 1, color: StudioColors.borderLight),
+          const SizedBox(width: 8),
+
+          // Style Buttons: Bold, Italic, Strikethrough
+          _buildStyleButton('B', isBold: true, isActive: _isBold, onTap: () => setState(() => _isBold = !_isBold)),
+          const SizedBox(width: 3),
+          _buildStyleButton('I', isItalic: true, isActive: _isItalic, onTap: () => setState(() => _isItalic = !_isItalic)),
+          const SizedBox(width: 3),
+          _buildStyleButton('S', isStrikethrough: true, isActive: _isStrikethrough, onTap: () => setState(() => _isStrikethrough = !_isStrikethrough)),
+          const SizedBox(width: 8),
+
+          // Text Color Picker with Lime Accent
+          InkWell(
+            onTap: () {
+              setState(() {
+                _customTextColor = _customTextColor == null ? StudioColors.lime : null;
+              });
+            },
+            borderRadius: BorderRadius.circular(6),
+            child: Container(
+              width: 26,
+              height: 26,
+              decoration: BoxDecoration(
+                color: _customTextColor != null ? StudioColors.elevated : Colors.transparent,
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Text('A', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white)),
+                  Container(
+                    width: 12,
+                    height: 2,
+                    decoration: BoxDecoration(
+                      color: _customTextColor ?? StudioColors.lime,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          const VerticalDivider(width: 1, thickness: 1, color: StudioColors.borderLight),
+          const SizedBox(width: 8),
+
+          // Alignment Buttons
+          _buildAlignmentButton(TextAlign.left, Icons.format_align_left_rounded),
+          const SizedBox(width: 3),
+          _buildAlignmentButton(TextAlign.center, Icons.format_align_center_rounded),
+          const SizedBox(width: 3),
+          _buildAlignmentButton(TextAlign.right, Icons.format_align_right_rounded),
+          const Spacer(),
+
+          // Reset Button
+          TextButton.icon(
+            onPressed: () {
+              setState(() {
+                _fontFamily = 'Cormorant Garamond';
+                _fontSize = 32.0;
+                _isBold = true;
+                _isItalic = false;
+                _isStrikethrough = false;
+                _textAlign = TextAlign.center;
+                _customTextColor = null;
+              });
+            },
+            icon: const Icon(Icons.refresh_rounded, size: 13, color: StudioColors.textSecondary),
+            label: const Text('Reset', style: TextStyle(fontSize: 11, color: StudioColors.textSecondary)),
+            style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStyleButton(String label, {bool isBold = false, bool isItalic = false, bool isStrikethrough = false, bool isActive = false, required VoidCallback onTap}) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(6),
+      child: Container(
+        width: 26,
+        height: 26,
+        decoration: BoxDecoration(
+          color: isActive ? StudioColors.elevated : Colors.transparent,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Center(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: isBold ? FontWeight.bold : FontWeight.w500,
+              fontStyle: isItalic ? FontStyle.italic : FontStyle.normal,
+              decoration: isStrikethrough ? TextDecoration.lineThrough : null,
+              color: isActive ? Colors.white : StudioColors.textSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAlignmentButton(TextAlign align, IconData icon) {
+    final isActive = _textAlign == align;
+    return InkWell(
+      onTap: () => setState(() => _textAlign = align),
+      borderRadius: BorderRadius.circular(6),
+      child: Container(
+        width: 26,
+        height: 26,
+        decoration: BoxDecoration(
+          color: isActive ? StudioColors.elevated : Colors.transparent,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Center(
+          child: Icon(
+            icon,
+            size: 14,
+            color: isActive ? StudioColors.lime : StudioColors.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+
+  // =========================================================================
+  // 16:9 LIVE STAGE PREVIEW CANVAS
+  // =========================================================================
+  Widget _buildStagePreviewCanvas(ProjectionSlide? slide, int totalSlides) {
+    final isBlanked = widget.hub.displayState == ScreenDisplayState.blackScreen;
+
+    return AspectRatio(
+      aspectRatio: 16 / 9,
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          gradient: const RadialGradient(
+            center: Alignment(0.0, -0.2),
+            radius: 0.8,
+            colors: [
+              StudioColors.stageGradientCenter,
+              StudioColors.stageGradientMid,
+              StudioColors.stageGradientOuter,
+            ],
+          ),
+          border: Border.all(color: const Color(0xFF163624)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.5),
+              blurRadius: 20,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Stack(
+          children: [
+            // Slide Content
+            Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  // Top Row: PREVIEW Badge
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: const Color(0xD90D2216),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: StudioColors.lime.withValues(alpha: 0.4)),
+                        ),
+                        child: const Row(
+                          children: [
+                            Icon(Icons.circle, size: 6, color: StudioColors.lime),
+                            SizedBox(width: 5),
+                            Text(
+                              'PREVIEW',
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 0.6,
+                                color: StudioColors.lime,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  // Center Worship Lyrics
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        slide?.body ?? 'No Slide Selected',
+                        textAlign: _textAlign,
+                        style: TextStyle(
+                          fontFamily: _fontFamily,
+                          fontSize: _fontSize,
+                          fontWeight: _isBold ? FontWeight.bold : FontWeight.w400,
+                          fontStyle: _isItalic ? FontStyle.italic : FontStyle.normal,
+                          decoration: _isStrikethrough ? TextDecoration.lineThrough : null,
+                          color: _customTextColor ?? Colors.white,
+                          height: 1.25,
+                          shadows: const [
+                            Shadow(color: Colors.black87, blurRadius: 10, offset: Offset(0, 2)),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      // Song Caption with Lime Accent Underline
+                      Column(
+                        children: [
+                          Text(
+                            (slide?.header ?? 'ZESTAGE WORSHIP').toUpperCase(),
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 2.5,
+                              color: const Color(0xFF6EE7B7).withValues(alpha: 0.8),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Container(
+                            width: 24,
+                            height: 2,
+                            decoration: BoxDecoration(
+                              color: StudioColors.lime,
+                              borderRadius: BorderRadius.circular(2),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: StudioColors.lime.withValues(alpha: 0.6),
+                                  blurRadius: 6,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+
+                  // Bottom Right: Slide Index (e.g. 1 / 4)
+                  Align(
+                    alignment: Alignment.bottomRight,
+                    child: Text(
+                      '${_activeSlideIndex + 1} / $totalSlides',
+                      style: const TextStyle(
+                        fontFamily: 'JetBrains Mono',
+                        fontSize: 11,
+                        color: Color(0xB36EE7B7),
+                        letterSpacing: 0.5,
                       ),
                     ),
                   ),
                 ],
               ),
             ),
+
+            // Blackout Curtain
+            if (isBlanked)
+              AnimatedOpacity(
+                opacity: isBlanked ? 1.0 : 0.0,
+                duration: const Duration(milliseconds: 200),
+                child: Container(
+                  color: Colors.black,
+                  child: const Center(
+                    child: Text(
+                      'SCREEN BLANKED',
+                      style: TextStyle(
+                        fontFamily: 'JetBrains Mono',
+                        fontSize: 12,
+                        letterSpacing: 2,
+                        color: StudioColors.textMuted,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
           ],
-
-          const Divider(height: 1),
-
-          // Content List according to Tab
-          Expanded(
-            child: _buildTabContent(context),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTabContent(BuildContext context) {
-    if (selectedTab == 0) {
-      // Bible Verses
-      return ListView.separated(
-        itemCount: verses.length,
-        separatorBuilder: (_, _) => const Divider(height: 1),
-        itemBuilder: (context, index) {
-          final verse = verses[index];
-          final isLive = activeSlideId == verse.id;
-          return ListTile(
-            dense: true,
-            selected: isLive,
-            selectedTileColor:
-                StudioColors.accentBlue.withValues(alpha: 0.14),
-            onTap: () => onVerseTap(verse),
-            title: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    verse.fullHeader,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: isLive
-                          ? StudioColors.accentCyan
-                          : StudioColors.textPrimary,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.playlist_add_rounded, size: 16),
-                  tooltip: 'Add to Service Order',
-                  color: StudioColors.textMuted,
-                  onPressed: () => onAddVerseToService(verse),
-                ),
-              ],
-            ),
-            subtitle: Text(
-              verse.text,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 12,
-                color: StudioColors.textSecondary,
-              ),
-            ),
-          );
-        },
-      );
-    } else if (selectedTab == 1) {
-      // Songs
-      return ListView.separated(
-        itemCount: songs.length,
-        separatorBuilder: (_, _) => const Divider(height: 1),
-        itemBuilder: (context, index) {
-          final song = songs[index];
-          final isSelected = selectedSong?.id == song.id;
-          return ListTile(
-            dense: true,
-            selected: isSelected,
-            selectedTileColor:
-                StudioColors.accentBlue.withValues(alpha: 0.14),
-            onTap: () => onSongTap(song),
-            title: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    song.number != null
-                        ? '#${song.number} ${song.title}'
-                        : song.title,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.playlist_add_rounded, size: 16),
-                  tooltip: 'Add to Service Order',
-                  color: StudioColors.textMuted,
-                  onPressed: () => onAddSongToService(song),
-                ),
-              ],
-            ),
-            subtitle: Text(
-              '${song.author} • Key: ${song.musicalKey}',
-              style: const TextStyle(
-                fontSize: 11.5,
-                color: StudioColors.textSecondary,
-              ),
-            ),
-          );
-        },
-      );
-    } else {
-      // Service Order Queue (Reorderable)
-      if (playlist.items.isEmpty) {
-        return const Center(
-          child: Padding(
-            padding: EdgeInsets.all(16),
-            child: Text(
-              'Service Order is empty.\nClick "+ Add to Service" on any song or scripture verse.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 12,
-                color: StudioColors.textMuted,
-                height: 1.5,
-              ),
-            ),
-          ),
-        );
-      }
-
-      return ReorderableListView.builder(
-        itemCount: playlist.items.length,
-        onReorder: playlist.reorderItem,
-        itemBuilder: (context, index) {
-          final item = playlist.items[index];
-          final isCurrent = playlist.currentItemIndex == index;
-
-          return Container(
-            key: ValueKey(item.id),
-            color: isCurrent
-                ? StudioColors.liveProgramRed.withValues(alpha: 0.12)
-                : Colors.transparent,
-            child: ListTile(
-              dense: true,
-              leading: Text(
-                '${index + 1}.',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: StudioColors.textMuted,
-                ),
-              ),
-              title: Text(
-                item.title,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: isCurrent
-                      ? StudioColors.accentCyan
-                      : StudioColors.textPrimary,
-                ),
-              ),
-              subtitle: Text(
-                item.subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 11,
-                  color: StudioColors.textSecondary,
-                ),
-              ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline_rounded, size: 16),
-                    color: StudioColors.textMuted,
-                    onPressed: () => playlist.removeItem(index),
-                  ),
-                  const Icon(Icons.drag_handle_rounded,
-                      size: 16, color: StudioColors.textMuted),
-                ],
-              ),
-              onTap: () {
-                playlist.selectItem(index);
-                onPlaylistItemTap(item);
-              },
-            ),
-          );
-        },
-      );
-    }
-  }
-}
-
-class _SearchIntentBadge extends StatelessWidget {
-  final ParsedSearchQuery parsed;
-
-  const _SearchIntentBadge({required this.parsed});
-
-  @override
-  Widget build(BuildContext context) {
-    Color badgeColor;
-    IconData icon;
-
-    switch (parsed.type) {
-      case SearchIntentType.scriptureReference:
-        badgeColor = StudioColors.previewGreen;
-        icon = Icons.auto_stories_rounded;
-      case SearchIntentType.songNumber:
-        badgeColor = StudioColors.accentAmber;
-        icon = Icons.tag_rounded;
-      case SearchIntentType.fullTextSearch:
-        badgeColor = StudioColors.accentCyan;
-        icon = Icons.manage_search_rounded;
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: badgeColor.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: badgeColor.withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 12, color: badgeColor),
-          const SizedBox(width: 5),
-          Text(
-            parsed.summaryLabel,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: badgeColor,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TabPill extends StatelessWidget {
-  final String title;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _TabPill({
-    required this.title,
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(6),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
-        decoration: BoxDecoration(
-          color: selected ? StudioColors.elevatedSurface : Colors.transparent,
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(
-            color: selected
-                ? StudioColors.borderFocused
-                : StudioColors.borderSubtle,
-          ),
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+      ),
+    );
+  }
+
+  // =========================================================================
+  // PLAYBACK BAR CONTROLS
+  // =========================================================================
+  Widget _buildPlaybackControlBar(int totalSlides) {
+    final isBlanked = widget.hub.displayState == ScreenDisplayState.blackScreen;
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        // Left: Present & Blank Buttons
+        Row(
           children: [
-            Icon(
-              icon,
-              size: 14,
-              color: selected
-                  ? StudioColors.accentCyan
-                  : StudioColors.textSecondary,
-            ),
-            const SizedBox(width: 4),
-            Flexible(
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: selected
-                      ? StudioColors.textPrimary
-                      : StudioColors.textSecondary,
-                ),
+            ElevatedButton.icon(
+              onPressed: () {
+                final slide = _currentSlide;
+                if (slide != null) {
+                  widget.hub.projectSlide(slide);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Slide taken LIVE on output'),
+                      duration: Duration(milliseconds: 1500),
+                      backgroundColor: StudioColors.deepGreen,
+                    ),
+                  );
+                }
+              },
+              icon: const Icon(Icons.play_arrow_rounded, size: 16, color: StudioColors.lime),
+              label: const Text('Present', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: StudioColors.lime)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: StudioColors.deepGreen,
+                side: BorderSide(color: StudioColors.lime.withValues(alpha: 0.4)),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
               ),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _CenterDeckPane extends StatelessWidget {
-  final BroadcastHub hub;
-  final int selectedTab;
-  final List<BibleVerseItem> verses;
-  final SongItem? selectedSong;
-  final ServicePlaylist playlist;
-  final ValueChanged<BibleVerseItem> onVerseSelect;
-  final void Function(SongItem, SongVerseItem) onSongVerseSelect;
-
-  const _CenterDeckPane({
-    required this.hub,
-    required this.selectedTab,
-    required this.verses,
-    required this.selectedSong,
-    required this.playlist,
-    required this.onVerseSelect,
-    required this.onSongVerseSelect,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final slide = hub.liveSlide;
-
-    return ColoredBox(
-      color: StudioColors.background,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Background Theme & Musician Chord Bar
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: const BoxDecoration(
-              color: StudioColors.panelSurface,
-              border: Border(
-                bottom: BorderSide(color: StudioColors.borderSubtle),
-              ),
-            ),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                const Text(
-                  'BACKGROUND:',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.5,
-                    color: StudioColors.textSecondary,
-                  ),
-                ),
-                _BgSwatchButton(
-                  label: 'Royal Sanctuary',
-                  spec: BackgroundSpec.royalSanctuary,
-                  current: slide.background,
-                  onTap: () =>
-                      hub.setBackground(BackgroundSpec.royalSanctuary),
-                ),
-                _BgSwatchButton(
-                  label: 'Warm Gold',
-                  spec: BackgroundSpec.warmGoldGlow,
-                  current: slide.background,
-                  onTap: () => hub.setBackground(BackgroundSpec.warmGoldGlow),
-                ),
-                _BgSwatchButton(
-                  label: 'Deep Ocean',
-                  spec: BackgroundSpec.deepOcean,
-                  current: slide.background,
-                  onTap: () => hub.setBackground(BackgroundSpec.deepOcean),
-                ),
-                const SizedBox(width: 8),
-                _PanicButton(
-                  label: slide.showChords
-                      ? 'Chords: ON (${slide.chordTransposeSemitones >= 0 ? '+${slide.chordTransposeSemitones}' : slide.chordTransposeSemitones})'
-                      : 'Chords: OFF',
-                  icon: Icons.piano_rounded,
-                  isActive: slide.showChords,
-                  activeColor: StudioColors.accentAmber,
-                  onPressed: hub.toggleShowChords,
-                ),
-                if (slide.showChords) ...[
-                  _PanicButton(
-                    label: '-1',
-                    icon: Icons.remove_rounded,
-                    isActive: false,
-                    activeColor: StudioColors.accentAmber,
-                    onPressed: () => hub.transposeChords(-1),
-                  ),
-                  _PanicButton(
-                    label: '+1',
-                    icon: Icons.add_rounded,
-                    isActive: false,
-                    activeColor: StudioColors.accentAmber,
-                    onPressed: () => hub.transposeChords(1),
-                  ),
-                ],
-              ],
-            ),
-          ),
-
-          // Slide Cards Grid
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: _buildDeckList(),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDeckList() {
-    if (selectedTab == 0) {
-      // Bible Verses
-      return ListView.separated(
-        itemCount: verses.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 10),
-        itemBuilder: (context, index) {
-          final v = verses[index];
-          final isLive = hub.liveSlide.id == v.id;
-          return _SlideDeckCard(
-            badge: v.reference,
-            body: v.text,
-            isLive: isLive,
-            onTap: () => onVerseSelect(v),
-          );
-        },
-      );
-    } else if (selectedTab == 1) {
-      // Songs
-      if (selectedSong == null) {
-        return const Center(child: Text('Select a song'));
-      }
-      return ListView.separated(
-        itemCount: selectedSong!.verses.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 10),
-        itemBuilder: (context, index) {
-          final stanza = selectedSong!.verses[index];
-          final slideId = '${selectedSong!.id}_${stanza.id}';
-          final isLive = hub.liveSlide.id == slideId;
-          return _SlideDeckCard(
-            badge: '${stanza.tag} • ${stanza.label}',
-            body: stanza.cleanLyrics,
-            subtitle: 'Chords: ${stanza.rawLyrics.replaceAll('\n', ' / ')}',
-            isLive: isLive,
-            onTap: () => onSongVerseSelect(selectedSong!, stanza),
-          );
-        },
-      );
-    } else {
-      // Service Order active item stanzas
-      final cued = playlist.currentItem;
-      if (cued == null) {
-        return const Center(
-          child: Text('Select an item in the Service Order to cue its slides'),
-        );
-      }
-
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Row(
-              children: [
-                const Icon(Icons.playlist_play_rounded,
-                    size: 18, color: StudioColors.accentCyan),
-                const SizedBox(width: 6),
-                Text(
-                  'CUED SETLIST ITEM: ${cued.title}',
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
-                    color: StudioColors.accentCyan,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: ListView.separated(
-              itemCount: cued.slides.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 10),
-              itemBuilder: (context, index) {
-                final s = cued.slides[index];
-                final isLive = hub.liveSlide.id == s.id;
-                return _SlideDeckCard(
-                  badge: s.header,
-                  body: s.body,
-                  subtitle: s.footer,
-                  isLive: isLive,
-                  onTap: () => hub.projectSlide(s),
+            const SizedBox(width: 8),
+            OutlinedButton(
+              onPressed: () {
+                widget.hub.setDisplayState(
+                  isBlanked ? ScreenDisplayState.displayed : ScreenDisplayState.blackScreen,
                 );
               },
-            ),
-          ),
-        ],
-      );
-    }
-  }
-}
-
-class _BgSwatchButton extends StatelessWidget {
-  final String label;
-  final BackgroundSpec spec;
-  final BackgroundSpec current;
-  final VoidCallback onTap;
-
-  const _BgSwatchButton({
-    required this.label,
-    required this.spec,
-    required this.current,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final selected = current.presetIdOrPath == spec.presetIdOrPath;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(5),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-        decoration: BoxDecoration(
-          color: StudioColors.cardSurface,
-          borderRadius: BorderRadius.circular(5),
-          border: Border.all(
-            color: selected
-                ? StudioColors.accentCyan
-                : StudioColors.borderSubtle,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 12,
-              height: 12,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [spec.primaryColor, spec.accentColor],
-                ),
-                borderRadius: BorderRadius.circular(3),
+              style: OutlinedButton.styleFrom(
+                backgroundColor: isBlanked ? StudioColors.emergencyRed.withValues(alpha: 0.2) : StudioColors.card,
+                side: BorderSide(color: isBlanked ? StudioColors.emergencyRed : StudioColors.borderLight),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
               ),
-            ),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              child: Row(
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: isBlanked ? StudioColors.emergencyRed : StudioColors.textSecondary,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Blank',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: isBlanked ? StudioColors.emergencyRed : StudioColors.textPrimary,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
         ),
-      ),
-    );
-  }
-}
 
-class _SlideDeckCard extends StatelessWidget {
-  final String badge;
-  final String body;
-  final String? subtitle;
-  final bool isLive;
-  final VoidCallback onTap;
-
-  const _SlideDeckCard({
-    required this.badge,
-    required this.body,
-    this.subtitle,
-    required this.isLive,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: StudioColors.cardSurface,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: isLive
-                ? StudioColors.liveProgramRed
-                : StudioColors.borderSubtle,
-            width: isLive ? 1.5 : 1.0,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        // Center: Stepper Controls
+        Row(
           children: [
-            Row(
-              children: [
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: isLive
-                        ? StudioColors.liveProgramRed
-                        : StudioColors.elevatedSurface,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    isLive ? 'LIVE • $badge' : badge,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                  ),
+            IconButton(
+              onPressed: () => _stepSlide(-1),
+              icon: const Icon(Icons.chevron_left_rounded, size: 20, color: Colors.white),
+              style: IconButton.styleFrom(
+                backgroundColor: StudioColors.card,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(6),
+                  side: const BorderSide(color: StudioColors.borderLight),
                 ),
-              ],
+                padding: const EdgeInsets.all(4),
+              ),
+              tooltip: 'Previous Slide (←)',
             ),
-            const SizedBox(height: 8),
+            const SizedBox(width: 10),
             Text(
-              body,
+              'Slide ${_activeSlideIndex + 1} of $totalSlides',
               style: const TextStyle(
-                fontSize: 13.5,
-                height: 1.4,
+                fontFamily: 'JetBrains Mono',
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
                 color: StudioColors.textPrimary,
               ),
             ),
-            if (subtitle != null) ...[
-              const SizedBox(height: 6),
-              Text(
-                subtitle!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 11,
-                  color: StudioColors.textMuted,
+            const SizedBox(width: 10),
+            IconButton(
+              onPressed: () => _stepSlide(1),
+              icon: const Icon(Icons.chevron_right_rounded, size: 20, color: Colors.white),
+              style: IconButton.styleFrom(
+                backgroundColor: StudioColors.card,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(6),
+                  side: const BorderSide(color: StudioColors.borderLight),
                 ),
+                padding: const EdgeInsets.all(4),
               ),
-            ],
+              tooltip: 'Next Slide (→)',
+            ),
           ],
         ),
+
+        // Right: 1920 x 1080 Resolution Indicator
+        const Row(
+          children: [
+            Icon(Icons.circle, size: 6, color: StudioColors.lime),
+            SizedBox(width: 6),
+            Text(
+              '1920 × 1080',
+              style: TextStyle(
+                fontFamily: 'JetBrains Mono',
+                fontSize: 11,
+                color: StudioColors.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  // =========================================================================
+  // UP NEXT CUE DRAWER
+  // =========================================================================
+  Widget _buildUpNextDrawer(PlaylistItem? currentItem) {
+    final nextSlideIndex = _activeSlideIndex + 1;
+    String upNextThumbText = 'End of section';
+    String upNextTitle = currentItem?.title ?? 'End of Service';
+    String upNextSubtitle = 'Ready for benediction';
+
+    if (currentItem != null && nextSlideIndex < currentItem.slides.length) {
+      final nextSlide = currentItem.slides[nextSlideIndex];
+      upNextThumbText = nextSlide.body.split('\n').take(2).join('\n');
+      upNextTitle = currentItem.title;
+      upNextSubtitle = 'Slide ${nextSlideIndex + 1} of ${currentItem.slides.length}';
+    } else if (_activeItemIndex + 1 < _playlist.items.length) {
+      final nextItem = _playlist.items[_activeItemIndex + 1];
+      upNextThumbText = nextItem.slides.isNotEmpty ? nextItem.slides.first.body.split('\n').take(2).join('\n') : '';
+      upNextTitle = nextItem.title;
+      upNextSubtitle = 'Next Service Item';
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF121923),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: StudioColors.borderLight),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            children: [
+              // Mini Thumbnail Box
+              Container(
+                width: 64,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0A2014),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: StudioColors.bannerGreenBorder),
+                ),
+                padding: const EdgeInsets.all(4),
+                child: Center(
+                  child: Text(
+                    upNextThumbText,
+                    style: const TextStyle(
+                      fontFamily: 'Cormorant Garamond',
+                      fontSize: 8,
+                      color: Color(0xFF6EE7B7),
+                      height: 1.1,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'UP NEXT',
+                    style: TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.6,
+                      color: StudioColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    upNextTitle,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                  Text(
+                    upNextSubtitle,
+                    style: const TextStyle(fontSize: 10.5, color: StudioColors.textSecondary),
+                  ),
+                ],
+              ),
+            ],
+          ),
+
+          // Next Button
+          ElevatedButton(
+            onPressed: () => _stepSlide(1),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: StudioColors.card,
+              foregroundColor: Colors.white,
+              side: const BorderSide(color: StudioColors.borderLight),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            child: const Row(
+              children: [
+                Text('Next', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
+                SizedBox(width: 6),
+                Text('⌘→', style: TextStyle(fontFamily: 'JetBrains Mono', fontSize: 10, color: StudioColors.textSecondary)),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
-class _LiveMonitorPane extends StatelessWidget {
-  final BroadcastHub hub;
-
-  const _LiveMonitorPane({required this.hub});
+/// Animated equalizer wave bars for active songs in the service plan.
+class _AudioEqualizerBar extends StatefulWidget {
+  final double height;
+  const _AudioEqualizerBar({required this.height});
 
   @override
+  State<_AudioEqualizerBar> createState() => _AudioEqualizerBarState();
+}
+
+class _AudioEqualizerBarState extends State<_AudioEqualizerBar> {
+  @override
   Widget build(BuildContext context) {
-    final isFrozen = hub.displayState == ScreenDisplayState.frozen;
-
-    return ColoredBox(
-      color: StudioColors.panelSurface,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // 1. Main Projector Output Monitor (16:9 VirtualSlideCanvas)
-            Row(
-              children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: isFrozen
-                        ? StudioColors.accentCyan
-                        : StudioColors.liveProgramRed,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  isFrozen
-                      ? 'MAIN PROJECTOR OUTPUT (FROZEN ON LIVE SCREEN)'
-                      : 'MAIN PROJECTOR OUTPUT (10000×10000 VIRTUAL CANVAS)',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.6,
-                    color: StudioColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: isFrozen
-                      ? StudioColors.accentCyan
-                      : StudioColors.liveProgramRed.withValues(alpha: 0.7),
-                  width: 1.5,
-                ),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: VirtualSlideCanvas(
-                slide: hub.projectedSlide,
-                style: SlideStyle.fullScreenDefault,
-                displayState: hub.displayState,
-              ),
-            ),
-            const SizedBox(height: 14),
-
-            // 2. Interactive Live Scripture Highlighter & Formatter
-            InteractiveVerseHighlighter(hub: hub),
-            const SizedBox(height: 14),
-
-            // 3. NDI / OBS Lower-Third Transparent Stream Preview
-            const Row(
-              children: [
-                Icon(
-                  Icons.layers_rounded,
-                  size: 14,
-                  color: StudioColors.previewGreen,
-                ),
-                SizedBox(width: 6),
-                Text(
-                  'SIMULTANEOUS NDI / OBS LOWER-THIRD OVERLAY (ALPHA RGBA)',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.6,
-                    color: StudioColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Container(
-              decoration: BoxDecoration(
-                color: const Color(0xFF141B24),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: StudioColors.borderSubtle),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: VirtualSlideCanvas(
-                slide: hub.projectedSlide,
-                style: SlideStyle.lowerThirdDefault,
-                displayState: hub.displayState,
-              ),
-            ),
-          ],
-        ),
+    return Container(
+      width: 2.5,
+      height: widget.height,
+      decoration: BoxDecoration(
+        color: StudioColors.lime,
+        borderRadius: BorderRadius.circular(2),
       ),
     );
   }

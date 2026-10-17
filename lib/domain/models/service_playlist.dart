@@ -35,7 +35,7 @@ class ServicePlaylist extends ChangeNotifier {
   int _currentItemIndex = 0;
   int _currentSlideIndex = 0;
 
-  ServicePlaylist({String name = 'Sunday Service Order'}) : _name = name;
+  ServicePlaylist({this._name = 'Sunday Service Order'});
 
   String get name => _name;
   List<PlaylistItem> get items => List.unmodifiable(_items);

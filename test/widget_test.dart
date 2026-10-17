@@ -162,6 +162,7 @@ void main() {
 
       db = AppDatabase.inMemory();
       repo = LibraryRepository(database: db, bibleService: bibleSvc);
+      expect(repo.database.songCount, greaterThan(0));
     });
 
     tearDown(() {
