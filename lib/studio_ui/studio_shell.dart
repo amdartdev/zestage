@@ -13,6 +13,7 @@ import '../domain/models/bible_models.dart';
 import '../domain/models/projection_slide.dart';
 import '../domain/models/service_playlist.dart';
 import '../domain/models/song_models.dart';
+import '../domain/models/verse_annotation.dart';
 
 /// Main Broadcast Studio Console for Zestage, implementing the
 /// "Sanctuary Live Deck" modern dark broadcast ergonomics.
@@ -61,11 +62,213 @@ class _StudioShellState extends State<StudioShell> {
   TextAlign _textAlign = TextAlign.center;
   Color? _customTextColor;
 
+  // Selection state for character-level formatting
+  TextSelection _currentSelection = const TextSelection.collapsed(offset: -1);
+  String? _selectionSlideId;
+
+  bool get _hasActiveSelection {
+    final slide = _currentSlide;
+    return slide != null &&
+        _selectionSlideId == slide.id &&
+        _currentSelection.isValid &&
+        !_currentSelection.isCollapsed &&
+        _currentSelection.start != _currentSelection.end;
+  }
+
+  String get _selectedTextSnippet {
+    if (!_hasActiveSelection) return '';
+    final slide = _currentSlide;
+    if (slide == null) return '';
+    final clean = ChordParser.stripChords(slide.body);
+    final rawStart = _currentSelection.start;
+    final rawEnd = _currentSelection.end;
+    final start = (rawStart < rawEnd ? rawStart : rawEnd).clamp(0, clean.length);
+    final end = (rawStart < rawEnd ? rawEnd : rawStart).clamp(0, clean.length);
+    if (start >= end) return '';
+    final raw = clean.substring(start, end).replaceAll('\n', ' ');
+    return raw.length > 25 ? '${raw.substring(0, 22)}...' : raw;
+  }
+
+  bool _selectionHasType(EmphasisType type) {
+    if (!_hasActiveSelection) return false;
+    final slide = _currentSlide;
+    if (slide == null) return false;
+    final clean = ChordParser.stripChords(slide.body);
+    final rawStart = _currentSelection.start;
+    final rawEnd = _currentSelection.end;
+    final start = (rawStart < rawEnd ? rawStart : rawEnd).clamp(0, clean.length);
+    final end = (rawStart < rawEnd ? rawEnd : rawStart).clamp(0, clean.length);
+    return slide.annotations.any((a) =>
+        a.isValid &&
+        a.startOffset <= start &&
+        a.endOffset >= end &&
+        a.types.contains(type));
+  }
+
+  Color? get _selectionTextColor {
+    if (!_hasActiveSelection) return null;
+    final slide = _currentSlide;
+    if (slide == null) return null;
+    final clean = ChordParser.stripChords(slide.body);
+    final rawStart = _currentSelection.start;
+    final rawEnd = _currentSelection.end;
+    final start = (rawStart < rawEnd ? rawStart : rawEnd).clamp(0, clean.length);
+    final end = (rawStart < rawEnd ? rawEnd : rawStart).clamp(0, clean.length);
+    final ann = slide.annotations.firstWhere(
+      (a) =>
+          a.isValid &&
+          a.startOffset <= start &&
+          a.endOffset >= end &&
+          a.types.contains(EmphasisType.textColor) &&
+          a.customTextColorArgb != null,
+      orElse: () => VerseAnnotation(
+        id: '',
+        startOffset: -1,
+        endOffset: -1,
+        types: const {},
+        createdAt: DateTime.fromMicrosecondsSinceEpoch(0),
+      ),
+    );
+    return ann.isValid ? ann.effectiveTextColor : null;
+  }
+
+  void _applySelectionEmphasis(
+    EmphasisType type, {
+    Color? color,
+  }) {
+    final slide = _currentSlide;
+    if (slide == null || !_hasActiveSelection) return;
+
+    final cleanText = ChordParser.stripChords(slide.body);
+    final rawStart = _currentSelection.start;
+    final rawEnd = _currentSelection.end;
+    final start = (rawStart < rawEnd ? rawStart : rawEnd).clamp(0, cleanText.length);
+    final end = (rawStart < rawEnd ? rawEnd : rawStart).clamp(0, cleanText.length);
+    if (start >= end) return;
+
+    final existingAnnotations = List<VerseAnnotation>.from(slide.annotations);
+
+    final exactIndex = existingAnnotations.indexWhere(
+      (a) => a.startOffset == start && a.endOffset == end,
+    );
+
+    if (exactIndex >= 0) {
+      final existing = existingAnnotations[exactIndex];
+      final newTypes = Set<EmphasisType>.from(existing.types);
+
+      if (type == EmphasisType.textColor && color != null) {
+        newTypes.add(EmphasisType.textColor);
+      } else if (type == EmphasisType.markerHighlight && color != null) {
+        newTypes.add(EmphasisType.markerHighlight);
+      } else if (newTypes.contains(type)) {
+        newTypes.remove(type);
+      } else {
+        newTypes.add(type);
+      }
+
+      if (newTypes.isEmpty) {
+        existingAnnotations.removeAt(exactIndex);
+      } else {
+        existingAnnotations[exactIndex] = VerseAnnotation(
+          id: existing.id,
+          startOffset: start,
+          endOffset: end,
+          types: newTypes,
+          customTextColorArgb: newTypes.contains(EmphasisType.textColor)
+              ? (color != null && type == EmphasisType.textColor
+                  ? color.toARGB32()
+                  : existing.customTextColorArgb ?? StudioColors.lime.toARGB32())
+              : null,
+          customHighlightColorArgb: newTypes.contains(EmphasisType.markerHighlight)
+              ? (color != null && type == EmphasisType.markerHighlight
+                  ? color.toARGB32()
+                  : existing.customHighlightColorArgb ?? StudioColors.highlightGoldArgb)
+              : null,
+          createdAt: DateTime.now(),
+        );
+      }
+    } else {
+      existingAnnotations.add(
+        VerseAnnotation(
+          id: 'ann_${DateTime.now().microsecondsSinceEpoch}',
+          startOffset: start,
+          endOffset: end,
+          types: {type},
+          customTextColorArgb: type == EmphasisType.textColor
+              ? (color ?? _customTextColor ?? StudioColors.lime).toARGB32()
+              : null,
+          customHighlightColorArgb: type == EmphasisType.markerHighlight
+              ? (color ?? const Color(StudioColors.highlightGoldArgb)).toARGB32()
+              : null,
+          createdAt: DateTime.now(),
+        ),
+      );
+    }
+
+    final updatedSlide = slide.copyWith(annotations: existingAnnotations);
+    _playlist.updateSlide(_activeItemIndex, _activeSlideIndex, updatedSlide);
+    widget.hub.projectSlide(updatedSlide);
+    setState(() {});
+  }
+
+  void _clearSelectionFormatting() {
+    final slide = _currentSlide;
+    if (slide == null || !_hasActiveSelection) return;
+
+    final cleanText = ChordParser.stripChords(slide.body);
+    final rawStart = _currentSelection.start;
+    final rawEnd = _currentSelection.end;
+    final start = (rawStart < rawEnd ? rawStart : rawEnd).clamp(0, cleanText.length);
+    final end = (rawStart < rawEnd ? rawEnd : rawStart).clamp(0, cleanText.length);
+
+    final remaining = slide.annotations.where((a) {
+      final overlaps = a.startOffset < end && a.endOffset > start;
+      return !overlaps;
+    }).toList();
+
+    final updatedSlide = slide.copyWith(annotations: remaining);
+    _playlist.updateSlide(_activeItemIndex, _activeSlideIndex, updatedSlide);
+    widget.hub.projectSlide(updatedSlide);
+    setState(() {});
+  }
+
+  void _deselectText() {
+    setState(() {
+      _currentSelection = const TextSelection.collapsed(offset: -1);
+      _selectionSlideId = null;
+    });
+  }
+
+  void _resetSlideFormatting() {
+    setState(() {
+      _fontFamily = 'Cormorant Garamond';
+      _fontSize = 32.0;
+      _isBold = true;
+      _isItalic = false;
+      _isStrikethrough = false;
+      _textAlign = TextAlign.center;
+      _customTextColor = null;
+      _currentSelection = const TextSelection.collapsed(offset: -1);
+      _selectionSlideId = null;
+    });
+    final slide = _currentSlide;
+    if (slide != null && slide.annotations.isNotEmpty) {
+      final updatedSlide = slide.copyWith(annotations: const []);
+      _playlist.updateSlide(_activeItemIndex, _activeSlideIndex, updatedSlide);
+      widget.hub.projectSlide(updatedSlide);
+    }
+  }
+
+  void _onHubUpdated() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
     _bibleService = widget.bibleService ?? widget.repository.bibleService;
     _playlist = widget.playlist ?? ServicePlaylist();
+    widget.hub.addListener(_onHubUpdated);
 
     // Populate service plan with initial Sunday Service items if empty
     _initializeDefaultServicePlan();
@@ -73,6 +276,7 @@ class _StudioShellState extends State<StudioShell> {
 
   @override
   void dispose() {
+    widget.hub.removeListener(_onHubUpdated);
     _searchController.dispose();
     super.dispose();
   }
@@ -243,6 +447,7 @@ class _StudioShellState extends State<StudioShell> {
 
   void _selectPlaylistItem(int itemIndex) {
     if (itemIndex < 0 || itemIndex >= _playlist.items.length) return;
+    _deselectText();
     setState(() {
       _activeItemIndex = itemIndex;
       _activeSlideIndex = 0;
@@ -256,6 +461,7 @@ class _StudioShellState extends State<StudioShell> {
   void _selectSlide(int slideIndex) {
     final item = _currentPlaylistItem;
     if (item == null || slideIndex < 0 || slideIndex >= item.slides.length) return;
+    _deselectText();
     setState(() {
       _activeSlideIndex = slideIndex;
     });
@@ -274,6 +480,7 @@ class _StudioShellState extends State<StudioShell> {
       _selectPlaylistItem(_activeItemIndex + 1);
     } else if (targetIndex < 0 && _activeItemIndex - 1 >= 0) {
       // Step to previous service item's last slide
+      _deselectText();
       final prevItem = _playlist.items[_activeItemIndex - 1];
       setState(() {
         _activeItemIndex = _activeItemIndex - 1;
@@ -1802,14 +2009,37 @@ class _StudioShellState extends State<StudioShell> {
                                           ),
                                         ),
                                         const SizedBox(height: 2),
-                                        Text(
-                                          slide.body.split('\n').take(2).join('\n'),
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: isSelectedSlide ? FontWeight.bold : FontWeight.w500,
-                                            color: isSelectedSlide ? Colors.white : const Color(0xFFCBD5E1),
-                                            height: 1.3,
+                                        Text.rich(
+                                          TextSpan(
+                                            children: sliceTextWithAnnotations(
+                                              ChordParser.stripChords(slide.body.split('\n').take(2).join('\n')),
+                                              slide.annotations,
+                                            ).map((seg) {
+                                              return TextSpan(
+                                                text: seg.text,
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: seg.isBold
+                                                      ? FontWeight.bold
+                                                      : (isSelectedSlide ? FontWeight.bold : FontWeight.w500),
+                                                  fontStyle: seg.isItalic ? FontStyle.italic : FontStyle.normal,
+                                                  decoration: TextDecoration.combine([
+                                                    if (seg.isUnderlined) TextDecoration.underline,
+                                                    if (seg.isStrikethrough) TextDecoration.lineThrough,
+                                                  ]),
+                                                  color: seg.foregroundColor ??
+                                                      (isSelectedSlide ? Colors.white : const Color(0xFFCBD5E1)),
+                                                  backgroundColor: seg.isHighlighted
+                                                      ? (seg.highlightColor ??
+                                                          const Color(StudioColors.highlightGoldArgb).withValues(alpha: 0.35))
+                                                      : null,
+                                                ),
+                                              );
+                                            }).toList(),
                                           ),
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(height: 1.3),
                                         ),
                                       ],
                                     ),
@@ -1902,140 +2132,474 @@ class _StudioShellState extends State<StudioShell> {
   // SLIDE FORMATTING TOOLBAR
   // =========================================================================
   Widget _buildSlideFormattingToolbar() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: const Color(0xFF121923),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: StudioColors.borderLight),
-      ),
-      child: Row(
-        children: [
-          // Font Family Dropdown
-          DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              value: _fontFamily,
-              dropdownColor: StudioColors.card,
-              style: const TextStyle(fontSize: 11.5, color: Colors.white, fontWeight: FontWeight.w600),
-              icon: const Icon(Icons.keyboard_arrow_down, size: 14, color: StudioColors.textSecondary),
-              items: const [
-                DropdownMenuItem(value: 'Cormorant Garamond', child: Text('Cormorant Garamond (Serif)')),
-                DropdownMenuItem(value: 'Inter', child: Text('Inter (Sans)')),
-                DropdownMenuItem(value: 'Space Grotesk', child: Text('Space Grotesk')),
-                DropdownMenuItem(value: 'JetBrains Mono', child: Text('JetBrains Mono')),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (_hasActiveSelection)
+          Container(
+            margin: const EdgeInsets.only(bottom: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: StudioColors.bannerGreen,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: StudioColors.lime.withValues(alpha: 0.6)),
+              boxShadow: [
+                BoxShadow(
+                  color: StudioColors.lime.withValues(alpha: 0.1),
+                  blurRadius: 8,
+                ),
               ],
-              onChanged: (val) {
-                if (val != null) setState(() => _fontFamily = val);
-              },
             ),
-          ),
-          const SizedBox(width: 8),
-
-          // Font Size Dropdown
-          DropdownButtonHideUnderline(
-            child: DropdownButton<double>(
-              value: _fontSize,
-              dropdownColor: StudioColors.card,
-              style: const TextStyle(
-                fontFamily: 'JetBrains Mono',
-                fontSize: 11.5,
-                color: Colors.white,
-                fontWeight: FontWeight.w600,
-              ),
-              icon: const Icon(Icons.keyboard_arrow_down, size: 14, color: StudioColors.textSecondary),
-              items: const [
-                DropdownMenuItem(value: 20.0, child: Text('20px')),
-                DropdownMenuItem(value: 24.0, child: Text('24px')),
-                DropdownMenuItem(value: 28.0, child: Text('28px')),
-                DropdownMenuItem(value: 32.0, child: Text('32px')),
-                DropdownMenuItem(value: 36.0, child: Text('36px')),
-                DropdownMenuItem(value: 44.0, child: Text('44px')),
-                DropdownMenuItem(value: 48.0, child: Text('48px')),
-              ],
-              onChanged: (val) {
-                if (val != null) setState(() => _fontSize = val);
-              },
-            ),
-          ),
-          const SizedBox(width: 8),
-          const VerticalDivider(width: 1, thickness: 1, color: StudioColors.borderLight),
-          const SizedBox(width: 8),
-
-          // Style Buttons: Bold, Italic, Strikethrough
-          _buildStyleButton('B', isBold: true, isActive: _isBold, onTap: () => setState(() => _isBold = !_isBold)),
-          const SizedBox(width: 3),
-          _buildStyleButton('I', isItalic: true, isActive: _isItalic, onTap: () => setState(() => _isItalic = !_isItalic)),
-          const SizedBox(width: 3),
-          _buildStyleButton('S', isStrikethrough: true, isActive: _isStrikethrough, onTap: () => setState(() => _isStrikethrough = !_isStrikethrough)),
-          const SizedBox(width: 8),
-
-          // Text Color Picker with Lime Accent
-          InkWell(
-            onTap: () {
-              setState(() {
-                _customTextColor = _customTextColor == null ? StudioColors.lime : null;
-              });
-            },
-            borderRadius: BorderRadius.circular(6),
-            child: Container(
-              width: 26,
-              height: 26,
-              decoration: BoxDecoration(
-                color: _customTextColor != null ? StudioColors.elevated : Colors.transparent,
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Text('A', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white)),
-                  Container(
-                    width: 12,
-                    height: 2,
+            child: Row(
+              children: [
+                const Icon(Icons.format_paint_rounded, size: 13, color: StudioColors.lime),
+                const SizedBox(width: 6),
+                const Text(
+                  'SELECTION: ',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.5,
+                    color: StudioColors.lime,
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    '"$_selectedTextSnippet"',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                InkWell(
+                  onTap: _clearSelectionFormatting,
+                  borderRadius: BorderRadius.circular(4),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
-                      color: _customTextColor ?? StudioColors.lime,
-                      borderRadius: BorderRadius.circular(2),
+                      color: StudioColors.emergencyRed.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.remove_circle_outline, size: 11, color: StudioColors.emergencyRed),
+                        SizedBox(width: 3),
+                        Text(
+                          'Clear Format',
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: StudioColors.emergencyRed,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 6),
+                InkWell(
+                  onTap: _deselectText,
+                  borderRadius: BorderRadius.circular(10),
+                  child: const Padding(
+                    padding: EdgeInsets.all(2),
+                    child: Icon(Icons.close_rounded, size: 14, color: StudioColors.textSecondary),
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(width: 8),
-          const VerticalDivider(width: 1, thickness: 1, color: StudioColors.borderLight),
-          const SizedBox(width: 8),
-
-          // Alignment Buttons
-          _buildAlignmentButton(TextAlign.left, Icons.format_align_left_rounded),
-          const SizedBox(width: 3),
-          _buildAlignmentButton(TextAlign.center, Icons.format_align_center_rounded),
-          const SizedBox(width: 3),
-          _buildAlignmentButton(TextAlign.right, Icons.format_align_right_rounded),
-          const Spacer(),
-
-          // Reset Button
-          TextButton.icon(
-            onPressed: () {
-              setState(() {
-                _fontFamily = 'Cormorant Garamond';
-                _fontSize = 32.0;
-                _isBold = true;
-                _isItalic = false;
-                _isStrikethrough = false;
-                _textAlign = TextAlign.center;
-                _customTextColor = null;
-              });
-            },
-            icon: const Icon(Icons.refresh_rounded, size: 13, color: StudioColors.textSecondary),
-            label: const Text('Reset', style: TextStyle(fontSize: 11, color: StudioColors.textSecondary)),
-            style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8)),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: const Color(0xFF121923),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: _hasActiveSelection
+                  ? StudioColors.lime.withValues(alpha: 0.6)
+                  : StudioColors.borderLight,
+            ),
           ),
-        ],
+          child: Row(
+            children: [
+              // Font Family Dropdown
+              DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  value: _fontFamily,
+                  dropdownColor: StudioColors.card,
+                  style: const TextStyle(fontSize: 11.5, color: Colors.white, fontWeight: FontWeight.w600),
+                  icon: const Icon(Icons.keyboard_arrow_down, size: 14, color: StudioColors.textSecondary),
+                  items: const [
+                    DropdownMenuItem(value: 'Cormorant Garamond', child: Text('Cormorant Garamond (Serif)')),
+                    DropdownMenuItem(value: 'Inter', child: Text('Inter (Sans)')),
+                    DropdownMenuItem(value: 'Space Grotesk', child: Text('Space Grotesk')),
+                    DropdownMenuItem(value: 'JetBrains Mono', child: Text('JetBrains Mono')),
+                  ],
+                  onChanged: (val) {
+                    if (val != null) setState(() => _fontFamily = val);
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+
+              // Font Size Dropdown
+              DropdownButtonHideUnderline(
+                child: DropdownButton<double>(
+                  value: _fontSize,
+                  dropdownColor: StudioColors.card,
+                  style: const TextStyle(
+                    fontFamily: 'JetBrains Mono',
+                    fontSize: 11.5,
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  icon: const Icon(Icons.keyboard_arrow_down, size: 14, color: StudioColors.textSecondary),
+                  items: const [
+                    DropdownMenuItem(value: 20.0, child: Text('20px')),
+                    DropdownMenuItem(value: 24.0, child: Text('24px')),
+                    DropdownMenuItem(value: 28.0, child: Text('28px')),
+                    DropdownMenuItem(value: 32.0, child: Text('32px')),
+                    DropdownMenuItem(value: 36.0, child: Text('36px')),
+                    DropdownMenuItem(value: 44.0, child: Text('44px')),
+                    DropdownMenuItem(value: 48.0, child: Text('48px')),
+                  ],
+                  onChanged: (val) {
+                    if (val != null) setState(() => _fontSize = val);
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              const VerticalDivider(width: 1, thickness: 1, color: StudioColors.borderLight),
+              const SizedBox(width: 8),
+
+              // Style Buttons: Bold, Italic, Strikethrough, Underline
+              _buildStyleButton(
+                'B',
+                isBold: true,
+                isActive: _hasActiveSelection ? _selectionHasType(EmphasisType.bold) : _isBold,
+                tooltip: _hasActiveSelection ? 'Bold (Selection)' : 'Bold (Entire Slide)',
+                onTap: () {
+                  if (_hasActiveSelection) {
+                    _applySelectionEmphasis(EmphasisType.bold);
+                  } else {
+                    setState(() => _isBold = !_isBold);
+                  }
+                },
+              ),
+              const SizedBox(width: 3),
+              _buildStyleButton(
+                'I',
+                isItalic: true,
+                isActive: _hasActiveSelection ? _selectionHasType(EmphasisType.italic) : _isItalic,
+                tooltip: _hasActiveSelection ? 'Italic (Selection)' : 'Italic (Entire Slide)',
+                onTap: () {
+                  if (_hasActiveSelection) {
+                    _applySelectionEmphasis(EmphasisType.italic);
+                  } else {
+                    setState(() => _isItalic = !_isItalic);
+                  }
+                },
+              ),
+              const SizedBox(width: 3),
+              _buildStyleButton(
+                'S',
+                isStrikethrough: true,
+                isActive: _hasActiveSelection ? _selectionHasType(EmphasisType.strikethrough) : _isStrikethrough,
+                tooltip: _hasActiveSelection ? 'Strikethrough (Selection)' : 'Strikethrough (Entire Slide)',
+                onTap: () {
+                  if (_hasActiveSelection) {
+                    _applySelectionEmphasis(EmphasisType.strikethrough);
+                  } else {
+                    setState(() => _isStrikethrough = !_isStrikethrough);
+                  }
+                },
+              ),
+              const SizedBox(width: 3),
+              _buildStyleButton(
+                'U',
+                isUnderlined: true,
+                isActive: _selectionHasType(EmphasisType.underline),
+                tooltip: 'Underline (Selection)',
+                onTap: () {
+                  if (_hasActiveSelection) {
+                    _applySelectionEmphasis(EmphasisType.underline);
+                  }
+                },
+              ),
+              const SizedBox(width: 6),
+
+              // Marker Highlight Picker
+              _buildMarkerHighlightPicker(),
+              const SizedBox(width: 3),
+
+              // Text Color Picker
+              _buildTextColorPicker(),
+              const SizedBox(width: 8),
+              const VerticalDivider(width: 1, thickness: 1, color: StudioColors.borderLight),
+              const SizedBox(width: 8),
+
+              // Alignment Buttons
+              _buildAlignmentButton(TextAlign.left, Icons.format_align_left_rounded),
+              const SizedBox(width: 3),
+              _buildAlignmentButton(TextAlign.center, Icons.format_align_center_rounded),
+              const SizedBox(width: 3),
+              _buildAlignmentButton(TextAlign.right, Icons.format_align_right_rounded),
+              const Spacer(),
+
+              // Reset Button
+              TextButton.icon(
+                onPressed: _hasActiveSelection ? _clearSelectionFormatting : _resetSlideFormatting,
+                icon: Icon(
+                  _hasActiveSelection ? Icons.format_clear_rounded : Icons.refresh_rounded,
+                  size: 13,
+                  color: _hasActiveSelection ? StudioColors.emergencyRed : StudioColors.textSecondary,
+                ),
+                label: Text(
+                  _hasActiveSelection ? 'Clear Sel' : 'Reset',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: _hasActiveSelection ? StudioColors.emergencyRed : StudioColors.textSecondary,
+                  ),
+                ),
+                style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8)),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMarkerHighlightPicker() {
+    final isHighlighted = _hasActiveSelection && _selectionHasType(EmphasisType.markerHighlight);
+    return PopupMenuButton<int>(
+      tooltip: _hasActiveSelection ? 'Highlight Marker (Selection)' : 'Highlight Marker',
+      padding: EdgeInsets.zero,
+      color: StudioColors.card,
+      elevation: 8,
+      offset: const Offset(0, 32),
+      onSelected: (colorArgb) {
+        if (_hasActiveSelection) {
+          _applySelectionEmphasis(
+            EmphasisType.markerHighlight,
+            color: Color(colorArgb),
+          );
+        }
+      },
+      itemBuilder: (ctx) => const [
+        PopupMenuItem(
+          value: StudioColors.highlightGoldArgb,
+          height: 32,
+          child: Row(
+            children: [
+              Icon(Icons.circle, color: Color(0xFFF59E0B), size: 12),
+              SizedBox(width: 8),
+              Text('Gold Marker', style: TextStyle(fontSize: 12)),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: StudioColors.highlightLimeArgb,
+          height: 32,
+          child: Row(
+            children: [
+              Icon(Icons.circle, color: StudioColors.lime, size: 12),
+              SizedBox(width: 8),
+              Text('Lime Marker', style: TextStyle(fontSize: 12)),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: StudioColors.highlightBlueArgb,
+          height: 32,
+          child: Row(
+            children: [
+              Icon(Icons.circle, color: Color(0xFF0284C7), size: 12),
+              SizedBox(width: 8),
+              Text('Blue Marker', style: TextStyle(fontSize: 12)),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: StudioColors.highlightEmeraldArgb,
+          height: 32,
+          child: Row(
+            children: [
+              Icon(Icons.circle, color: Color(0xFF059669), size: 12),
+              SizedBox(width: 8),
+              Text('Emerald Marker', style: TextStyle(fontSize: 12)),
+            ],
+          ),
+        ),
+      ],
+      child: InkWell(
+        onTap: () {
+          if (_hasActiveSelection) {
+            _applySelectionEmphasis(EmphasisType.markerHighlight);
+          }
+        },
+        borderRadius: BorderRadius.circular(6),
+        child: Container(
+          width: 26,
+          height: 26,
+          decoration: BoxDecoration(
+            color: isHighlighted ? StudioColors.elevated : Colors.transparent,
+            borderRadius: BorderRadius.circular(6),
+            border: isHighlighted
+                ? Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.6), width: 1)
+                : null,
+          ),
+          child: Center(
+            child: Icon(
+              Icons.border_color_rounded,
+              size: 13,
+              color: isHighlighted ? const Color(0xFFF59E0B) : StudioColors.textSecondary,
+            ),
+          ),
+        ),
       ),
     );
   }
 
-  Widget _buildStyleButton(String label, {bool isBold = false, bool isItalic = false, bool isStrikethrough = false, bool isActive = false, required VoidCallback onTap}) {
-    return InkWell(
+  Widget _buildTextColorPicker() {
+    final isCustomColor = _hasActiveSelection
+        ? _selectionHasType(EmphasisType.textColor)
+        : _customTextColor != null;
+    final activeColor = _hasActiveSelection
+        ? (_selectionTextColor ?? StudioColors.lime)
+        : (_customTextColor ?? StudioColors.lime);
+
+    return PopupMenuButton<Color?>(
+      tooltip: _hasActiveSelection ? 'Text Color (Selection)' : 'Text Color (Slide)',
+      padding: EdgeInsets.zero,
+      color: StudioColors.card,
+      elevation: 8,
+      offset: const Offset(0, 32),
+      onSelected: (color) {
+        if (_hasActiveSelection) {
+          if (color == null) {
+            if (_selectionHasType(EmphasisType.textColor)) {
+              _applySelectionEmphasis(EmphasisType.textColor);
+            }
+          } else {
+            _applySelectionEmphasis(EmphasisType.textColor, color: color);
+          }
+        } else {
+          setState(() => _customTextColor = color);
+        }
+      },
+      itemBuilder: (ctx) => const [
+        PopupMenuItem(
+          value: StudioColors.lime,
+          height: 32,
+          child: Row(
+            children: [
+              Icon(Icons.circle, color: StudioColors.lime, size: 12),
+              SizedBox(width: 8),
+              Text('Electric Lime', style: TextStyle(fontSize: 12)),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: Color(0xFFFDE047),
+          height: 32,
+          child: Row(
+            children: [
+              Icon(Icons.circle, color: Color(0xFFFDE047), size: 12),
+              SizedBox(width: 8),
+              Text('Warm Gold', style: TextStyle(fontSize: 12)),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: Color(0xFF38BDF8),
+          height: 32,
+          child: Row(
+            children: [
+              Icon(Icons.circle, color: Color(0xFF38BDF8), size: 12),
+              SizedBox(width: 8),
+              Text('Sky Cyan', style: TextStyle(fontSize: 12)),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: Color(0xFFFB7185),
+          height: 32,
+          child: Row(
+            children: [
+              Icon(Icons.circle, color: Color(0xFFFB7185), size: 12),
+              SizedBox(width: 8),
+              Text('Coral Rose', style: TextStyle(fontSize: 12)),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: Colors.white,
+          height: 32,
+          child: Row(
+            children: [
+              Icon(Icons.circle, color: Colors.white, size: 12),
+              SizedBox(width: 8),
+              Text('Pure White', style: TextStyle(fontSize: 12)),
+            ],
+          ),
+        ),
+      ],
+      child: InkWell(
+        onTap: () {
+          if (_hasActiveSelection) {
+            _applySelectionEmphasis(EmphasisType.textColor, color: StudioColors.lime);
+          } else {
+            setState(() {
+              _customTextColor = _customTextColor == null ? StudioColors.lime : null;
+            });
+          }
+        },
+        borderRadius: BorderRadius.circular(6),
+        child: Container(
+          width: 26,
+          height: 26,
+          decoration: BoxDecoration(
+            color: isCustomColor ? StudioColors.elevated : Colors.transparent,
+            borderRadius: BorderRadius.circular(6),
+            border: isCustomColor
+                ? Border.all(color: activeColor.withValues(alpha: 0.6), width: 1)
+                : null,
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Text('A', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white)),
+              Container(
+                width: 12,
+                height: 2,
+                decoration: BoxDecoration(
+                  color: isCustomColor ? activeColor : StudioColors.lime,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStyleButton(
+    String label, {
+    bool isBold = false,
+    bool isItalic = false,
+    bool isStrikethrough = false,
+    bool isUnderlined = false,
+    bool isActive = false,
+    String? tooltip,
+    required VoidCallback onTap,
+  }) {
+    final btn = InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(6),
       child: Container(
@@ -2044,6 +2608,9 @@ class _StudioShellState extends State<StudioShell> {
         decoration: BoxDecoration(
           color: isActive ? StudioColors.elevated : Colors.transparent,
           borderRadius: BorderRadius.circular(6),
+          border: isActive
+              ? Border.all(color: StudioColors.lime.withValues(alpha: 0.6), width: 1)
+              : null,
         ),
         child: Center(
           child: Text(
@@ -2052,13 +2619,20 @@ class _StudioShellState extends State<StudioShell> {
               fontSize: 11,
               fontWeight: isBold ? FontWeight.bold : FontWeight.w500,
               fontStyle: isItalic ? FontStyle.italic : FontStyle.normal,
-              decoration: isStrikethrough ? TextDecoration.lineThrough : null,
-              color: isActive ? Colors.white : StudioColors.textSecondary,
+              decoration: TextDecoration.combine([
+                if (isUnderlined) TextDecoration.underline,
+                if (isStrikethrough) TextDecoration.lineThrough,
+              ]),
+              color: isActive ? StudioColors.lime : StudioColors.textSecondary,
             ),
           ),
         ),
       ),
     );
+    if (tooltip != null) {
+      return Tooltip(message: tooltip, child: btn);
+    }
+    return btn;
   }
 
   Widget _buildAlignmentButton(TextAlign align, IconData icon) {
@@ -2089,6 +2663,43 @@ class _StudioShellState extends State<StudioShell> {
   // =========================================================================
   Widget _buildStagePreviewCanvas(ProjectionSlide? slide, int totalSlides) {
     final isBlanked = widget.hub.displayState == ScreenDisplayState.blackScreen;
+    final cleanText = slide != null
+        ? ChordParser.stripChords(slide.body)
+        : 'No Slide Selected';
+    final annotations = slide?.annotations ?? const <VerseAnnotation>[];
+    final segments = sliceTextWithAnnotations(cleanText, annotations);
+
+    final List<TextSpan> textSpans = segments.map((seg) {
+      final isBold = seg.isBold || _isBold;
+      final isItalic = seg.isItalic || _isItalic;
+      final isStrikethrough = seg.isStrikethrough || _isStrikethrough;
+      final isUnderlined = seg.isUnderlined;
+      final isDimmed = seg.isDimmedBySpotlight;
+      final baseColor = seg.foregroundColor ?? _customTextColor ?? Colors.white;
+      final effectiveColor = isDimmed ? baseColor.withValues(alpha: 0.35) : baseColor;
+
+      return TextSpan(
+        text: seg.text,
+        style: TextStyle(
+          fontFamily: _fontFamily,
+          fontSize: _fontSize,
+          fontWeight: isBold ? FontWeight.bold : FontWeight.w400,
+          fontStyle: isItalic ? FontStyle.italic : FontStyle.normal,
+          decoration: TextDecoration.combine([
+            if (isUnderlined) TextDecoration.underline,
+            if (isStrikethrough) TextDecoration.lineThrough,
+          ]),
+          color: effectiveColor,
+          backgroundColor: seg.isHighlighted
+              ? (seg.highlightColor ?? const Color(StudioColors.highlightGoldArgb)).withValues(alpha: 0.4)
+              : null,
+          height: 1.25,
+          shadows: const [
+            Shadow(color: Colors.black87, blurRadius: 10, offset: Offset(0, 2)),
+          ],
+        ),
+      );
+    }).toList();
 
     return AspectRatio(
       aspectRatio: 16 / 9,
@@ -2104,7 +2715,12 @@ class _StudioShellState extends State<StudioShell> {
               StudioColors.stageGradientOuter,
             ],
           ),
-          border: Border.all(color: const Color(0xFF163624)),
+          border: Border.all(
+            color: _hasActiveSelection
+                ? StudioColors.lime.withValues(alpha: 0.6)
+                : const Color(0xFF163624),
+            width: _hasActiveSelection ? 1.5 : 1,
+          ),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.5),
@@ -2122,55 +2738,121 @@ class _StudioShellState extends State<StudioShell> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  // Top Row: PREVIEW Badge
+                  // Top Row: PREVIEW Badge & Selection Cue
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: const Color(0xD90D2216),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: StudioColors.lime.withValues(alpha: 0.4)),
-                        ),
-                        child: const Row(
-                          children: [
-                            Icon(Icons.circle, size: 6, color: StudioColors.lime),
-                            SizedBox(width: 5),
-                            Text(
-                              'PREVIEW',
-                              style: TextStyle(
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 0.6,
-                                color: StudioColors.lime,
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: const Color(0xD90D2216),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: StudioColors.lime.withValues(alpha: 0.4)),
+                            ),
+                            child: const Row(
+                              children: [
+                                Icon(Icons.circle, size: 6, color: StudioColors.lime),
+                                SizedBox(width: 5),
+                                Text(
+                                  'PREVIEW',
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.bold,
+                                    letterSpacing: 0.6,
+                                    color: StudioColors.lime,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (_hasActiveSelection) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: const Color(0xE614281E),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(color: StudioColors.lime),
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.touch_app_rounded, size: 11, color: StudioColors.lime),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    'SELECTED: "$_selectedTextSnippet"',
+                                    style: const TextStyle(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 0.5,
+                                      color: StudioColors.lime,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
-                        ),
+                        ],
                       ),
+                      if (slide != null && slide.annotations.isNotEmpty)
+                        InkWell(
+                          onTap: () {
+                            final updated = slide.copyWith(annotations: const []);
+                            _playlist.updateSlide(_activeItemIndex, _activeSlideIndex, updated);
+                            widget.hub.projectSlide(updated);
+                            _deselectText();
+                          },
+                          borderRadius: BorderRadius.circular(6),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: StudioColors.emergencyRed.withValues(alpha: 0.2),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: StudioColors.emergencyRed.withValues(alpha: 0.5)),
+                            ),
+                            child: const Row(
+                              children: [
+                                Icon(Icons.layers_clear_rounded, size: 11, color: StudioColors.emergencyRed),
+                                SizedBox(width: 4),
+                                Text(
+                                  'Clear Annotations',
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: StudioColors.emergencyRed,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                     ],
                   ),
 
-                  // Center Worship Lyrics
+                  // Center Worship Lyrics (Selectable)
                   Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        slide?.body ?? 'No Slide Selected',
+                      SelectableText.rich(
+                        TextSpan(children: textSpans),
                         textAlign: _textAlign,
-                        style: TextStyle(
-                          fontFamily: _fontFamily,
-                          fontSize: _fontSize,
-                          fontWeight: _isBold ? FontWeight.bold : FontWeight.w400,
-                          fontStyle: _isItalic ? FontStyle.italic : FontStyle.normal,
-                          decoration: _isStrikethrough ? TextDecoration.lineThrough : null,
-                          color: _customTextColor ?? Colors.white,
-                          height: 1.25,
-                          shadows: const [
-                            Shadow(color: Colors.black87, blurRadius: 10, offset: Offset(0, 2)),
-                          ],
-                        ),
+                        cursorColor: StudioColors.lime,
+                        showCursor: false,
+                        onSelectionChanged: (selection, cause) {
+                          if (slide == null) return;
+                          setState(() {
+                            if (selection.isValid &&
+                                !selection.isCollapsed &&
+                                selection.start != selection.end) {
+                              _currentSelection = selection;
+                              _selectionSlideId = slide.id;
+                            } else {
+                              _currentSelection = const TextSelection.collapsed(offset: -1);
+                              _selectionSlideId = null;
+                            }
+                          });
+                        },
                       ),
                       const SizedBox(height: 12),
                       // Song Caption with Lime Accent Underline

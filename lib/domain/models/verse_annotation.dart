@@ -19,6 +19,9 @@ enum EmphasisType {
   /// Draws an accent underline beneath the selected text.
   underline,
 
+  /// Draws a strikethrough line across the selected text.
+  strikethrough,
+
   /// Pastor Spotlight mode: dims all UNSELECTED words in the verse to ~35%
   /// opacity so the congregation's eyes lock onto the selected phrase.
   spotlightDim,
@@ -96,6 +99,7 @@ class ResolvedTextSegment {
   final bool isBold;
   final bool isItalic;
   final bool isUnderlined;
+  final bool isStrikethrough;
   final bool isDimmedBySpotlight;
   final Color? foregroundColor;
   final Color? highlightColor;
@@ -108,6 +112,7 @@ class ResolvedTextSegment {
     this.isBold = false,
     this.isItalic = false,
     this.isUnderlined = false,
+    this.isStrikethrough = false,
     this.isDimmedBySpotlight = false,
     this.foregroundColor,
     this.highlightColor,
@@ -164,6 +169,7 @@ List<ResolvedTextSegment> sliceTextWithAnnotations(
       var isBold = false;
       var isItalic = false;
       var isUnderlined = false;
+      var isStrikethrough = false;
       Color? fgColor;
       Color? bgColor;
 
@@ -175,6 +181,7 @@ List<ResolvedTextSegment> sliceTextWithAnnotations(
         if (ann.types.contains(EmphasisType.bold)) isBold = true;
         if (ann.types.contains(EmphasisType.italic)) isItalic = true;
         if (ann.types.contains(EmphasisType.underline)) isUnderlined = true;
+        if (ann.types.contains(EmphasisType.strikethrough)) isStrikethrough = true;
         if (ann.types.contains(EmphasisType.textColor) &&
             ann.effectiveTextColor != null) {
           fgColor = ann.effectiveTextColor;
@@ -190,6 +197,7 @@ List<ResolvedTextSegment> sliceTextWithAnnotations(
           isBold: isBold,
           isItalic: isItalic,
           isUnderlined: isUnderlined,
+          isStrikethrough: isStrikethrough,
           isDimmedBySpotlight: false,
           foregroundColor: fgColor,
           highlightColor: bgColor,

@@ -80,6 +80,31 @@ class ServicePlaylist extends ChangeNotifier {
     }
   }
 
+  void updateItem(int index, PlaylistItem updatedItem) {
+    if (index >= 0 && index < _items.length) {
+      _items[index] = updatedItem;
+      notifyListeners();
+    }
+  }
+
+  void updateSlide(int itemIndex, int slideIndex, ProjectionSlide updatedSlide) {
+    if (itemIndex >= 0 && itemIndex < _items.length) {
+      final item = _items[itemIndex];
+      if (slideIndex >= 0 && slideIndex < item.slides.length) {
+        final newSlides = List<ProjectionSlide>.from(item.slides);
+        newSlides[slideIndex] = updatedSlide;
+        _items[itemIndex] = PlaylistItem(
+          id: item.id,
+          category: item.category,
+          title: item.title,
+          subtitle: item.subtitle,
+          slides: newSlides,
+        );
+        notifyListeners();
+      }
+    }
+  }
+
   void reorderItem(int oldIndex, int newIndex) {
     if (oldIndex < newIndex) {
       newIndex -= 1;

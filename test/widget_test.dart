@@ -379,13 +379,88 @@ void main() {
         playlist: playlist,
       ),
     );
+    await tester.pumpAndSettle();
 
-    expect(find.text(AppBranding.displayName), findsOneWidget);
-    expect(find.text('Import .vpc'), findsOneWidget);
-    expect(find.text('Next [PgDn]'), findsOneWidget);
-    expect(find.text('Prev [PgUp]'), findsOneWidget);
-    expect(find.textContaining('Bible ('), findsOneWidget);
-    expect(find.textContaining('Songs ('), findsOneWidget);
-    expect(find.textContaining('Service ('), findsOneWidget);
+    expect(find.text(AppBranding.displayName), findsAtLeastNWidgets(1));
+    expect(find.text('B'), findsOneWidget);
+    expect(find.text('I'), findsOneWidget);
+    expect(find.text('S'), findsOneWidget);
+    expect(find.text('Reset'), findsOneWidget);
+    expect(find.text('PREVIEW'), findsOneWidget);
+  });
+
+  test('sliceTextWithAnnotations applies strikethrough, underline, and color to selections', () {
+    const raw = 'Holy, Holy, Holy is the Lord';
+    final annotations = [
+      VerseAnnotation(
+        id: 'ann_strikethrough',
+        startOffset: 0,
+        endOffset: 4, // "Holy"
+        types: const {EmphasisType.strikethrough},
+        createdAt: DateTime(2026),
+      ),
+      VerseAnnotation(
+        id: 'ann_underline_color',
+        startOffset: 17,
+        endOffset: 28, // "is the Lord"
+        types: const {EmphasisType.underline, EmphasisType.textColor},
+        customTextColorArgb: 0xFF4BE277,
+        createdAt: DateTime(2026),
+      ),
+    ];
+
+    final segments = sliceTextWithAnnotations(raw, annotations);
+    expect(segments.length, equals(3));
+
+    // First "Holy" has strikethrough
+    expect(segments[0].text, equals('Holy'));
+    expect(segments[0].isStrikethrough, isTrue);
+    expect(segments[0].isUnderlined, isFalse);
+
+    // Middle ", Holy, " is unformatted
+    expect(segments[1].text, equals(', Holy, '));
+    expect(segments[1].isStrikethrough, isFalse);
+    expect(segments[1].isUnderlined, isFalse);
+
+    // Last "is the Lord" has underline and text color
+    expect(segments[2].text, equals('is the Lord'));
+    expect(segments[2].isUnderlined, isTrue);
+    expect(segments[2].foregroundColor, equals(const Color(0xFF4BE277)));
+  });
+
+  test('ServicePlaylist updates slides and playlist items dynamically', () {
+    final playlist = ServicePlaylist();
+    final item = PlaylistItem(
+      id: 'item_1',
+      category: SlideCategory.song,
+      title: 'Amazing Grace',
+      subtitle: 'Newton',
+      slides: const [
+        ProjectionSlide(
+          id: 'slide_1',
+          category: SlideCategory.song,
+          header: 'Amazing Grace',
+          body: 'Amazing grace how sweet the sound',
+          footer: 'Verse 1',
+        ),
+      ],
+    );
+    playlist.addItem(item);
+
+    final updatedSlide = item.slides[0].copyWith(
+      annotations: [
+        VerseAnnotation(
+          id: 'ann_1',
+          startOffset: 0,
+          endOffset: 7,
+          types: const {EmphasisType.bold},
+          createdAt: DateTime(2026),
+        ),
+      ],
+    );
+
+    playlist.updateSlide(0, 0, updatedSlide);
+    expect(playlist.items[0].slides[0].annotations.length, equals(1));
+    expect(playlist.items[0].slides[0].annotations.first.types.contains(EmphasisType.bold), isTrue);
   });
 }

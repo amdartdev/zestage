@@ -207,6 +207,7 @@ class SlideFormattedTextPainter extends CustomPainter {
             isBold: seg.isBold,
             isItalic: seg.isItalic,
             isUnderlined: seg.isUnderlined,
+            isStrikethrough: seg.isStrikethrough,
             isDimmed: seg.isDimmedBySpotlight,
             isStrokePass: isStrokePass,
           ),
@@ -229,6 +230,7 @@ class SlideFormattedTextPainter extends CustomPainter {
     required bool isBold,
     required bool isItalic,
     required bool isUnderlined,
+    bool isStrikethrough = false,
     required bool isDimmed,
     required bool isStrokePass,
   }) {
@@ -249,14 +251,19 @@ class SlideFormattedTextPainter extends CustomPainter {
     }
 
     final effectiveColor = color.withValues(alpha: color.a * alphaFactor);
+    final decorations = <TextDecoration>[
+      if (isUnderlined) TextDecoration.underline,
+      if (isStrikethrough) TextDecoration.lineThrough,
+    ];
     return TextStyle(
       fontSize: fontSize,
       height: 1.32,
       color: effectiveColor,
       fontWeight: isBold ? FontWeight.w800 : FontWeight.w600,
       fontStyle: isItalic ? FontStyle.italic : FontStyle.normal,
-      decoration:
-          isUnderlined ? TextDecoration.underline : TextDecoration.none,
+      decoration: decorations.isEmpty
+          ? TextDecoration.none
+          : TextDecoration.combine(decorations),
       decorationColor: effectiveColor,
       decorationThickness: 2.2,
       shadows: [

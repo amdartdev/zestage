@@ -82,6 +82,11 @@ abstract final class StudioTheme {
       dividerColor: StudioColors.border,
       splashFactory: NoSplash.splashFactory,
       highlightColor: Colors.transparent,
+      textSelectionTheme: TextSelectionThemeData(
+        selectionColor: StudioColors.lime.withValues(alpha: 0.35),
+        selectionHandleColor: StudioColors.lime,
+        cursorColor: StudioColors.lime,
+      ),
       fontFamily: 'Inter',
       textTheme: const TextTheme(
         headlineMedium: TextStyle(
