@@ -1,0 +1,93 @@
+import 'package:flutter/material.dart';
+import 'broadcast/broadcast_hub.dart';
+import 'core/config/app_branding.dart';
+import 'core/theme/studio_theme.dart';
+import 'data/database/app_database.dart';
+import 'data/database/bible_service.dart';
+import 'domain/models/projection_slide.dart';
+import 'domain/models/service_playlist.dart';
+import 'studio_ui/studio_shell.dart';
+
+Future<void> main(List<String> args) async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // 1. Initialize Physical Bible File Engine (Per VideoPsalm design, verses reside in files)
+  final bibleService = BibleService();
+  await bibleService.initialize();
+
+  // 2. Open Disk-backed SQLite3 FTS5 Database (Songs, Stanzas, FTS5 index)
+  final database = await AppDatabase.openDiskDatabase();
+  final repository = LibraryRepository(
+    database: database,
+    bibleService: bibleService,
+  );
+
+  // Sync active Bible metadata to DB catalog
+  if (bibleService.activeVersion != null) {
+    database.registerBibleMetadata(bibleService.activeVersion!);
+  }
+
+  // 3. Initialize Live Service Playlist
+  final playlist = ServicePlaylist(name: 'Sunday Morning Worship');
+
+  final initialVerses = repository.searchVerses('');
+  final firstVerse = initialVerses.isNotEmpty ? initialVerses.first : null;
+
+  final initialSlide = firstVerse != null
+      ? ProjectionSlide(
+          id: firstVerse.id,
+          category: SlideCategory.bible,
+          header: firstVerse.fullHeader,
+          body: firstVerse.text,
+          footer: '${bibleService.activeVersion?.name ?? 'Bible'} • Public Domain',
+          verseNumber: firstVerse.verse,
+        )
+      : const ProjectionSlide(
+          id: 'welcome',
+          category: SlideCategory.custom,
+          header: 'Welcome to Worship',
+          body: 'Let everything that hath breath praise the LORD.',
+          footer: 'Zestage • Presentation Studio',
+        );
+
+  final broadcastHub = BroadcastHub(initialSlide: initialSlide);
+
+  runApp(
+    ZestageStudioApp(
+      hub: broadcastHub,
+      repository: repository,
+      bibleService: bibleService,
+      playlist: playlist,
+    ),
+  );
+}
+
+class ZestageStudioApp extends StatelessWidget {
+  final BroadcastHub hub;
+  final LibraryRepository repository;
+  final BibleService? bibleService;
+  final ServicePlaylist? playlist;
+
+  const ZestageStudioApp({
+    super.key,
+    required this.hub,
+    required this.repository,
+    this.bibleService,
+    this.playlist,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: AppBranding.studioWindowTitle,
+      debugShowCheckedModeBanner: false,
+      theme: StudioTheme.darkTheme,
+      home: StudioShell(
+        hub: hub,
+        repository: repository,
+        bibleService: bibleService,
+        playlist: playlist,
+      ),
+    );
+  }
+}

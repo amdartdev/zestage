@@ -1,0 +1,149 @@
+import 'package:flutter/foundation.dart';
+import 'projection_slide.dart';
+
+/// An individual item in the live Sunday Service Order / Playlist.
+class PlaylistItem {
+  final String id;
+  final SlideCategory category;
+  final String title;
+  final String subtitle;
+  final List<ProjectionSlide> slides;
+
+  PlaylistItem({
+    required this.id,
+    required this.category,
+    required this.title,
+    required this.subtitle,
+    required this.slides,
+  });
+
+  ProjectionSlide get primarySlide =>
+      slides.isNotEmpty ? slides.first : const ProjectionSlide(
+        id: 'empty',
+        category: SlideCategory.custom,
+        header: '',
+        body: '',
+        footer: '',
+      );
+}
+
+/// Manages the live service queue, allowing operators to order songs,
+/// scripture readings, announcements, and presentations for immediate cueing.
+class ServicePlaylist extends ChangeNotifier {
+  String _name;
+  final List<PlaylistItem> _items = [];
+  int _currentItemIndex = 0;
+  int _currentSlideIndex = 0;
+
+  ServicePlaylist({String name = 'Sunday Service Order'}) : _name = name;
+
+  String get name => _name;
+  List<PlaylistItem> get items => List.unmodifiable(_items);
+  int get currentItemIndex => _currentItemIndex;
+  int get currentSlideIndex => _currentSlideIndex;
+
+  PlaylistItem? get currentItem =>
+      _items.isNotEmpty && _currentItemIndex < _items.length
+          ? _items[_currentItemIndex]
+          : null;
+
+  ProjectionSlide? get currentSlide {
+    final item = currentItem;
+    if (item == null || item.slides.isEmpty) return null;
+    if (_currentSlideIndex >= item.slides.length) return item.slides.first;
+    return item.slides[_currentSlideIndex];
+  }
+
+  void setName(String newName) {
+    _name = newName;
+    notifyListeners();
+  }
+
+  void addItem(PlaylistItem item) {
+    _items.add(item);
+    notifyListeners();
+  }
+
+  void insertItem(int index, PlaylistItem item) {
+    _items.insert(index, item);
+    notifyListeners();
+  }
+
+  void removeItem(int index) {
+    if (index >= 0 && index < _items.length) {
+      _items.removeAt(index);
+      if (_currentItemIndex >= _items.length && _items.isNotEmpty) {
+        _currentItemIndex = _items.length - 1;
+        _currentSlideIndex = 0;
+      }
+      notifyListeners();
+    }
+  }
+
+  void reorderItem(int oldIndex, int newIndex) {
+    if (oldIndex < newIndex) {
+      newIndex -= 1;
+    }
+    final item = _items.removeAt(oldIndex);
+    _items.insert(newIndex, item);
+    if (_currentItemIndex == oldIndex) {
+      _currentItemIndex = newIndex;
+    }
+    notifyListeners();
+  }
+
+  void selectItem(int itemIndex, {int slideIndex = 0}) {
+    if (itemIndex >= 0 && itemIndex < _items.length) {
+      _currentItemIndex = itemIndex;
+      final item = _items[itemIndex];
+      _currentSlideIndex =
+          (slideIndex >= 0 && slideIndex < item.slides.length) ? slideIndex : 0;
+      notifyListeners();
+    }
+  }
+
+  /// Advances to the next slide or the next playlist item.
+  ProjectionSlide? advanceNext() {
+    final item = currentItem;
+    if (item == null) return null;
+
+    if (_currentSlideIndex + 1 < item.slides.length) {
+      _currentSlideIndex++;
+      notifyListeners();
+      return currentSlide;
+    } else if (_currentItemIndex + 1 < _items.length) {
+      _currentItemIndex++;
+      _currentSlideIndex = 0;
+      notifyListeners();
+      return currentSlide;
+    }
+    return null;
+  }
+
+  /// Goes back to previous slide or previous playlist item.
+  ProjectionSlide? advancePrevious() {
+    final item = currentItem;
+    if (item == null) return null;
+
+    if (_currentSlideIndex > 0) {
+      _currentSlideIndex--;
+      notifyListeners();
+      return currentSlide;
+    } else if (_currentItemIndex > 0) {
+      _currentItemIndex--;
+      final prevItem = _items[_currentItemIndex];
+      _currentSlideIndex =
+          prevItem.slides.isNotEmpty ? prevItem.slides.length - 1 : 0;
+      notifyListeners();
+      return currentSlide;
+    }
+    return null;
+  }
+
+  void clear() {
+    _items.clear();
+    _currentItemIndex = 0;
+    _currentSlideIndex = 0;
+    notifyListeners();
+  }
+}
