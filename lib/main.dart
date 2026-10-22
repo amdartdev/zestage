@@ -1,21 +1,27 @@
 import 'package:flutter/material.dart';
 import 'broadcast/broadcast_hub.dart';
+import 'broadcast/display_manager.dart';
 import 'core/config/app_branding.dart';
 import 'core/theme/studio_theme.dart';
 import 'data/database/app_database.dart';
 import 'data/database/bible_service.dart';
 import 'domain/models/projection_slide.dart';
 import 'domain/models/service_playlist.dart';
+import 'settings/services/settings_controller.dart';
 import 'studio_ui/studio_shell.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // 1. Initialize Physical Bible File Engine (Per VideoPsalm design, verses reside in files)
+  // 1. Initialize Settings Service
+  final settingsController = SettingsController();
+  await settingsController.initialize();
+
+  // 2. Initialize Physical Bible File Engine (Per VideoPsalm design, verses reside in files)
   final bibleService = BibleService();
   await bibleService.initialize();
 
-  // 2. Open Disk-backed SQLite3 FTS5 Database (Songs, Stanzas, FTS5 index)
+  // 3. Open Disk-backed SQLite3 FTS5 Database (Songs, Stanzas, FTS5 index)
   final database = await AppDatabase.openDiskDatabase();
   final repository = LibraryRepository(
     database: database,
@@ -27,7 +33,7 @@ Future<void> main(List<String> args) async {
     database.registerBibleMetadata(bibleService.activeVersion!);
   }
 
-  // 3. Initialize Live Service Playlist
+  // 4. Initialize Live Service Playlist
   final playlist = ServicePlaylist(name: 'Sunday Morning Worship');
 
   final initialVerses = repository.searchVerses('');
@@ -51,6 +57,11 @@ Future<void> main(List<String> args) async {
         );
 
   final broadcastHub = BroadcastHub(initialSlide: initialSlide);
+  await broadcastHub.startServer(port: settingsController.settings.broadcastPort);
+
+  final displayManager = DisplayManager();
+  await displayManager.refreshDisplays();
+  settingsController.attachDisplayManager(displayManager);
 
   runApp(
     ZestageStudioApp(
@@ -58,6 +69,8 @@ Future<void> main(List<String> args) async {
       repository: repository,
       bibleService: bibleService,
       playlist: playlist,
+      displayManager: displayManager,
+      settingsController: settingsController,
     ),
   );
 }
@@ -67,6 +80,8 @@ class ZestageStudioApp extends StatelessWidget {
   final LibraryRepository repository;
   final BibleService? bibleService;
   final ServicePlaylist? playlist;
+  final DisplayManager? displayManager;
+  final SettingsController? settingsController;
 
   const ZestageStudioApp({
     super.key,
@@ -74,19 +89,49 @@ class ZestageStudioApp extends StatelessWidget {
     required this.repository,
     this.bibleService,
     this.playlist,
+    this.displayManager,
+    this.settingsController,
   });
 
   @override
   Widget build(BuildContext context) {
+    final controller = settingsController;
+    if (controller != null) {
+      return ListenableBuilder(
+        listenable: controller,
+        builder: (context, _) {
+          return MaterialApp(
+            title: AppBranding.studioWindowTitle,
+            debugShowCheckedModeBanner: false,
+            theme: StudioTheme.lightTheme,
+            darkTheme: StudioTheme.darkTheme,
+            themeMode: controller.flutterThemeMode,
+            home: StudioShell(
+              hub: hub,
+              repository: repository,
+              bibleService: bibleService,
+              playlist: playlist,
+              displayManager: displayManager,
+              settingsController: settingsController,
+            ),
+          );
+        },
+      );
+    }
+
     return MaterialApp(
       title: AppBranding.studioWindowTitle,
       debugShowCheckedModeBanner: false,
-      theme: StudioTheme.darkTheme,
+      theme: StudioTheme.lightTheme,
+      darkTheme: StudioTheme.darkTheme,
+      themeMode: ThemeMode.dark,
       home: StudioShell(
         hub: hub,
         repository: repository,
         bibleService: bibleService,
         playlist: playlist,
+        displayManager: displayManager,
+        settingsController: settingsController,
       ),
     );
   }

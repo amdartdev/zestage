@@ -24,3 +24,5 @@ All architectural research, specifications, and engineering guides for the proje
    * Cross-platform borderless projector window placement, `BroadcastHub` WebSocket/IPC protocol for OBS Browser Sources and Stage Views, and double-buffered `dart:ffi` NDI RGBA+Alpha streaming.
 6. **[06 — Implementation Roadmap & Milestones](./docs/06_IMPLEMENTATION_ROADMAP.md)**
    * Step-by-step deliverables from **Milestone 1** (Core Studio Shell & Live Verse Highlighter) through **Milestone 6** (Cross-Platform Release Packaging).
+7. **[07 — Coding Conventions](./docs/CODING_CONVENTIONS.md)**
+   

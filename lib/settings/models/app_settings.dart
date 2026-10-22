@@ -1,0 +1,189 @@
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import '../../broadcast/display_manager.dart';
+
+/// Comprehensive persistent settings for Zestage Studio.
+@immutable
+class AppSettings {
+  // General
+  final String churchName;
+  final String operatorName;
+  final bool autoSaveService;
+
+  // Performance & Eco Mode (Milestone 4)
+  final bool lowSpecEcoMode;
+  final int previewThrottleFps;
+  final bool hardwareVideoDecoding;
+
+  // Display & Multi-Monitor Projection (Milestone 3)
+  final double overscanLeft;
+  final double overscanTop;
+  final double overscanRight;
+  final double overscanBottom;
+  final String? targetProjectorDisplayId;
+  final bool autoLaunchProjectorOnStartup;
+
+  // Broadcast & Streaming Hub (Milestone 3)
+  final int broadcastPort;
+  final bool autoStartBroadcastServer;
+  final bool ndiEnabled;
+  final String ndiSourceName;
+
+  // Presentation & Typography Defaults (Milestone 1 & 2)
+  final String defaultFontFamily;
+  final double defaultFontSize;
+  final String defaultShaderPreset;
+  final String defaultBibleVersion;
+  final String themeMode; // 'dark', 'light', 'system'
+
+  const AppSettings({
+    this.churchName = 'Grace Sanctuary',
+    this.operatorName = 'Media Team',
+    this.autoSaveService = true,
+    this.lowSpecEcoMode = false,
+    this.previewThrottleFps = 20,
+    this.hardwareVideoDecoding = true,
+    this.overscanLeft = 0.0,
+    this.overscanTop = 0.0,
+    this.overscanRight = 0.0,
+    this.overscanBottom = 0.0,
+    this.targetProjectorDisplayId,
+    this.autoLaunchProjectorOnStartup = false,
+    this.broadcastPort = 7777,
+    this.autoStartBroadcastServer = true,
+    this.ndiEnabled = false,
+    this.ndiSourceName = 'Zestage (Live Output)',
+    this.defaultFontFamily = 'Cormorant Garamond',
+    this.defaultFontSize = 32.0,
+    this.defaultShaderPreset = 'aurora',
+    this.defaultBibleVersion = 'kjv',
+    this.themeMode = 'dark',
+  });
+
+  static const AppSettings defaults = AppSettings();
+
+  OverscanMargins get overscanMargins => OverscanMargins(
+        left: overscanLeft,
+        top: overscanTop,
+        right: overscanRight,
+        bottom: overscanBottom,
+      );
+
+  bool get isDarkMode => themeMode == 'dark';
+  bool get isLightMode => themeMode == 'light';
+  bool get isSystemMode => themeMode == 'system';
+
+  AppSettings copyWith({
+    String? churchName,
+    String? operatorName,
+    bool? autoSaveService,
+    bool? lowSpecEcoMode,
+    int? previewThrottleFps,
+    bool? hardwareVideoDecoding,
+    double? overscanLeft,
+    double? overscanTop,
+    double? overscanRight,
+    double? overscanBottom,
+    String? targetProjectorDisplayId,
+    bool? autoLaunchProjectorOnStartup,
+    int? broadcastPort,
+    bool? autoStartBroadcastServer,
+    bool? ndiEnabled,
+    String? ndiSourceName,
+    String? defaultFontFamily,
+    double? defaultFontSize,
+    String? defaultShaderPreset,
+    String? defaultBibleVersion,
+    String? themeMode,
+  }) {
+    return AppSettings(
+      churchName: churchName ?? this.churchName,
+      operatorName: operatorName ?? this.operatorName,
+      autoSaveService: autoSaveService ?? this.autoSaveService,
+      lowSpecEcoMode: lowSpecEcoMode ?? this.lowSpecEcoMode,
+      previewThrottleFps: previewThrottleFps ?? this.previewThrottleFps,
+      hardwareVideoDecoding:
+          hardwareVideoDecoding ?? this.hardwareVideoDecoding,
+      overscanLeft: overscanLeft ?? this.overscanLeft,
+      overscanTop: overscanTop ?? this.overscanTop,
+      overscanRight: overscanRight ?? this.overscanRight,
+      overscanBottom: overscanBottom ?? this.overscanBottom,
+      targetProjectorDisplayId:
+          targetProjectorDisplayId ?? this.targetProjectorDisplayId,
+      autoLaunchProjectorOnStartup:
+          autoLaunchProjectorOnStartup ?? this.autoLaunchProjectorOnStartup,
+      broadcastPort: broadcastPort ?? this.broadcastPort,
+      autoStartBroadcastServer:
+          autoStartBroadcastServer ?? this.autoStartBroadcastServer,
+      ndiEnabled: ndiEnabled ?? this.ndiEnabled,
+      ndiSourceName: ndiSourceName ?? this.ndiSourceName,
+      defaultFontFamily: defaultFontFamily ?? this.defaultFontFamily,
+      defaultFontSize: defaultFontSize ?? this.defaultFontSize,
+      defaultShaderPreset: defaultShaderPreset ?? this.defaultShaderPreset,
+      defaultBibleVersion: defaultBibleVersion ?? this.defaultBibleVersion,
+      themeMode: themeMode ?? this.themeMode,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'churchName': churchName,
+      'operatorName': operatorName,
+      'autoSaveService': autoSaveService,
+      'lowSpecEcoMode': lowSpecEcoMode,
+      'previewThrottleFps': previewThrottleFps,
+      'hardwareVideoDecoding': hardwareVideoDecoding,
+      'overscanLeft': overscanLeft,
+      'overscanTop': overscanTop,
+      'overscanRight': overscanRight,
+      'overscanBottom': overscanBottom,
+      'targetProjectorDisplayId': targetProjectorDisplayId,
+      'autoLaunchProjectorOnStartup': autoLaunchProjectorOnStartup,
+      'broadcastPort': broadcastPort,
+      'autoStartBroadcastServer': autoStartBroadcastServer,
+      'ndiEnabled': ndiEnabled,
+      'ndiSourceName': ndiSourceName,
+      'defaultFontFamily': defaultFontFamily,
+      'defaultFontSize': defaultFontSize,
+      'defaultShaderPreset': defaultShaderPreset,
+      'defaultBibleVersion': defaultBibleVersion,
+      'themeMode': themeMode,
+    };
+  }
+
+  factory AppSettings.fromJson(Map<String, dynamic> json) {
+    return AppSettings(
+      churchName: json['churchName'] as String? ?? 'Grace Sanctuary',
+      operatorName: json['operatorName'] as String? ?? 'Media Team',
+      autoSaveService: json['autoSaveService'] as bool? ?? true,
+      lowSpecEcoMode: json['lowSpecEcoMode'] as bool? ?? false,
+      previewThrottleFps: json['previewThrottleFps'] as int? ?? 20,
+      hardwareVideoDecoding: json['hardwareVideoDecoding'] as bool? ?? true,
+      overscanLeft: (json['overscanLeft'] as num?)?.toDouble() ?? 0.0,
+      overscanTop: (json['overscanTop'] as num?)?.toDouble() ?? 0.0,
+      overscanRight: (json['overscanRight'] as num?)?.toDouble() ?? 0.0,
+      overscanBottom: (json['overscanBottom'] as num?)?.toDouble() ?? 0.0,
+      targetProjectorDisplayId: json['targetProjectorDisplayId'] as String?,
+      autoLaunchProjectorOnStartup:
+          json['autoLaunchProjectorOnStartup'] as bool? ?? false,
+      broadcastPort: json['broadcastPort'] as int? ?? 7777,
+      autoStartBroadcastServer:
+          json['autoStartBroadcastServer'] as bool? ?? true,
+      ndiEnabled: json['ndiEnabled'] as bool? ?? false,
+      ndiSourceName:
+          json['ndiSourceName'] as String? ?? 'Zestage (Live Output)',
+      defaultFontFamily:
+          json['defaultFontFamily'] as String? ?? 'Cormorant Garamond',
+      defaultFontSize:
+          (json['defaultFontSize'] as num?)?.toDouble() ?? 32.0,
+      defaultShaderPreset: json['defaultShaderPreset'] as String? ?? 'aurora',
+      defaultBibleVersion: json['defaultBibleVersion'] as String? ?? 'kjv',
+      themeMode: json['themeMode'] as String? ?? 'dark',
+    );
+  }
+
+  String toRawJson() => jsonEncode(toJson());
+
+  factory AppSettings.fromRawJson(String source) =>
+      AppSettings.fromJson(jsonDecode(source) as Map<String, dynamic>);
+}

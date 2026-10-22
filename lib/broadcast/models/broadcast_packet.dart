@@ -1,0 +1,241 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import '../../domain/models/projection_slide.dart';
+import '../../domain/models/verse_annotation.dart';
+
+/// Wire protocol packet type for real-time broadcast sync.
+enum BroadcastPacketType {
+  slideUpdate,
+  annotationDelta,
+  alert,
+  heartbeat,
+}
+
+/// Extension to map packet types to standardized wire protocol names.
+extension BroadcastPacketTypeWire on BroadcastPacketType {
+  String get wireName {
+    switch (this) {
+      case BroadcastPacketType.slideUpdate:
+        return 'SLIDE_UPDATE';
+      case BroadcastPacketType.annotationDelta:
+        return 'ANNOTATION_DELTA';
+      case BroadcastPacketType.alert:
+        return 'ALERT';
+      case BroadcastPacketType.heartbeat:
+        return 'HEARTBEAT';
+    }
+  }
+
+  static BroadcastPacketType fromWire(String? str) {
+    if (str == null) return BroadcastPacketType.slideUpdate;
+    final normalized = str.toUpperCase().replaceAll('_', '');
+    for (final val in BroadcastPacketType.values) {
+      if (val.wireName.replaceAll('_', '') == normalized ||
+          val.name.toUpperCase() == normalized) {
+        return val;
+      }
+    }
+    return BroadcastPacketType.slideUpdate;
+  }
+}
+
+/// Unified real-time wire envelope broadcast to OBS Browser Source (/overlay)
+/// and Stage Confidence Monitors (/stage) over WebSockets.
+class LiveBroadcastPacket {
+  final BroadcastPacketType type;
+  final int sequence;
+  final int timestamp;
+  final ScreenDisplayState screenState;
+  final ProjectionSlide? slide;
+  final ProjectionSlide? nextSlide;
+  final List<VerseAnnotation> annotations;
+  final String? alertMessage;
+
+  const LiveBroadcastPacket({
+    required this.type,
+    required this.sequence,
+    required this.timestamp,
+    required this.screenState,
+    this.slide,
+    this.nextSlide,
+    this.annotations = const [],
+    this.alertMessage,
+  });
+
+  /// Creates a [LiveBroadcastPacket] for full slide transitions.
+  factory LiveBroadcastPacket.slideUpdate({
+    required int sequence,
+    required ProjectionSlide slide,
+    required ScreenDisplayState screenState,
+    ProjectionSlide? nextSlide,
+  }) {
+    return LiveBroadcastPacket(
+      type: BroadcastPacketType.slideUpdate,
+      sequence: sequence,
+      timestamp: DateTime.now().millisecondsSinceEpoch,
+      screenState: screenState,
+      slide: slide,
+      nextSlide: nextSlide,
+      annotations: slide.annotations,
+    );
+  }
+
+  /// Creates an ultra-compact [LiveBroadcastPacket] containing only annotation updates.
+  factory LiveBroadcastPacket.annotationDelta({
+    required int sequence,
+    required List<VerseAnnotation> annotations,
+    required ScreenDisplayState screenState,
+  }) {
+    return LiveBroadcastPacket(
+      type: BroadcastPacketType.annotationDelta,
+      sequence: sequence,
+      timestamp: DateTime.now().millisecondsSinceEpoch,
+      screenState: screenState,
+      annotations: annotations,
+    );
+  }
+
+  /// Creates an alert broadcast packet for stage confidence monitors.
+  factory LiveBroadcastPacket.alert({
+    required int sequence,
+    required String message,
+    required ScreenDisplayState screenState,
+  }) {
+    return LiveBroadcastPacket(
+      type: BroadcastPacketType.alert,
+      sequence: sequence,
+      timestamp: DateTime.now().millisecondsSinceEpoch,
+      screenState: screenState,
+      alertMessage: message,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'type': type.wireName,
+      'sequence': sequence,
+      'timestamp': timestamp,
+      'screenState': screenState.name.toUpperCase(),
+      if (slide != null) 'slide': _slideToJson(slide!),
+      if (nextSlide != null) 'nextSlide': _slideToJson(nextSlide!),
+      'annotations': annotations.map(_annotationToJson).toList(),
+      if (alertMessage != null) 'alert': alertMessage,
+    };
+  }
+
+  String toJsonString() => jsonEncode(toJson());
+
+  factory LiveBroadcastPacket.fromJson(Map<String, dynamic> json) {
+    final type = BroadcastPacketTypeWire.fromWire(json['type'] as String?);
+
+    final stateStr = (json['screenState'] as String?)?.toLowerCase().replaceAll('_', '') ?? 'displayed';
+    final screenState = ScreenDisplayState.values.firstWhere(
+      (e) => e.name.toLowerCase() == stateStr,
+      orElse: () => ScreenDisplayState.displayed,
+    );
+
+    final annotationsList = (json['annotations'] as List<dynamic>?)
+            ?.map((e) => _annotationFromJson(e as Map<String, dynamic>))
+            .toList() ??
+        const [];
+
+    return LiveBroadcastPacket(
+      type: type,
+      sequence: (json['sequence'] as num?)?.toInt() ?? 0,
+      timestamp: (json['timestamp'] as num?)?.toInt() ?? 0,
+      screenState: screenState,
+      slide: json['slide'] != null
+          ? _slideFromJson(json['slide'] as Map<String, dynamic>)
+          : null,
+      nextSlide: json['nextSlide'] != null
+          ? _slideFromJson(json['nextSlide'] as Map<String, dynamic>)
+          : null,
+      annotations: annotationsList,
+      alertMessage: json['alert'] as String?,
+    );
+  }
+
+  static Map<String, dynamic> _slideToJson(ProjectionSlide s) {
+    return {
+      'id': s.id,
+      'category': s.category.name.toUpperCase(),
+      'header': s.header,
+      'body': s.body,
+      'footer': s.footer,
+      if (s.verseNumber != null) 'verseNumber': s.verseNumber,
+      if (s.stanzaTag != null) 'stanzaTag': s.stanzaTag,
+      'showChords': s.showChords,
+      'chordTransposeSemitones': s.chordTransposeSemitones,
+      'background': {
+        'type': s.background.type.name,
+        'primaryColor': s.background.primaryColor.toARGB32(),
+        'secondaryColor': s.background.secondaryColor.toARGB32(),
+      },
+    };
+  }
+
+  static ProjectionSlide _slideFromJson(Map<String, dynamic> m) {
+    final catStr = (m['category'] as String?)?.toLowerCase() ?? 'custom';
+    final category = SlideCategory.values.firstWhere(
+      (e) => e.name.toLowerCase() == catStr,
+      orElse: () => SlideCategory.custom,
+    );
+
+    final bgMap = m['background'] as Map<String, dynamic>?;
+    final primaryColor = bgMap?['primaryColor'] != null
+        ? Color((bgMap!['primaryColor'] as num).toInt())
+        : const Color(0xFF0F172A);
+    final secondaryColor = bgMap?['secondaryColor'] != null
+        ? Color((bgMap!['secondaryColor'] as num).toInt())
+        : const Color(0xFF1E1B4B);
+
+    return ProjectionSlide(
+      id: m['id'] as String? ?? 'slide',
+      category: category,
+      header: m['header'] as String? ?? '',
+      body: m['body'] as String? ?? '',
+      footer: m['footer'] as String? ?? '',
+      verseNumber: (m['verseNumber'] as num?)?.toInt(),
+      stanzaTag: m['stanzaTag'] as String?,
+      showChords: m['showChords'] as bool? ?? false,
+      chordTransposeSemitones: (m['chordTransposeSemitones'] as num?)?.toInt() ?? 0,
+      background: BackgroundSpec(
+        primaryColor: primaryColor,
+        secondaryColor: secondaryColor,
+      ),
+    );
+  }
+
+  static Map<String, dynamic> _annotationToJson(VerseAnnotation a) {
+    return {
+      'id': a.id,
+      'startOffset': a.startOffset,
+      'endOffset': a.endOffset,
+      'types': a.types.map((t) => t.name).toList(),
+      if (a.customTextColorArgb != null)
+        'customTextColorArgb': a.customTextColorArgb,
+      if (a.customHighlightColorArgb != null)
+        'customHighlightColorArgb': a.customHighlightColorArgb,
+    };
+  }
+
+  static VerseAnnotation _annotationFromJson(Map<String, dynamic> m) {
+    final typesList = (m['types'] as List<dynamic>?)
+            ?.map((e) => EmphasisType.values.firstWhere(
+                  (t) => t.name == e,
+                  orElse: () => EmphasisType.markerHighlight,
+                ))
+            .toSet() ??
+        <EmphasisType>{};
+
+    return VerseAnnotation(
+      id: m['id'] as String? ?? 'ann',
+      startOffset: (m['startOffset'] as num?)?.toInt() ?? 0,
+      endOffset: (m['endOffset'] as num?)?.toInt() ?? 0,
+      types: typesList,
+      customTextColorArgb: (m['customTextColorArgb'] as num?)?.toInt(),
+      customHighlightColorArgb: (m['customHighlightColorArgb'] as num?)?.toInt(),
+      createdAt: DateTime.now(),
+    );
+  }
+}

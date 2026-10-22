@@ -74,6 +74,46 @@ class BackgroundSpec {
     secondaryColor: Colors.transparent,
     accentColor: Colors.transparent,
   );
+
+  static const BackgroundSpec shaderAurora = BackgroundSpec(
+    type: BackgroundType.shaderPreset,
+    presetIdOrPath: 'aurora',
+    primaryColor: Color(0xFF020B14),
+    secondaryColor: Color(0xFF0A2540),
+    accentColor: Color(0xFF00D4B2),
+  );
+
+  static const BackgroundSpec shaderWarmBokeh = BackgroundSpec(
+    type: BackgroundType.shaderPreset,
+    presetIdOrPath: 'bokeh',
+    primaryColor: Color(0xFF180A04),
+    secondaryColor: Color(0xFF381507),
+    accentColor: Color(0xFFF59E0B),
+  );
+
+  static const BackgroundSpec shaderLightRays = BackgroundSpec(
+    type: BackgroundType.shaderPreset,
+    presetIdOrPath: 'light_rays',
+    primaryColor: Color(0xFF0B0F19),
+    secondaryColor: Color(0xFF1E293B),
+    accentColor: Color(0xFF38BDF8),
+  );
+
+  static const BackgroundSpec shaderDeepOcean = BackgroundSpec(
+    type: BackgroundType.shaderPreset,
+    presetIdOrPath: 'ocean',
+    primaryColor: Color(0xFF020C1B),
+    secondaryColor: Color(0xFF0A192F),
+    accentColor: Color(0xFF64FFDA),
+  );
+
+  static const BackgroundSpec shaderParticles = BackgroundSpec(
+    type: BackgroundType.shaderPreset,
+    presetIdOrPath: 'particles',
+    primaryColor: Color(0xFF0A0A10),
+    secondaryColor: Color(0xFF1A1B2E),
+    accentColor: Color(0xFFA78BFA),
+  );
 }
 
 /// Immutable representation of a slide ready for projection across all outputs.

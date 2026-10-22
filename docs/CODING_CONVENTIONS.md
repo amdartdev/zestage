@@ -29,11 +29,11 @@
 - Never swallow exceptions silently.
 - Distinguish between fatal runtime errors vs. user-recoverable broadcast states.
 
-## 6. Stitch UI Design System & Reusable Component Mapping
+## 6. Zestage Design System & Reusable Component Mapping
 
 To prevent monolithic files (such as `studio_shell.dart`) from accumulating business logic, layout definitions, and sub-widget trees, all UI code must be decomposed into modular, single-responsibility components under `lib/studio_ui/components/` and `lib/rendering/canvas/`.
 
-Below is the definitive component catalog derived from the Stitch **Sanctuary Live Deck** design system (`projects/15455092715743413557` - Zestage App). Every component listed below must be implemented in its designated target file, adhere to the specified visual tokens, and respect state boundaries.
+Below is the definitive component catalog derived from the Zestage **Sanctuary Live Deck** design system (`projects/15455092715743413557` - Zestage App). Every component listed below must be implemented in its designated target file, adhere to the specified visual tokens, and respect state boundaries.
 
 ---
 

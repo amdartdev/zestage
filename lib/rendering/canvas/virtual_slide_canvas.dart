@@ -3,6 +3,7 @@ import '../../core/config/app_branding.dart';
 import '../../core/theme/studio_theme.dart';
 import '../../domain/models/projection_slide.dart';
 import '../../domain/models/slide_style.dart';
+import '../layers/background_layer.dart';
 import 'outlined_text_painter.dart';
 
 /// Hardware-accelerated `10000 x 10000` virtual slide compositor.
@@ -14,12 +15,14 @@ class VirtualSlideCanvas extends StatelessWidget {
   final ProjectionSlide slide;
   final SlideStyle style;
   final ScreenDisplayState displayState;
+  final bool isEcoMode;
 
   const VirtualSlideCanvas({
     super.key,
     required this.slide,
     this.style = SlideStyle.fullScreenDefault,
     this.displayState = ScreenDisplayState.displayed,
+    this.isEcoMode = false,
   });
 
   @override
@@ -52,9 +55,10 @@ class VirtualSlideCanvas extends StatelessWidget {
               children: [
                 // Layer 0: Isolated Background RepaintBoundary
                 RepaintBoundary(
-                  child: _SlideBackgroundSurface(
+                  child: BackgroundLayer(
                     background: slide.background,
                     templateMode: style.templateMode,
+                    isEcoMode: isEcoMode,
                   ),
                 ),
 
@@ -205,35 +209,3 @@ class VirtualSlideCanvas extends StatelessWidget {
   }
 }
 
-class _SlideBackgroundSurface extends StatelessWidget {
-  final BackgroundSpec background;
-  final OutputTemplateMode templateMode;
-
-  const _SlideBackgroundSurface({
-    required this.background,
-    required this.templateMode,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    if (templateMode == OutputTemplateMode.lowerThirdOverlay ||
-        background.type == BackgroundType.transparentAlpha) {
-      return const ColoredBox(color: Colors.transparent);
-    }
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            background.primaryColor,
-            background.secondaryColor,
-            background.accentColor,
-          ],
-          stops: const [0.0, 0.58, 1.0],
-        ),
-      ),
-    );
-  }
-}

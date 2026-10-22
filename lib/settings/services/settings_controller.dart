@@ -1,0 +1,146 @@
+import 'dart:io';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import '../../broadcast/display_manager.dart';
+import '../models/app_settings.dart';
+
+/// Reactive coordinator for persistent user preferences and engine fine-tuning.
+class SettingsController extends ChangeNotifier {
+  AppSettings _settings;
+  File? _storageFile;
+  DisplayManager? _displayManager;
+
+  SettingsController({
+    AppSettings initialSettings = AppSettings.defaults,
+    DisplayManager? displayManager,
+  }) : _settings = initialSettings {
+    _displayManager = displayManager;
+  }
+
+  AppSettings get settings => _settings;
+  bool get isEcoMode => _settings.lowSpecEcoMode;
+  OverscanMargins get overscanMargins => _settings.overscanMargins;
+  String get themeMode => _settings.themeMode;
+  bool get isDarkMode => _settings.isDarkMode;
+  bool get isLightMode => _settings.isLightMode;
+
+  ThemeMode get flutterThemeMode {
+    switch (_settings.themeMode) {
+      case 'light':
+        return ThemeMode.light;
+      case 'system':
+        return ThemeMode.system;
+      case 'dark':
+      default:
+        return ThemeMode.dark;
+    }
+  }
+
+  void attachDisplayManager(DisplayManager displayManager) {
+    _displayManager = displayManager;
+    _syncWithDisplayManager();
+  }
+
+  /// Initializes the settings service, loading from the local app configuration file.
+  Future<void> initialize({Directory? customDirectory}) async {
+    try {
+      Directory configDir;
+      if (customDirectory != null) {
+        configDir = customDirectory;
+      } else if (!kIsWeb) {
+        configDir = await getApplicationSupportDirectory();
+      } else {
+        return;
+      }
+
+      if (!configDir.existsSync()) {
+        configDir.createSync(recursive: true);
+      }
+
+      _storageFile = File(p.join(configDir.path, 'zestage_settings.json'));
+      if (_storageFile!.existsSync()) {
+        final content = await _storageFile!.readAsString();
+        _settings = AppSettings.fromRawJson(content);
+      } else {
+        await _saveToDisk();
+      }
+
+      _syncWithDisplayManager();
+      notifyListeners();
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[SettingsController] Failed to initialize settings file: $e');
+      }
+    }
+  }
+
+  void _syncWithDisplayManager() {
+    if (_displayManager == null) return;
+    _displayManager!.setOverscanMargins(_settings.overscanMargins);
+    if (_settings.targetProjectorDisplayId != null) {
+      _displayManager!.selectProjectorDisplay(_settings.targetProjectorDisplayId!);
+    }
+  }
+
+  /// Updates settings and persists to disk.
+  Future<void> updateSettings(AppSettings newSettings) async {
+    _settings = newSettings;
+    _syncWithDisplayManager();
+    notifyListeners();
+    await _saveToDisk();
+  }
+
+  /// Toggles Eco / Low-Spec Mode (Milestone 4).
+  Future<void> toggleEcoMode() async {
+    await updateSettings(_settings.copyWith(
+      lowSpecEcoMode: !_settings.lowSpecEcoMode,
+    ));
+  }
+
+  /// Updates overscan offsets and applies immediately to live projector window.
+  Future<void> setOverscanMargins(OverscanMargins margins) async {
+    await updateSettings(_settings.copyWith(
+      overscanLeft: margins.left,
+      overscanTop: margins.top,
+      overscanRight: margins.right,
+      overscanBottom: margins.bottom,
+    ));
+  }
+
+  /// Sets default target display ID for sanctuary projection.
+  Future<void> setTargetProjectorDisplay(String? displayId) async {
+    await updateSettings(_settings.copyWith(
+      targetProjectorDisplayId: displayId,
+    ));
+  }
+
+  /// Sets studio theme mode ('dark', 'light', or 'system') and persists.
+  Future<void> setThemeMode(String mode) async {
+    await updateSettings(_settings.copyWith(themeMode: mode));
+  }
+
+  /// Toggles between dark and light theme modes.
+  Future<void> toggleThemeMode() async {
+    final next = _settings.themeMode == 'dark' ? 'light' : 'dark';
+    await setThemeMode(next);
+  }
+
+  /// Resets all settings to factory defaults.
+  Future<void> resetToDefaults() async {
+    await updateSettings(AppSettings.defaults);
+  }
+
+  Future<void> _saveToDisk() async {
+    if (_storageFile == null) return;
+    try {
+      await _storageFile!.writeAsString(_settings.toRawJson());
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[SettingsController] Failed to persist settings: $e');
+      }
+    }
+  }
+}

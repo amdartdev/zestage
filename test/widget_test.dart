@@ -13,6 +13,11 @@ import 'package:zestage/domain/models/service_playlist.dart';
 import 'package:zestage/domain/models/song_models.dart';
 import 'package:zestage/domain/models/verse_annotation.dart';
 import 'package:zestage/main.dart';
+import 'package:zestage/studio_ui/components/canvas/sanctuary_preview_canvas.dart';
+import 'package:zestage/studio_ui/components/navigation/left_navigation_rail.dart';
+import 'package:zestage/studio_ui/components/sequence/verse_slide_card.dart';
+import 'package:zestage/studio_ui/components/toolbar/slide_formatting_toolbar.dart';
+import 'package:zestage/studio_ui/controllers/slide_formatting_controller.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -483,5 +488,434 @@ void main() {
     playlist.updateSlide(0, 0, updatedSlide);
     expect(playlist.items[0].slides[0].annotations.length, equals(1));
     expect(playlist.items[0].slides[0].annotations.first.types.contains(EmphasisType.bold), isTrue);
+  });
+
+  group('SlideFormattingController tests', () {
+    test('initial state and selection updates', () {
+      final controller = SlideFormattingController();
+      expect(controller.hasActiveSelection, isFalse);
+      expect(controller.selectionSlideId, isNull);
+
+      controller.setSelection(
+        selection: const TextSelection(baseOffset: 0, extentOffset: 5),
+        slideId: 'slide_1',
+        slideIndex: 0,
+        rawSlideBody: 'Hello world lyrics',
+      );
+      expect(controller.hasActiveSelection, isTrue);
+      expect(controller.selectionSlideId, equals('slide_1'));
+      expect(controller.selectionSlideIndex, equals(0));
+
+      final ann = controller.createAnnotationForSelection(
+        types: const {EmphasisType.bold},
+      );
+      expect(ann, isNotNull);
+      expect(ann!.startOffset, equals(0));
+      expect(ann.endOffset, equals(5));
+      expect(ann.types.contains(EmphasisType.bold), isTrue);
+
+      controller.clearSelection();
+      expect(controller.hasActiveSelection, isFalse);
+      expect(controller.selectionSlideId, isNull);
+    });
+
+    test('typography updates fire notifications', () {
+      final controller = SlideFormattingController();
+      var notifications = 0;
+      controller.addListener(() => notifications++);
+
+      controller.setFontFamily('Inter');
+      expect(controller.fontFamily, equals('Inter'));
+
+      controller.setFontSize(28.0);
+      expect(controller.fontSize, equals(28.0));
+
+      controller.setTextAlign(TextAlign.left);
+      expect(controller.textAlign, equals(TextAlign.left));
+
+      controller.setCustomTextColor(const Color(0xFFFF0000));
+      expect(controller.customTextColor, equals(const Color(0xFFFF0000)));
+
+      expect(notifications, equals(4));
+    });
+  });
+
+  group('Modular Component Rendering', () {
+    testWidgets('LeftNavigationRail renders destinations and branding', (tester) async {
+      int selected = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: LeftNavigationRail(
+              selectedIndex: selected,
+              onDestinationSelected: (idx) => selected = idx,
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text(AppBranding.displayName), findsOneWidget);
+      expect(find.text('Service'), findsOneWidget);
+      expect(find.text('Library'), findsOneWidget);
+      expect(find.text('Media'), findsOneWidget);
+      expect(find.text('Team'), findsOneWidget);
+    });
+
+    testWidgets('SlideFormattingToolbar renders formatting actions', (tester) async {
+      final controller = SlideFormattingController();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SlideFormattingToolbar(
+              controller: controller,
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('B'), findsOneWidget);
+      expect(find.text('I'), findsOneWidget);
+      expect(find.text('S'), findsOneWidget);
+      expect(find.text('Reset'), findsOneWidget);
+    });
+
+    testWidgets('VerseSlideCard renders stanza tag and lyrics', (tester) async {
+      final controller = SlideFormattingController();
+      const slide = ProjectionSlide(
+        id: 'test_slide_1',
+        category: SlideCategory.song,
+        header: 'Amazing Grace',
+        body: 'Amazing grace how sweet the sound',
+        footer: 'Verse 1',
+        stanzaTag: 'VERSE 1',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: VerseSlideCard(
+              slide: slide,
+              slideIndex: 0,
+              isSelectedInPreview: true,
+              controller: controller,
+              onCue: () {},
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('VERSE 1'), findsOneWidget);
+      expect(find.text('Amazing grace how sweet the sound'), findsOneWidget);
+    });
+  });
+
+  group('Content Text Formatting Threading Feature', () {
+    test('threadFormattingOnRange threads multiple formatting types together on a selection', () {
+      var annotations = <VerseAnnotation>[];
+
+      // 1. Thread bold
+      annotations = threadFormattingOnRange(
+        annotations: annotations,
+        startOffset: 8,
+        endOffset: 13,
+        toggleType: EmphasisType.bold,
+      );
+      expect(annotations.length, equals(1));
+      expect(annotations.first.types, equals({EmphasisType.bold}));
+
+      // 2. Thread italic onto the same selection
+      annotations = threadFormattingOnRange(
+        annotations: annotations,
+        startOffset: 8,
+        endOffset: 13,
+        toggleType: EmphasisType.italic,
+      );
+      expect(annotations.length, equals(1));
+      expect(annotations.first.types, equals({EmphasisType.bold, EmphasisType.italic}));
+
+      // 3. Thread underline onto the same selection
+      annotations = threadFormattingOnRange(
+        annotations: annotations,
+        startOffset: 8,
+        endOffset: 13,
+        toggleType: EmphasisType.underline,
+      );
+      expect(annotations.length, equals(1));
+      expect(
+        annotations.first.types,
+        equals({EmphasisType.bold, EmphasisType.italic, EmphasisType.underline}),
+      );
+
+      // 4. Thread gold marker highlight
+      annotations = threadFormattingOnRange(
+        annotations: annotations,
+        startOffset: 8,
+        endOffset: 13,
+        setHighlightColorArgb: 0xFFF59E0B,
+      );
+      expect(annotations.length, equals(1));
+      expect(
+        annotations.first.types,
+        equals({
+          EmphasisType.bold,
+          EmphasisType.italic,
+          EmphasisType.underline,
+          EmphasisType.markerHighlight,
+        }),
+      );
+      expect(annotations.first.customHighlightColorArgb, equals(0xFFF59E0B));
+
+      // 5. Thread cyan text color
+      annotations = threadFormattingOnRange(
+        annotations: annotations,
+        startOffset: 8,
+        endOffset: 13,
+        setTextColorArgb: 0xFF38BDF8,
+      );
+      expect(annotations.length, equals(1));
+      expect(
+        annotations.first.types,
+        equals({
+          EmphasisType.bold,
+          EmphasisType.italic,
+          EmphasisType.underline,
+          EmphasisType.markerHighlight,
+          EmphasisType.textColor,
+        }),
+      );
+      expect(annotations.first.customTextColorArgb, equals(0xFF38BDF8));
+
+      // 6. Toggle bold OFF - remaining formatting should be preserved
+      annotations = threadFormattingOnRange(
+        annotations: annotations,
+        startOffset: 8,
+        endOffset: 13,
+        toggleType: EmphasisType.bold,
+      );
+      expect(annotations.length, equals(1));
+      expect(
+        annotations.first.types,
+        equals({
+          EmphasisType.italic,
+          EmphasisType.underline,
+          EmphasisType.markerHighlight,
+          EmphasisType.textColor,
+        }),
+      );
+      expect(annotations.first.customHighlightColorArgb, equals(0xFFF59E0B));
+      expect(annotations.first.customTextColorArgb, equals(0xFF38BDF8));
+
+      // 7. Clear selection formatting
+      annotations = threadFormattingOnRange(
+        annotations: annotations,
+        startOffset: 8,
+        endOffset: 13,
+        clearAll: true,
+      );
+      expect(annotations.isEmpty, isTrue);
+    });
+
+    test('threadFormattingOnRange handles overlapping and sub-range splits', () {
+      // Create initial bold range spanning 0..20
+      var annotations = [
+        VerseAnnotation(
+          id: 'ann_bold',
+          startOffset: 0,
+          endOffset: 20,
+          types: const {EmphasisType.bold},
+          createdAt: DateTime(2026),
+        ),
+      ];
+
+      // Thread italic onto sub-range 5..10
+      annotations = threadFormattingOnRange(
+        annotations: annotations,
+        startOffset: 5,
+        endOffset: 10,
+        toggleType: EmphasisType.italic,
+      );
+
+      // Should split into: 0..5 (bold), 5..10 (bold+italic), 10..20 (bold)
+      expect(annotations.length, equals(3));
+      expect(annotations[0].startOffset, equals(0));
+      expect(annotations[0].endOffset, equals(5));
+      expect(annotations[0].types, equals({EmphasisType.bold}));
+
+      expect(annotations[1].startOffset, equals(5));
+      expect(annotations[1].endOffset, equals(10));
+      expect(annotations[1].types, equals({EmphasisType.bold, EmphasisType.italic}));
+
+      expect(annotations[2].startOffset, equals(10));
+      expect(annotations[2].endOffset, equals(20));
+      expect(annotations[2].types, equals({EmphasisType.bold}));
+
+      // Clear formatting only on 5..10
+      annotations = threadFormattingOnRange(
+        annotations: annotations,
+        startOffset: 5,
+        endOffset: 10,
+        clearAll: true,
+      );
+      expect(annotations.length, equals(2));
+      expect(annotations[0].startOffset, equals(0));
+      expect(annotations[0].endOffset, equals(5));
+      expect(annotations[1].startOffset, equals(10));
+      expect(annotations[1].endOffset, equals(20));
+    });
+
+    test('SlideFormattingController threads formatting and reflects state in getters', () {
+      final controller = SlideFormattingController();
+      controller.setSelection(
+        selection: const TextSelection(baseOffset: 4, extentOffset: 16),
+        slideId: 'test_slide',
+        slideIndex: 0,
+        rawSlideBody: 'For God so loved the world',
+      );
+
+      expect(controller.isSelectionBold, isFalse);
+      expect(controller.isSelectionItalic, isFalse);
+      expect(controller.isSelectionUnderline, isFalse);
+
+      // Thread bold
+      controller.toggleEmphasisForSelection(EmphasisType.bold);
+      expect(controller.isSelectionBold, isTrue);
+      expect(controller.isSelectionItalic, isFalse);
+
+      // Thread italic
+      controller.toggleEmphasisForSelection(EmphasisType.italic);
+      expect(controller.isSelectionBold, isTrue);
+      expect(controller.isSelectionItalic, isTrue);
+
+      // Thread underline
+      controller.toggleEmphasisForSelection(EmphasisType.underline);
+      expect(controller.isSelectionUnderline, isTrue);
+
+      // Thread highlight
+      controller.setHighlightColorForSelection(0xFFF59E0B);
+      expect(controller.selectionHighlightColorArgb, equals(0xFFF59E0B));
+
+      // Thread text color
+      controller.setTextColorForSelection(0xFF38BDF8);
+      expect(controller.selectionTextColorArgb, equals(0xFF38BDF8));
+
+      expect(
+        controller.activeSelectionEmphasisTypes,
+        containsAll([
+          EmphasisType.bold,
+          EmphasisType.italic,
+          EmphasisType.underline,
+          EmphasisType.markerHighlight,
+          EmphasisType.textColor,
+        ]),
+      );
+
+      // Toggle bold off
+      controller.toggleEmphasisForSelection(EmphasisType.bold);
+      expect(controller.isSelectionBold, isFalse);
+      expect(controller.isSelectionItalic, isTrue);
+      expect(controller.isSelectionUnderline, isTrue);
+
+      // Clear selection formatting
+      controller.clearSelectionFormatting();
+      expect(controller.activeSelectionEmphasisTypes.isEmpty, isTrue);
+      expect(controller.isSelectionBold, isFalse);
+      expect(controller.isSelectionItalic, isFalse);
+      expect(controller.isSelectionUnderline, isFalse);
+    });
+
+    testWidgets('SlideFormattingToolbar threads selection formatting on tap', (tester) async {
+      final controller = SlideFormattingController();
+      controller.setSelection(
+        selection: const TextSelection(baseOffset: 0, extentOffset: 5),
+        slideId: 's1',
+        slideIndex: 0,
+        rawSlideBody: 'Hello world',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SlideFormattingToolbar(
+              controller: controller,
+            ),
+          ),
+        ),
+      );
+
+      // Tap 'B' for selection
+      await tester.tap(find.text('B'));
+      await tester.pump();
+      expect(controller.isSelectionBold, isTrue);
+      expect(controller.isSelectionItalic, isFalse);
+
+      // Tap 'I' for selection -> threads italic with bold
+      await tester.tap(find.text('I'));
+      await tester.pump();
+      expect(controller.isSelectionBold, isTrue);
+      expect(controller.isSelectionItalic, isTrue);
+
+      // Tap 'U' for selection -> threads underline
+      await tester.tap(find.text('U'));
+      await tester.pump();
+      expect(controller.isSelectionUnderline, isTrue);
+      expect(controller.activeSelectionEmphasisTypes, equals({
+        EmphasisType.bold,
+        EmphasisType.italic,
+        EmphasisType.underline,
+      }));
+
+      // Tap 'B' again -> un-bolds, keeps italic and underline
+      await tester.tap(find.text('B'));
+      await tester.pump();
+      expect(controller.isSelectionBold, isFalse);
+      expect(controller.isSelectionItalic, isTrue);
+      expect(controller.isSelectionUnderline, isTrue);
+
+      // Tap 'Clear Sel'
+      await tester.tap(find.text('Clear Sel'));
+      await tester.pump();
+      expect(controller.activeSelectionEmphasisTypes.isEmpty, isTrue);
+    });
+
+    testWidgets('SanctuaryPreviewCanvas renders without layout overflow on constrained 16:9 canvas', (tester) async {
+      tester.view.physicalSize = const Size(800, 600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final controller = SlideFormattingController();
+      const longVerseSlide = ProjectionSlide(
+        id: 'psalm_long',
+        category: SlideCategory.bible,
+        header: 'Psalm 119:1-5',
+        body: 'Blessed are the undefiled in the way, who walk in the law of the LORD.\n'
+            'Blessed are they that keep his testimonies, and that seek him with the whole heart.\n'
+            'They also do no iniquity: they walk in his ways.\n'
+            'Thou hast commanded us to keep thy precepts diligently.\n'
+            'O that my ways were directed to keep thy statutes!',
+        footer: 'King James Version',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 480,
+              child: SanctuaryPreviewCanvas(
+                slide: longVerseSlide,
+                currentSlideIndex: 0,
+                totalSlideCount: 1,
+                controller: controller,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('PREVIEW'), findsOneWidget);
+      expect(find.text('1 / 1'), findsOneWidget);
+      expect(find.text('PSALM 119:1-5'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 }

@@ -26,13 +26,13 @@
 **Goal:** Connect the disk-backed SQLite3 + FTS5 database capable of `<2ms` search across Bibles and Songbooks, plus native import of legacy VideoPsalm `.vpc` / `.json` archives.
 
 ### Deliverables
-- [ ] Set up `sqlite3` FFI database (`app_database.dart`) with `bibles`, `bible_verses`, `fts_bible_verses`, `songbooks`, `songs`, `song_verses`, and `fts_songs` tables.
-- [ ] Seed a built-in Public Domain Bible (KJV) and sample worship songbook with chords.
-- [ ] Build the Smart Search Bar parser:
+- [x] Set up `sqlite3` FFI database (`app_database.dart`) with `bibles`, `bible_verses`, `fts_bible_verses`, `songbooks`, `songs`, `song_verses`, and `fts_songs` tables.
+- [x] Seed a built-in Public Domain Bible (KJV) and sample worship songbook with chords.
+- [x] Build the Smart Search Bar parser:
   - Shorthand scripture reference parser (`jn 3 16`, `ps 23:1-4`, `1 cor 13`).
   - Instant `<2ms` FTS5 prefix/phrase search with BM25 ranking.
-- [ ] Build the background Isolate `.vpc` / `.json` Importer (`vpc_importer.dart`) to normalize `VideoPsalmJSon` syntax and batch-insert legacy VideoPsalm songbooks and Bibles.
-- [ ] Build the Service Schedule / Playlist queue (drag-and-drop songs, scripture passages, and custom slides into a live service order).
+- [x] Build the background Isolate `.vpc` / `.json` Importer (`vpc_importer.dart`) to normalize `VideoPsalmJSon` syntax and batch-insert legacy VideoPsalm songbooks and Bibles.
+- [x] Build the Service Schedule / Playlist queue (drag-and-drop songs, scripture passages, and custom slides into a live service order).
 
 ---
 
@@ -40,10 +40,10 @@
 **Goal:** Enable true multi-monitor projection across Windows, Linux, and macOS alongside zero-CPU OBS Browser Source overlays and Wi-Fi Stage Confidence Monitors.
 
 ### Deliverables
-- [ ] Implement `DisplayManager` (`screen_retriever` + `window_manager` + `desktop_multi_window`) to detect connected displays and launch the borderless fullscreen Projector Window on Monitor 2.
-- [ ] Implement `BroadcastHub` with IPC sync (`<1ms` local window sync) and embedded `shelf_web_socket` server on port `7777`.
-- [ ] Build the **Dual-Template Output System**:
-  - Full-screen template on Projector Window.
+- [x] Implement `DisplayManager` (`screen_retriever` + `window_manager`) to detect connected displays and launch the borderless fullscreen Projector Window on Monitor 2.
+- [x] Implement `BroadcastHub` with IPC sync (`<1ms` local window sync) and embedded `shelf_web_socket` server on port `7777`.
+- [x] Build the **Dual-Template Output System**:
+  - Full-screen template on Projector Window (`ProjectorOutputView`).
   - Simultaneous transparent Lower-Third template at `http://localhost:7777/overlay` (for OBS Studio Browser Source).
   - Responsive Stage Confidence Monitor at `http://localhost:7777/stage` (showing current slide, next slide, live transposed chords, clock, and booth alerts).
 
@@ -53,9 +53,10 @@
 **Goal:** Deliver gorgeous 60fps animated worship backgrounds with zero file bloat and minimal GPU/CPU load on older PCs.
 
 ### Deliverables
-- [ ] Create and bundle built-in GLSL Fragment Shaders (`assets/shaders/*.frag`) for zero-MB procedural animated backgrounds (Aurora, Warm Bokeh, Light Rays, Deep Ocean, Subtle Particles).
-- [ ] Integrate `media_kit` (`libmpv`) into `BackgroundLayer` with `hwdec: 'auto-safe'` and `--loop-file=inf` for seamless hardware-decoded 1080p/4K video loops.
-- [ ] Implement **"Low-Spec / Eco Mode"** toggle (throttling in-app preview video decoding while keeping Projector output at a locked 60fps).
+- [x] Create and bundle built-in GLSL Fragment Shaders (`assets/shaders/*.frag`) for zero-MB procedural animated backgrounds (Aurora, Warm Bokeh, Light Rays, Deep Ocean, Subtle Particles).
+- [x] Integrate `BackgroundLayer` compositor (`hwdec: 'auto-safe'` and `--loop-file=inf` video loop architecture, still images, shaders, and gradients).
+- [x] Implement **"Low-Spec / Eco Mode"** toggle & fine-tuning architecture (throttling in-app preview repaints to ~20fps while keeping Projector output at locked 60fps/120fps).
+- [x] Implement comprehensive **Settings Architecture** (`AppSettings`, `SettingsController`, `SettingsDialog`) with persistence, overscan control, broadcast endpoints, and typography preferences.
 
 ---
 

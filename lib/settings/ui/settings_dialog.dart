@@ -1,0 +1,872 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../broadcast/display_manager.dart';
+import '../../core/theme/studio_theme.dart';
+import '../../rendering/shaders/procedural_shader_manager.dart';
+import '../models/app_settings.dart';
+import '../services/settings_controller.dart';
+
+/// Modal dialog for studio configuration, multi-monitor alignment, eco mode,
+/// appearance/light mode toggles, and streaming endpoints.
+class SettingsDialog extends StatefulWidget {
+  final SettingsController settingsController;
+  final DisplayManager displayManager;
+
+  const SettingsDialog({
+    super.key,
+    required this.settingsController,
+    required this.displayManager,
+  });
+
+  static Future<void> show({
+    required BuildContext context,
+    required SettingsController settingsController,
+    required DisplayManager displayManager,
+  }) {
+    return showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (context) => SettingsDialog(
+        settingsController: settingsController,
+        displayManager: displayManager,
+      ),
+    );
+  }
+
+  @override
+  State<SettingsDialog> createState() => _SettingsDialogState();
+}
+
+class _SettingsDialogState extends State<SettingsDialog>
+    with SingleTickerProviderStateMixin {
+  late TabController _tabController;
+  late AppSettings _draft;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 4, vsync: this);
+    _draft = widget.settingsController.settings;
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  void _saveAndClose() {
+    widget.settingsController.updateSettings(_draft);
+    Navigator.of(context).pop();
+    final palette = StudioPalette.of(context);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('Preferences saved & applied to live outputs.'),
+        backgroundColor: palette.isDark ? palette.elevated : palette.panel,
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  void _updateThemeMode(String mode) {
+    setState(() {
+      _draft = _draft.copyWith(themeMode: mode);
+    });
+    // Immediately apply live update to controller so the studio reacts in real time
+    widget.settingsController.setThemeMode(mode);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = StudioPalette.of(context);
+
+    return Dialog(
+      backgroundColor: palette.panel,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: palette.border),
+      ),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      child: Container(
+        width: 760,
+        height: 580,
+        constraints: const BoxConstraints(maxWidth: 760, maxHeight: 620),
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Header
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.tune_rounded,
+                        color: palette.lime,
+                        size: 24,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'STUDIO PREFERENCES & TUNING',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.8,
+                                color: palette.textPrimary,
+                              ),
+                            ),
+                            Text(
+                              'Configure displays, light mode, eco mode, and broadcast hubs',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: palette.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: Icon(
+                    Icons.close_rounded,
+                    color: palette.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+
+            // Tab bar
+            Container(
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: palette.border)),
+              ),
+              child: TabBar(
+                controller: _tabController,
+                indicatorColor: palette.lime,
+                indicatorWeight: 3,
+                labelColor: palette.lime,
+                unselectedLabelColor: palette.textSecondary,
+                labelStyle: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
+                tabs: const [
+                  Tab(icon: Icon(Icons.bolt_rounded), text: 'Performance'),
+                  Tab(icon: Icon(Icons.display_settings_rounded), text: 'Projection'),
+                  Tab(icon: Icon(Icons.cell_tower_rounded), text: 'Broadcast'),
+                  Tab(icon: Icon(Icons.palette_outlined), text: 'Appearance'),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // Tab Views
+            Expanded(
+              child: TabBarView(
+                controller: _tabController,
+                children: [
+                  _buildPerformanceTab(palette),
+                  _buildProjectionTab(palette),
+                  _buildBroadcastTab(palette),
+                  _buildAppearanceTab(palette),
+                ],
+              ),
+            ),
+
+            Divider(color: palette.border),
+            const SizedBox(height: 8),
+
+            // Actions footer
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                TextButton.icon(
+                  onPressed: () {
+                    setState(() {
+                      _draft = AppSettings.defaults;
+                    });
+                    widget.settingsController.updateSettings(_draft);
+                  },
+                  icon: Icon(
+                    Icons.restore_rounded,
+                    size: 16,
+                    color: palette.textSecondary,
+                  ),
+                  label: Text(
+                    'Reset to Defaults',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                ),
+                Row(
+                  children: [
+                    OutlinedButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: palette.textSecondary,
+                        side: BorderSide(color: palette.border),
+                      ),
+                      child: const Text('Cancel'),
+                    ),
+                    const SizedBox(width: 12),
+                    ElevatedButton.icon(
+                      onPressed: _saveAndClose,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: palette.lime,
+                        foregroundColor: palette.limeDark,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 12,
+                        ),
+                      ),
+                      icon: const Icon(Icons.check_circle_rounded, size: 18),
+                      label: const Text(
+                        'Save & Apply',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPerformanceTab(StudioPalette palette) {
+    return ListView(
+      children: [
+        SwitchListTile(
+          value: _draft.lowSpecEcoMode,
+          activeTrackColor: palette.lime,
+          title: Text(
+            'Low-Spec / Eco Mode',
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              color: palette.textPrimary,
+            ),
+          ),
+          subtitle: Text(
+            'Throttles in-app operator preview repaints (~20fps) to eliminate CPU/GPU drain on older worship laptops, whilst preserving native 60fps/120fps output on Sanctuary Projector.',
+            style: TextStyle(
+              fontSize: 11.5,
+              color: palette.textSecondary,
+            ),
+          ),
+          onChanged: (val) {
+            setState(() {
+              _draft = _draft.copyWith(lowSpecEcoMode: val);
+            });
+          },
+        ),
+        const SizedBox(height: 12),
+        ListTile(
+          title: Text(
+            'Preview Throttle Frame Rate',
+            style: TextStyle(color: palette.textPrimary, fontSize: 13),
+          ),
+          trailing: DropdownButton<int>(
+            value: _draft.previewThrottleFps,
+            dropdownColor: palette.panel,
+            style: TextStyle(color: palette.textPrimary),
+            items: const [
+              DropdownMenuItem(value: 15, child: Text('15 FPS (Maximum Battery)')),
+              DropdownMenuItem(value: 20, child: Text('20 FPS (Recommended Eco)')),
+              DropdownMenuItem(value: 30, child: Text('30 FPS (Balanced)')),
+            ],
+            onChanged: (fps) {
+              if (fps != null) {
+                setState(() => _draft = _draft.copyWith(previewThrottleFps: fps));
+              }
+            },
+          ),
+        ),
+        Divider(color: palette.border),
+        SwitchListTile(
+          value: _draft.hardwareVideoDecoding,
+          activeTrackColor: palette.lime,
+          title: Text(
+            'Hardware-Decoded Video Engine',
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              color: palette.textPrimary,
+            ),
+          ),
+          subtitle: Text(
+            'Leverages native GPU video decoding (hwdec: auto-safe) for 1080p and 4K background video loops with 0% dropped frames.',
+            style: TextStyle(fontSize: 11.5, color: palette.textSecondary),
+          ),
+          onChanged: (val) {
+            setState(() {
+              _draft = _draft.copyWith(hardwareVideoDecoding: val);
+            });
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildProjectionTab(StudioPalette palette) {
+    final displays = widget.displayManager.displays;
+    final currentTargetId = _draft.targetProjectorDisplayId ??
+        widget.displayManager.targetProjectorDisplay?.id;
+
+    return ListView(
+      children: [
+        Text(
+          'Target Sanctuary Display',
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            color: palette.textPrimary,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: palette.card,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: palette.border),
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              isExpanded: true,
+              value: displays.any((d) => d.id == currentTargetId)
+                  ? currentTargetId
+                  : (displays.isNotEmpty ? displays.first.id : null),
+              dropdownColor: palette.panel,
+              style: TextStyle(color: palette.textPrimary),
+              items: displays.map((d) {
+                return DropdownMenuItem(
+                  value: d.id,
+                  child: Text(
+                    '${d.name} (${d.size.width.toInt()}x${d.size.height.toInt()})${d.isPrimary ? " [Primary]" : " [Audience]"}',
+                  ),
+                );
+              }).toList(),
+              onChanged: (newId) {
+                if (newId != null) {
+                  setState(() {
+                    _draft = _draft.copyWith(targetProjectorDisplayId: newId);
+                  });
+                }
+              },
+            ),
+          ),
+        ),
+        const SizedBox(height: 20),
+        Text(
+          'Overscan Margins (Physical Projector Bezel Compensation)',
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            color: palette.textPrimary,
+          ),
+        ),
+        Text(
+          'Offsets output inwards to prevent bezel clipping on legacy projection screens.',
+          style: TextStyle(fontSize: 11.5, color: palette.textSecondary),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: _buildOverscanField(
+                label: 'Left',
+                value: _draft.overscanLeft,
+                palette: palette,
+                onChanged: (val) =>
+                    setState(() => _draft = _draft.copyWith(overscanLeft: val)),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _buildOverscanField(
+                label: 'Top',
+                value: _draft.overscanTop,
+                palette: palette,
+                onChanged: (val) =>
+                    setState(() => _draft = _draft.copyWith(overscanTop: val)),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _buildOverscanField(
+                label: 'Right',
+                value: _draft.overscanRight,
+                palette: palette,
+                onChanged: (val) =>
+                    setState(() => _draft = _draft.copyWith(overscanRight: val)),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _buildOverscanField(
+                label: 'Bottom',
+                value: _draft.overscanBottom,
+                palette: palette,
+                onChanged: (val) =>
+                    setState(() => _draft = _draft.copyWith(overscanBottom: val)),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildOverscanField({
+    required String label,
+    required double value,
+    required StudioPalette palette,
+    required ValueChanged<double> onChanged,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: palette.card,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: palette.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: palette.textSecondary,
+            ),
+          ),
+          Slider(
+            value: value.clamp(0.0, 100.0),
+            min: 0,
+            max: 100,
+            divisions: 20,
+            activeColor: palette.lime,
+            label: '${value.toInt()}px',
+            onChanged: onChanged,
+          ),
+          Center(
+            child: Text(
+              '${value.toInt()} px',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+                color: palette.textPrimary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBroadcastTab(StudioPalette palette) {
+    final port = _draft.broadcastPort;
+    final obsUrl = 'http://localhost:$port/overlay';
+    final stageUrl = 'http://localhost:$port/stage';
+
+    return ListView(
+      children: [
+        _buildUrlCopyCard(
+          title: 'OBS Studio Lower-Third URL',
+          subtitle: 'Add as Browser Source (1920x1080) with transparent alpha',
+          url: obsUrl,
+          palette: palette,
+        ),
+        const SizedBox(height: 12),
+        _buildUrlCopyCard(
+          title: 'Stage Confidence Monitor URL',
+          subtitle: 'Open on stage tablets or phones connected to local Wi-Fi',
+          url: stageUrl,
+          palette: palette,
+        ),
+        const SizedBox(height: 16),
+        Divider(color: palette.border),
+        SwitchListTile(
+          value: _draft.autoStartBroadcastServer,
+          activeTrackColor: palette.lime,
+          title: Text(
+            'Auto-Start Broadcast Server',
+            style: TextStyle(color: palette.textPrimary),
+          ),
+          subtitle: Text(
+            'Automatically begins serving WebSocket sync and endpoints when app launches',
+            style: TextStyle(fontSize: 11, color: palette.textSecondary),
+          ),
+          onChanged: (val) {
+            setState(() {
+              _draft = _draft.copyWith(autoStartBroadcastServer: val);
+            });
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildUrlCopyCard({
+    required String title,
+    required String subtitle,
+    required String url,
+    required StudioPalette palette,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: palette.card,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: palette.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              color: palette.textPrimary,
+            ),
+          ),
+          Text(
+            subtitle,
+            style: TextStyle(fontSize: 11, color: palette.textSecondary),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: palette.subPanel,
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: palette.borderLight),
+                  ),
+                  child: Text(
+                    url,
+                    style: TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 12,
+                      color: palette.lime,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton.filledTonal(
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: url));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Copied $title URL to clipboard!'),
+                      duration: const Duration(seconds: 1),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.copy_rounded, size: 16),
+                tooltip: 'Copy URL',
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAppearanceTab(StudioPalette palette) {
+    return ListView(
+      children: [
+        // Section title
+        Container(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'STUDIO THEME & COLOR SCHEME',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.6,
+                  color: palette.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Choose your operating console color scheme from the Sanctuary Design System.',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: palette.textMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+
+        // Quick Light Mode Toggle Switch
+        Material(
+          color: palette.card,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: BorderSide(color: palette.border),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: SwitchListTile(
+            value: _draft.themeMode == 'light',
+            activeTrackColor: palette.lime,
+            secondary: Icon(
+              _draft.themeMode == 'light'
+                  ? Icons.light_mode_rounded
+                  : Icons.dark_mode_rounded,
+              color: palette.lime,
+            ),
+            title: Text(
+              'Light Mode',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: palette.textPrimary,
+              ),
+            ),
+            subtitle: Text(
+              _draft.themeMode == 'light'
+                  ? 'Sanctuary Production light workspace active (high clarity for bright rooms)'
+                  : 'Sanctuary Live Deck dark mode active (low fatigue for dark sanctuaries)',
+              style: TextStyle(fontSize: 11, color: palette.textSecondary),
+            ),
+            onChanged: (isLight) {
+              _updateThemeMode(isLight ? 'light' : 'dark');
+            },
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // Visual 3-Way Mode Selector (Dark, Light, System)
+        Row(
+          children: [
+            _buildThemeOptionCard(
+              mode: 'dark',
+              title: 'Sanctuary Dark',
+              subtitle: 'Control Booth & Dim Rooms',
+              icon: Icons.nightlight_round,
+              previewBg: const Color(0xFF0D131A),
+              previewSurface: const Color(0xFF111822),
+              previewAccent: const Color(0xFF4BE277),
+              palette: palette,
+            ),
+            const SizedBox(width: 10),
+            _buildThemeOptionCard(
+              mode: 'light',
+              title: 'Sanctuary Light',
+              subtitle: 'Daylight & Production Office',
+              icon: Icons.wb_sunny_rounded,
+              previewBg: const Color(0xFFF8FAFC),
+              previewSurface: const Color(0xFFFFFFFF),
+              previewAccent: const Color(0xFF22C55E),
+              palette: palette,
+            ),
+            const SizedBox(width: 10),
+            _buildThemeOptionCard(
+              mode: 'system',
+              title: 'Follow System',
+              subtitle: 'Sync With OS Appearance',
+              icon: Icons.brightness_auto_rounded,
+              previewBg: const Color(0xFF1E293B),
+              previewSurface: const Color(0xFF334155),
+              previewAccent: const Color(0xFF38BDF8),
+              palette: palette,
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 16),
+        Divider(color: palette.border),
+        const SizedBox(height: 12),
+
+        // Default Font Family
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(
+            'Default Typography Font Family',
+            style: TextStyle(color: palette.textPrimary, fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+          subtitle: Text(
+            'Font applied to newly created lyric & scripture projection slides',
+            style: TextStyle(color: palette.textSecondary, fontSize: 11),
+          ),
+          trailing: DropdownButton<String>(
+            value: _draft.defaultFontFamily,
+            dropdownColor: palette.panel,
+            style: TextStyle(color: palette.textPrimary),
+            items: const [
+              DropdownMenuItem(
+                value: 'Cormorant Garamond',
+                child: Text('Cormorant Garamond (Classical Sanctuary)'),
+              ),
+              DropdownMenuItem(
+                value: 'Montserrat',
+                child: Text('Montserrat (Modern Clean)'),
+              ),
+              DropdownMenuItem(
+                value: 'Inter',
+                child: Text('Inter (Crisp Studio)'),
+              ),
+            ],
+            onChanged: (font) {
+              if (font != null) {
+                setState(() => _draft = _draft.copyWith(defaultFontFamily: font));
+              }
+            },
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // Default Shader Preset
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(
+            'Default Procedural Shader Preset',
+            style: TextStyle(color: palette.textPrimary, fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+          subtitle: Text(
+            'Live dynamic background shader assigned when no media is chosen',
+            style: TextStyle(color: palette.textSecondary, fontSize: 11),
+          ),
+          trailing: DropdownButton<String>(
+            value: _draft.defaultShaderPreset,
+            dropdownColor: palette.panel,
+            style: TextStyle(color: palette.textPrimary),
+            items: ShaderPreset.values.map((preset) {
+              return DropdownMenuItem(
+                value: preset.id,
+                child: Text(preset.displayName),
+              );
+            }).toList(),
+            onChanged: (shaderId) {
+              if (shaderId != null) {
+                setState(
+                  () => _draft = _draft.copyWith(defaultShaderPreset: shaderId),
+                );
+              }
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildThemeOptionCard({
+    required String mode,
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required Color previewBg,
+    required Color previewSurface,
+    required Color previewAccent,
+    required StudioPalette palette,
+  }) {
+    final isSelected = _draft.themeMode == mode;
+    return Expanded(
+      child: Material(
+        color: isSelected
+            ? palette.lime.withValues(alpha: 0.08)
+            : palette.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(
+            color: isSelected ? palette.lime : palette.border,
+            width: isSelected ? 2 : 1,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _updateThemeMode(mode),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Icon(
+                      icon,
+                      size: 20,
+                      color: isSelected ? palette.lime : palette.textSecondary,
+                    ),
+                    Container(
+                      width: 38,
+                      height: 20,
+                      decoration: BoxDecoration(
+                        color: previewBg,
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(color: palette.border),
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              color: previewSurface,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          Container(
+                            width: 14,
+                            height: 5,
+                            decoration: BoxDecoration(
+                              color: previewAccent,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: isSelected ? palette.lime : palette.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: palette.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
