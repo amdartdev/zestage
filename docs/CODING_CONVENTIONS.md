@@ -432,3 +432,20 @@ To maintain decoupling across components:
    `PlaybackControlBar` triggers next/previous/cue $\rightarrow$ updates active indices $\rightarrow$ triggers page animations in `SlideSequenceList` and `SanctuaryPreviewCanvas`.
 4. **Immutability:**
    All components must accept immutable model classes (`ProjectionSlide`, `PlaylistItem`, `VerseAnnotation`). Never mutate slide objects inside widget trees.
+
+---
+
+## 7. Mandatory Git Branching & Merge Approval Workflow
+
+To ensure strict code isolation and release discipline across all human contributors and AI agents:
+1. **Mandatory Branch Creation:**
+   - Before commencing work on **ANY** feature, milestone, or refactoring task, a new dedicated branch MUST be created branching off `dev` (e.g. `feature/<name>` or `milestone/<number>-<name>`).
+   - Work and commits must **NEVER** be committed directly to `dev` or `main`/`master`.
+2. **Feature Isolation & Verification:**
+   - All implementation, unit tests, widget tests, and code edits must take place on the feature branch.
+   - The branch must pass `flutter analyze` with 0 issues and `flutter test` with 100% passing tests before being eligible for merge consideration.
+3. **Dev Merge Approval Gate:**
+   - When work on a feature branch is complete, merging back to `dev` is performed **ONLY upon explicit user approval**. Never auto-merge to `dev`.
+4. **Main Branch Protection:**
+   - The `main` (or `master`) branch can **ONLY** be updated via a Pull Request (PR) from the `dev` branch.
+   - Never merge feature branches directly into `main`.

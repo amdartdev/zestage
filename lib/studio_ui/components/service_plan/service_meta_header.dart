@@ -17,46 +17,48 @@ class ServiceMetaHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.studioColors;
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
         decoration: BoxDecoration(
-          color: const Color(0xFF151E2A),
+          color: colors.isDark ? const Color(0xFF151E2A) : colors.panel,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: StudioColors.borderLight),
+          border: Border.all(color: colors.borderLight),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.schedule,
                   size: 14,
-                  color: StudioColors.textSecondary,
+                  color: colors.textSecondary,
                 ),
                 const SizedBox(width: 6),
                 Text(
                   '$totalMinutes min',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,
-                    color: StudioColors.textPrimary,
+                    color: colors.textPrimary,
                   ),
                 ),
                 const SizedBox(width: 8),
-                const Text(
+                Text(
                   '•',
-                  style: TextStyle(color: StudioColors.textMuted),
+                  style: TextStyle(color: colors.textMuted),
                 ),
                 const SizedBox(width: 8),
                 Text(
                   '$itemCount items',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,
-                    color: StudioColors.textPrimary,
+                    color: colors.textPrimary,
                   ),
                 ),
               ],

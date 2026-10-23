@@ -68,6 +68,8 @@ class _TabItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.studioColors;
+
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(4),
@@ -77,7 +79,7 @@ class _TabItem extends StatelessWidget {
         decoration: BoxDecoration(
           border: Border(
             bottom: BorderSide(
-              color: isSelected ? StudioColors.lime : Colors.transparent,
+              color: isSelected ? colors.lime : Colors.transparent,
               width: 2,
             ),
           ),
@@ -95,8 +97,8 @@ class _TabItem extends StatelessWidget {
                   fontSize: 11.5,
                   fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                   color: isSelected
-                      ? StudioColors.textPrimary
-                      : StudioColors.textSecondary,
+                      ? colors.textPrimary
+                      : colors.textSecondary,
                 ),
               ),
             ),
@@ -106,8 +108,8 @@ class _TabItem extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                 decoration: BoxDecoration(
                   color: isSelected
-                      ? StudioColors.deepGreen
-                      : StudioColors.card,
+                      ? colors.deepGreen
+                      : (colors.isDark ? colors.card : colors.subPanel),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
@@ -116,8 +118,8 @@ class _TabItem extends StatelessWidget {
                     fontSize: 9.0,
                     fontWeight: FontWeight.w600,
                     color: isSelected
-                        ? StudioColors.lime
-                        : StudioColors.textMuted,
+                        ? (colors.isDark ? colors.lime : const Color(0xFF15803D))
+                        : colors.textMuted,
                   ),
                 ),
               ),

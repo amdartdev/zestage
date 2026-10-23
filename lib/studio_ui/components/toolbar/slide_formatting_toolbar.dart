@@ -88,6 +88,8 @@ class SlideFormattingToolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.studioColors;
+
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
@@ -97,12 +99,12 @@ class SlideFormattingToolbar extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           width: double.infinity,
           decoration: BoxDecoration(
-            color: const Color(0xFF121923),
+            color: colors.panel,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
               color: hasSelection
-                  ? StudioColors.lime.withValues(alpha: 0.6)
-                  : StudioColors.borderLight,
+                  ? colors.lime.withValues(alpha: 0.6)
+                  : colors.borderLight,
             ),
           ),
           child: Wrap(
@@ -114,16 +116,16 @@ class SlideFormattingToolbar extends StatelessWidget {
               DropdownButtonHideUnderline(
                 child: DropdownButton<String>(
                   value: controller.fontFamily,
-                  dropdownColor: StudioColors.card,
-                  style: const TextStyle(
+                  dropdownColor: colors.card,
+                  style: TextStyle(
                     fontSize: 11.5,
-                    color: Colors.white,
+                    color: colors.textPrimary,
                     fontWeight: FontWeight.w600,
                   ),
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.keyboard_arrow_down,
                     size: 14,
-                    color: StudioColors.textSecondary,
+                    color: colors.textSecondary,
                   ),
                   items: const [
                     DropdownMenuItem(
@@ -154,17 +156,17 @@ class SlideFormattingToolbar extends StatelessWidget {
               DropdownButtonHideUnderline(
                 child: DropdownButton<double>(
                   value: controller.fontSize,
-                  dropdownColor: StudioColors.card,
-                  style: const TextStyle(
+                  dropdownColor: colors.card,
+                  style: TextStyle(
                     fontFamily: 'monospace',
                     fontSize: 11.5,
-                    color: Colors.white,
+                    color: colors.textPrimary,
                     fontWeight: FontWeight.w600,
                   ),
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.keyboard_arrow_down,
                     size: 14,
-                    color: StudioColors.textSecondary,
+                    color: colors.textSecondary,
                   ),
                   items: const [
                     DropdownMenuItem(value: 20.0, child: Text('20px')),
@@ -181,7 +183,7 @@ class SlideFormattingToolbar extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              _buildDivider(),
+              _buildDivider(colors),
               const SizedBox(width: 8),
 
               // Style Buttons: Bold, Italic, Strikethrough, Underline
@@ -243,13 +245,13 @@ class SlideFormattingToolbar extends StatelessWidget {
               const SizedBox(width: 6),
 
               // Marker Highlight Picker
-              _buildMarkerPicker(context, hasSelection),
+              _buildMarkerPicker(context, colors, hasSelection),
               const SizedBox(width: 3),
 
               // Text Color Picker
-              _buildColorPicker(context, hasSelection),
+              _buildColorPicker(context, colors, hasSelection),
               const SizedBox(width: 8),
-              _buildDivider(),
+              _buildDivider(colors),
               const SizedBox(width: 8),
 
               // Alignment Buttons
@@ -293,16 +295,16 @@ class SlideFormattingToolbar extends StatelessWidget {
                       : Icons.refresh_rounded,
                   size: 13,
                   color: hasSelection
-                      ? StudioColors.emergencyRed
-                      : StudioColors.textSecondary,
+                      ? colors.emergencyRed
+                      : colors.textSecondary,
                 ),
                 label: Text(
                   hasSelection ? 'Clear Sel' : 'Reset',
                   style: TextStyle(
                     fontSize: 11,
                     color: hasSelection
-                        ? StudioColors.emergencyRed
-                        : StudioColors.textSecondary,
+                        ? colors.emergencyRed
+                        : colors.textSecondary,
                   ),
                 ),
                 style: TextButton.styleFrom(
@@ -316,22 +318,22 @@ class SlideFormattingToolbar extends StatelessWidget {
     );
   }
 
-  Widget _buildDivider() {
+  Widget _buildDivider(StudioPalette colors) {
     return Container(
       width: 1,
       height: 18,
-      color: StudioColors.borderLight,
+      color: colors.borderLight,
     );
   }
 
-  Widget _buildMarkerPicker(BuildContext context, bool hasSelection) {
+  Widget _buildMarkerPicker(BuildContext context, StudioPalette colors, bool hasSelection) {
     return PopupMenuButton<int>(
       tooltip: hasSelection ? 'Highlight Marker (Selection)' : 'Highlight Marker',
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
-        side: const BorderSide(color: StudioColors.borderLight),
+        side: BorderSide(color: colors.borderLight),
       ),
-      color: StudioColors.card,
+      color: colors.card,
       itemBuilder: (context) => [
         const PopupMenuItem<int>(
           value: StudioColors.highlightGoldArgb,
@@ -343,13 +345,13 @@ class SlideFormattingToolbar extends StatelessWidget {
             ],
           ),
         ),
-        const PopupMenuItem<int>(
+        PopupMenuItem<int>(
           value: StudioColors.highlightLimeArgb,
           child: Row(
             children: [
-              Icon(Icons.circle, color: StudioColors.lime, size: 14),
-              SizedBox(width: 8),
-              Text('Electric Lime', style: TextStyle(fontSize: 12)),
+              Icon(Icons.circle, color: colors.lime, size: 14),
+              const SizedBox(width: 8),
+              const Text('Electric Lime', style: TextStyle(fontSize: 12)),
             ],
           ),
         ),
@@ -372,30 +374,30 @@ class SlideFormattingToolbar extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
         decoration: BoxDecoration(
-          color: StudioColors.card,
+          color: colors.card,
           borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: StudioColors.borderLight),
+          border: Border.all(color: colors.borderLight),
         ),
-        child: const Row(
+        child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.highlight_rounded, size: 14, color: StudioColors.accentAmber),
-            SizedBox(width: 3),
-            Icon(Icons.arrow_drop_down, size: 12, color: StudioColors.textSecondary),
+            Icon(Icons.highlight_rounded, size: 14, color: colors.accentAmber),
+            const SizedBox(width: 3),
+            Icon(Icons.arrow_drop_down, size: 12, color: colors.textSecondary),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildColorPicker(BuildContext context, bool hasSelection) {
+  Widget _buildColorPicker(BuildContext context, StudioPalette colors, bool hasSelection) {
     return PopupMenuButton<int>(
       tooltip: hasSelection ? 'Text Color (Selection)' : 'Text Color',
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
-        side: const BorderSide(color: StudioColors.borderLight),
+        side: BorderSide(color: colors.borderLight),
       ),
-      color: StudioColors.card,
+      color: colors.card,
       itemBuilder: (context) => [
         const PopupMenuItem<int>(
           value: StudioColors.textGoldArgb,
@@ -407,13 +409,13 @@ class SlideFormattingToolbar extends StatelessWidget {
             ],
           ),
         ),
-        const PopupMenuItem<int>(
+        PopupMenuItem<int>(
           value: StudioColors.textLimeArgb,
           child: Row(
             children: [
-              Icon(Icons.circle, color: StudioColors.lime, size: 14),
-              SizedBox(width: 8),
-              Text('Lime Green', style: TextStyle(fontSize: 12)),
+              Icon(Icons.circle, color: colors.lime, size: 14),
+              const SizedBox(width: 8),
+              const Text('Lime Green', style: TextStyle(fontSize: 12)),
             ],
           ),
         ),
@@ -448,16 +450,16 @@ class SlideFormattingToolbar extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
         decoration: BoxDecoration(
-          color: StudioColors.card,
+          color: colors.card,
           borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: StudioColors.borderLight),
+          border: Border.all(color: colors.borderLight),
         ),
-        child: const Row(
+        child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.format_color_text_rounded, size: 14, color: StudioColors.lime),
-            SizedBox(width: 3),
-            Icon(Icons.arrow_drop_down, size: 12, color: StudioColors.textSecondary),
+            Icon(Icons.format_color_text_rounded, size: 14, color: colors.lime),
+            const SizedBox(width: 3),
+            Icon(Icons.arrow_drop_down, size: 12, color: colors.textSecondary),
           ],
         ),
       ),
@@ -488,6 +490,8 @@ class _StyleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.studioColors;
+
     return Tooltip(
       message: tooltip,
       child: InkWell(
@@ -497,10 +501,10 @@ class _StyleButton extends StatelessWidget {
           width: 26,
           height: 26,
           decoration: BoxDecoration(
-            color: isActive ? StudioColors.elevated : Colors.transparent,
+            color: isActive ? colors.elevated : Colors.transparent,
             borderRadius: BorderRadius.circular(6),
             border: Border.all(
-              color: isActive ? StudioColors.lime : Colors.transparent,
+              color: isActive ? colors.lime : Colors.transparent,
             ),
           ),
           child: Center(
@@ -513,7 +517,7 @@ class _StyleButton extends StatelessWidget {
                 decoration: isStrikethrough
                     ? TextDecoration.lineThrough
                     : (isUnderlined ? TextDecoration.underline : TextDecoration.none),
-                color: isActive ? StudioColors.lime : StudioColors.textSecondary,
+                color: isActive ? colors.lime : colors.textSecondary,
               ),
             ),
           ),
@@ -536,6 +540,8 @@ class _AlignmentButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.studioColors;
+
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(6),
@@ -543,17 +549,17 @@ class _AlignmentButton extends StatelessWidget {
         width: 26,
         height: 26,
         decoration: BoxDecoration(
-          color: isActive ? StudioColors.elevated : Colors.transparent,
+          color: isActive ? colors.elevated : Colors.transparent,
           borderRadius: BorderRadius.circular(6),
           border: Border.all(
-            color: isActive ? StudioColors.lime : Colors.transparent,
+            color: isActive ? colors.lime : Colors.transparent,
           ),
         ),
         child: Center(
           child: Icon(
             icon,
             size: 14,
-            color: isActive ? StudioColors.lime : StudioColors.textSecondary,
+            color: isActive ? colors.lime : colors.textSecondary,
           ),
         ),
       ),

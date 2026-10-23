@@ -52,6 +52,7 @@ class _InteractiveVerseHighlighterState
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.studioColors;
     final slide = widget.hub.liveSlide;
     final cleanText = ChordParser.stripChords(slide.body);
     final segments = sliceTextWithAnnotations(cleanText, slide.annotations);
@@ -59,12 +60,12 @@ class _InteractiveVerseHighlighterState
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: StudioColors.cardSurface,
+        color: colors.cardSurface,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
           color: _hasActiveSelection
-              ? StudioColors.accentAmber
-              : StudioColors.borderSubtle,
+              ? colors.accentAmber
+              : colors.borderSubtle,
         ),
       ),
       child: Column(
@@ -73,30 +74,29 @@ class _InteractiveVerseHighlighterState
           // Header & status badge
           Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.auto_fix_high_rounded,
                 size: 15,
-                color: StudioColors.accentAmber,
+                color: colors.accentAmber,
               ),
               const SizedBox(width: 6),
-              const Expanded(
-                child: Text(
-                  'LIVE SCRIPTURE EMPHASIS (SELECT TEXT BELOW)',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.6,
-                    color: StudioColors.textSecondary,
-                  ),
+              Text(
+                'LIVE SCRIPTURE EMPHASIS (SELECT TEXT BELOW)',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.6,
+                  color: colors.textSecondary,
                 ),
               ),
-              if (slide.annotations.isNotEmpty)
+              if (slide.annotations.isNotEmpty) ...[
+                const Spacer(),
                 TextButton.icon(
                   onPressed: widget.hub.clearAnnotations,
                   style: TextButton.styleFrom(
                     visualDensity: VisualDensity.compact,
                     padding: const EdgeInsets.symmetric(horizontal: 8),
-                    foregroundColor: StudioColors.liveProgramRed,
+                    foregroundColor: colors.liveProgramRed,
                   ),
                   icon: const Icon(Icons.layers_clear_rounded, size: 14),
                   label: const Text(
@@ -104,6 +104,7 @@ class _InteractiveVerseHighlighterState
                     style: TextStyle(fontSize: 11.5),
                   ),
                 ),
+              ],
             ],
           ),
           const SizedBox(height: 8),
@@ -156,21 +157,21 @@ class _InteractiveVerseHighlighterState
               _FormatChip(
                 label: 'Italic',
                 icon: Icons.format_italic_rounded,
-                accentColor: StudioColors.textPrimary,
+                accentColor: colors.textPrimary,
                 enabled: _hasActiveSelection,
                 onTap: () => _applyFormatting(types: {EmphasisType.italic}),
               ),
               _FormatChip(
                 label: 'Underline',
                 icon: Icons.format_underlined_rounded,
-                accentColor: StudioColors.textPrimary,
+                accentColor: colors.textPrimary,
                 enabled: _hasActiveSelection,
                 onTap: () => _applyFormatting(types: {EmphasisType.underline}),
               ),
               _FormatChip(
                 label: 'Spotlight',
                 icon: Icons.highlight_rounded,
-                accentColor: StudioColors.previewGreen,
+                accentColor: colors.previewGreen,
                 enabled:
                     _hasActiveSelection || slide.annotations.isNotEmpty,
                 onTap: () {
@@ -197,14 +198,14 @@ class _InteractiveVerseHighlighterState
             width: double.infinity,
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: StudioColors.background,
+              color: colors.background,
               borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: StudioColors.borderSubtle),
+              border: Border.all(color: colors.borderSubtle),
             ),
             child: SelectableText.rich(
               TextSpan(
                 children: segments.map((seg) {
-                  final fg = seg.foregroundColor ?? StudioColors.textPrimary;
+                  final fg = seg.foregroundColor ?? colors.textPrimary;
                   return TextSpan(
                     text: seg.text,
                     style: TextStyle(
@@ -257,6 +258,8 @@ class _FormatChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.studioColors;
+
     return InkWell(
       onTap: enabled ? onTap : null,
       borderRadius: BorderRadius.circular(5),
@@ -266,12 +269,12 @@ class _FormatChip extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
           decoration: BoxDecoration(
-            color: StudioColors.elevatedSurface,
+            color: colors.elevatedSurface,
             borderRadius: BorderRadius.circular(5),
             border: Border.all(
               color: enabled
                   ? accentColor.withValues(alpha: 0.55)
-                  : StudioColors.borderSubtle,
+                  : colors.borderSubtle,
             ),
           ),
           child: Row(
@@ -281,10 +284,10 @@ class _FormatChip extends StatelessWidget {
               const SizedBox(width: 5),
               Text(
                 label,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w600,
-                  color: StudioColors.textPrimary,
+                  color: colors.textPrimary,
                 ),
               ),
             ],

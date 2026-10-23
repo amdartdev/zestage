@@ -38,12 +38,14 @@ class TopHeaderBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.studioColors;
+
     return Container(
       height: 56,
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      decoration: const BoxDecoration(
-        color: StudioColors.panel,
-        border: Border(bottom: BorderSide(color: StudioColors.border)),
+      decoration: BoxDecoration(
+        color: colors.panel,
+        border: Border(bottom: BorderSide(color: colors.border)),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -56,14 +58,14 @@ class TopHeaderBar extends StatelessWidget {
                 height: 10,
                 decoration: BoxDecoration(
                   color: isBroadcasting
-                      ? StudioColors.emergencyRed
-                      : StudioColors.lime,
+                      ? colors.emergencyRed
+                      : colors.lime,
                   shape: BoxShape.circle,
                   boxShadow: [
                     BoxShadow(
                       color: (isBroadcasting
-                              ? StudioColors.emergencyRed
-                              : StudioColors.lime)
+                              ? colors.emergencyRed
+                              : colors.lime)
                           .withValues(alpha: 0.4),
                       blurRadius: 8,
                       spreadRadius: 2,
@@ -78,11 +80,11 @@ class TopHeaderBar extends StatelessWidget {
                 children: [
                   Text(
                     serviceCategory.toUpperCase(),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 9.5,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.8,
-                      color: StudioColors.textSecondary,
+                      color: colors.textSecondary,
                     ),
                   ),
                   InkWell(
@@ -91,17 +93,17 @@ class TopHeaderBar extends StatelessWidget {
                       children: [
                         Text(
                           serviceTitle,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w800,
-                            color: StudioColors.textPrimary,
+                            color: colors.textPrimary,
                           ),
                         ),
                         const SizedBox(width: 4),
-                        const Icon(
+                        Icon(
                           Icons.keyboard_arrow_down_rounded,
                           size: 16,
-                          color: StudioColors.textSecondary,
+                          color: colors.textSecondary,
                         ),
                       ],
                     ),
@@ -118,9 +120,9 @@ class TopHeaderBar extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
                 decoration: BoxDecoration(
-                  color: StudioColors.card,
+                  color: colors.card,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: StudioColors.borderLight),
+                  border: Border.all(color: colors.borderLight),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -241,13 +243,14 @@ class _MenuPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.studioColors;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(6),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
         decoration: BoxDecoration(
-          color: isActive ? StudioColors.elevated : Colors.transparent,
+          color: isActive ? (colors.isDark ? colors.elevated : colors.subPanel) : Colors.transparent,
           borderRadius: BorderRadius.circular(6),
         ),
         child: Text(
@@ -255,8 +258,7 @@ class _MenuPill extends StatelessWidget {
           style: TextStyle(
             fontSize: 12,
             fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
-            color:
-                isActive ? StudioColors.textPrimary : StudioColors.textSecondary,
+            color: isActive ? colors.textPrimary : colors.textSecondary,
           ),
         ),
       ),

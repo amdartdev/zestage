@@ -12,6 +12,8 @@ class AddPlaylistItemButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.studioColors;
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: InkWell(
@@ -20,29 +22,29 @@ class AddPlaylistItemButton extends StatelessWidget {
         child: Container(
           height: 42,
           decoration: BoxDecoration(
-            color: StudioColors.card,
+            color: colors.card,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
-              color: StudioColors.borderLight,
+              color: colors.borderLight,
               style: BorderStyle.solid,
             ),
           ),
-          child: const Center(
+          child: Center(
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(
                   Icons.add_rounded,
                   size: 16,
-                  color: StudioColors.lime,
+                  color: colors.lime,
                 ),
-                SizedBox(width: 6),
+                const SizedBox(width: 6),
                 Text(
                   'Add item to agenda',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: StudioColors.textSecondary,
+                    color: colors.textSecondary,
                   ),
                 ),
               ],

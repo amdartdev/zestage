@@ -23,10 +23,12 @@ class LibraryItemTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.studioColors;
+
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(6),
-      hoverColor: StudioColors.cardHover,
+      hoverColor: colors.cardHover,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         child: Row(
@@ -37,17 +39,17 @@ class LibraryItemTile extends StatelessWidget {
                 width: 26,
                 height: 26,
                 decoration: BoxDecoration(
-                  color: StudioColors.card,
+                  color: colors.isDark ? colors.card : colors.subPanel,
                   borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: StudioColors.borderLight),
+                  border: Border.all(color: colors.borderLight),
                 ),
                 child: Center(
                   child: Text(
                     badgeText!,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 10.5,
                       fontWeight: FontWeight.w700,
-                      color: StudioColors.textSecondary,
+                      color: colors.textSecondary,
                     ),
                   ),
                 ),
@@ -56,7 +58,7 @@ class LibraryItemTile extends StatelessWidget {
               Icon(
                 leadingIcon,
                 size: 18,
-                color: StudioColors.textMuted,
+                color: colors.textMuted,
               ),
             const SizedBox(width: 10),
 
@@ -69,10 +71,10 @@ class LibraryItemTile extends StatelessWidget {
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
-                      color: StudioColors.textPrimary,
+                      color: colors.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -80,9 +82,9 @@ class LibraryItemTile extends StatelessWidget {
                     subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
-                      color: StudioColors.textSecondary,
+                      color: colors.textSecondary,
                     ),
                   ),
                 ],
@@ -91,10 +93,10 @@ class LibraryItemTile extends StatelessWidget {
 
             // Trailing Add Action
             IconButton(
-              icon: const Icon(
+              icon: Icon(
                 Icons.add_circle_outline_rounded,
                 size: 18,
-                color: StudioColors.lime,
+                color: colors.lime,
               ),
               splashRadius: 16,
               padding: EdgeInsets.zero,

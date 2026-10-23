@@ -22,35 +22,36 @@ class SearchInputField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.studioColors;
     return Container(
       height: 38,
       decoration: BoxDecoration(
-        color: StudioColors.subPanel,
+        color: colors.subPanel,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: StudioColors.border),
+        border: Border.all(color: colors.border),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 10),
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.search,
             size: 16,
-            color: StudioColors.textMuted,
+            color: colors.textMuted,
           ),
           const SizedBox(width: 8),
           Expanded(
             child: TextField(
               controller: controller,
               onChanged: onChanged,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12.5,
-                color: StudioColors.textPrimary,
+                color: colors.textPrimary,
               ),
               decoration: InputDecoration(
                 hintText: hintText,
-                hintStyle: const TextStyle(
+                hintStyle: TextStyle(
                   fontSize: 12.5,
-                  color: StudioColors.textMuted,
+                  color: colors.textMuted,
                 ),
                 border: InputBorder.none,
                 isDense: true,
@@ -63,10 +64,10 @@ class SearchInputField extends StatelessWidget {
             builder: (context, value, _) {
               if (value.text.isNotEmpty) {
                 return IconButton(
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.close,
                     size: 14,
-                    color: StudioColors.textSecondary,
+                    color: colors.textSecondary,
                   ),
                   splashRadius: 14,
                   padding: EdgeInsets.zero,

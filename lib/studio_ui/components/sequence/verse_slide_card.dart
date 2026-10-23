@@ -30,6 +30,7 @@ class VerseSlideCard extends StatelessWidget {
     final cleanLyrics = ChordParser.stripChords(slide.body);
     final verseSegments = sliceTextWithAnnotations(cleanLyrics, slide.annotations);
     final slideNumber = (slideIndex + 1).toString().padLeft(2, '0');
+    final colors = context.studioColors;
 
     return ListenableBuilder(
       listenable: controller,
@@ -44,21 +45,23 @@ class VerseSlideCard extends StatelessWidget {
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: isSelectedInPreview
-                  ? StudioColors.card
-                  : const Color(0xFF111822),
+                  ? colors.card
+                  : (colors.isDark ? const Color(0xFF111822) : colors.panel),
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
                 color: hasActiveSelectionOnThisSlide
-                    ? StudioColors.accentAmber
+                    ? colors.accentAmber
                     : (isSelectedInPreview
-                        ? StudioColors.borderActive
-                        : StudioColors.borderLight),
+                        ? colors.borderActive
+                        : colors.borderLight),
                 width: hasActiveSelectionOnThisSlide ? 1.5 : 1,
               ),
               boxShadow: isSelectedInPreview
                   ? [
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.3),
+                        color: colors.isDark
+                            ? Colors.black.withValues(alpha: 0.3)
+                            : Colors.black.withValues(alpha: 0.06),
                         blurRadius: 8,
                         offset: const Offset(0, 2),
                       ),
@@ -76,11 +79,11 @@ class VerseSlideCard extends StatelessWidget {
                       children: [
                         Text(
                           slideNumber,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: 'monospace',
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
-                            color: StudioColors.textMuted,
+                            color: colors.textMuted,
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -90,16 +93,18 @@ class VerseSlideCard extends StatelessWidget {
                             vertical: 2,
                           ),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF1E2837),
+                            color: colors.isDark
+                                ? const Color(0xFF1E2837)
+                                : colors.subPanel,
                             borderRadius: BorderRadius.circular(4),
                           ),
                           child: Text(
                             (slide.stanzaTag ?? slide.header).toUpperCase(),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 9.5,
                               fontWeight: FontWeight.w700,
                               letterSpacing: 0.5,
-                              color: StudioColors.textSecondary,
+                              color: colors.textSecondary,
                             ),
                           ),
                         ),
@@ -111,27 +116,27 @@ class VerseSlideCard extends StatelessWidget {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: StudioColors.deepGreen,
+                              color: colors.deepGreen,
                               borderRadius: BorderRadius.circular(4),
                               border: Border.all(
-                                color: StudioColors.lime.withValues(alpha: 0.6),
+                                color: colors.lime.withValues(alpha: 0.6),
                               ),
                             ),
-                            child: const Row(
+                            child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(
                                   Icons.format_paint,
                                   size: 10,
-                                  color: StudioColors.lime,
+                                  color: colors.isDark ? colors.lime : const Color(0xFF15803D),
                                 ),
-                                SizedBox(width: 3),
+                                const SizedBox(width: 3),
                                 Text(
                                   'Selecting',
                                   style: TextStyle(
                                     fontSize: 9,
                                     fontWeight: FontWeight.bold,
-                                    color: StudioColors.lime,
+                                    color: colors.isDark ? colors.lime : const Color(0xFF15803D),
                                   ),
                                 ),
                               ],
@@ -149,27 +154,27 @@ class VerseSlideCard extends StatelessWidget {
                           vertical: 3,
                         ),
                         decoration: BoxDecoration(
-                          color: StudioColors.deepGreenBorder,
+                          color: colors.deepGreenBorder,
                           borderRadius: BorderRadius.circular(6),
                           border: Border.all(
-                            color: StudioColors.lime.withValues(alpha: 0.4),
+                            color: colors.lime.withValues(alpha: 0.4),
                           ),
                         ),
-                        child: const Row(
+                        child: Row(
                           children: [
                             Text(
                               'In preview',
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.bold,
-                                color: StudioColors.lime,
+                                color: colors.isDark ? colors.lime : const Color(0xFF15803D),
                               ),
                             ),
-                            SizedBox(width: 4),
+                            const SizedBox(width: 4),
                             Icon(
                               Icons.play_arrow,
                               size: 12,
-                              color: StudioColors.lime,
+                              color: colors.isDark ? colors.lime : const Color(0xFF15803D),
                             ),
                           ],
                         ),
@@ -184,26 +189,26 @@ class VerseSlideCard extends StatelessWidget {
                             vertical: 2,
                           ),
                           decoration: BoxDecoration(
-                            color: StudioColors.card,
+                            color: colors.isDark ? colors.card : colors.subPanel,
                             borderRadius: BorderRadius.circular(4),
                             border: Border.all(
-                              color: StudioColors.borderLight,
+                              color: colors.borderLight,
                             ),
                           ),
-                          child: const Row(
+                          child: Row(
                             children: [
                               Text(
                                 'Cue',
                                 style: TextStyle(
                                   fontSize: 10,
-                                  color: StudioColors.textSecondary,
+                                  color: colors.textSecondary,
                                 ),
                               ),
-                              SizedBox(width: 3),
+                              const SizedBox(width: 3),
                               Icon(
                                 Icons.arrow_forward,
                                 size: 10,
-                                color: StudioColors.textSecondary,
+                                color: colors.textSecondary,
                               ),
                             ],
                           ),
@@ -235,8 +240,8 @@ class VerseSlideCard extends StatelessWidget {
                           ]),
                           color: seg.foregroundColor ??
                               (isSelectedInPreview
-                                  ? Colors.white
-                                  : const Color(0xFFCBD5E1)),
+                                  ? (colors.isDark ? Colors.white : colors.textPrimary)
+                                  : (colors.isDark ? const Color(0xFFCBD5E1) : colors.textSecondary)),
                           backgroundColor: seg.isHighlighted
                               ? (seg.highlightColor ??
                                   const Color(StudioColors.highlightGoldArgb)
@@ -246,7 +251,7 @@ class VerseSlideCard extends StatelessWidget {
                       );
                     }).toList(),
                   ),
-                  cursorColor: StudioColors.lime,
+                  cursorColor: colors.lime,
                   showCursor: false,
                   style: const TextStyle(height: 1.4),
                   onSelectionChanged: (selection, cause) {

@@ -26,6 +26,8 @@ class PlaybackControlBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.studioColors;
+
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -34,23 +36,23 @@ class PlaybackControlBar extends StatelessWidget {
           children: [
             ElevatedButton.icon(
               onPressed: onPresent,
-              icon: const Icon(
+              icon: Icon(
                 Icons.play_arrow_rounded,
                 size: 16,
-                color: StudioColors.lime,
+                color: colors.lime,
               ),
-              label: const Text(
+              label: Text(
                 'Present',
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.bold,
-                  color: StudioColors.lime,
+                  color: colors.lime,
                 ),
               ),
               style: ElevatedButton.styleFrom(
-                backgroundColor: StudioColors.deepGreen,
+                backgroundColor: colors.deepGreen,
                 side: BorderSide(
-                  color: StudioColors.lime.withValues(alpha: 0.4),
+                  color: colors.lime.withValues(alpha: 0.4),
                 ),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
@@ -66,12 +68,12 @@ class PlaybackControlBar extends StatelessWidget {
               onPressed: onToggleBlank,
               style: OutlinedButton.styleFrom(
                 backgroundColor: isBlanked
-                    ? StudioColors.emergencyRed.withValues(alpha: 0.2)
-                    : StudioColors.card,
+                    ? colors.emergencyRed.withValues(alpha: 0.2)
+                    : colors.card,
                 side: BorderSide(
                   color: isBlanked
-                      ? StudioColors.emergencyRed
-                      : StudioColors.borderLight,
+                      ? colors.emergencyRed
+                      : colors.borderLight,
                 ),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
@@ -88,8 +90,8 @@ class PlaybackControlBar extends StatelessWidget {
                     height: 8,
                     decoration: BoxDecoration(
                       color: isBlanked
-                          ? StudioColors.emergencyRed
-                          : StudioColors.textSecondary,
+                          ? colors.emergencyRed
+                          : colors.textSecondary,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -100,8 +102,8 @@ class PlaybackControlBar extends StatelessWidget {
                       fontSize: 11.5,
                       fontWeight: FontWeight.w600,
                       color: isBlanked
-                          ? StudioColors.emergencyRed
-                          : StudioColors.textPrimary,
+                          ? colors.emergencyRed
+                          : colors.textPrimary,
                     ),
                   ),
                 ],
@@ -115,16 +117,16 @@ class PlaybackControlBar extends StatelessWidget {
           children: [
             IconButton(
               onPressed: onStepPrevious,
-              icon: const Icon(
+              icon: Icon(
                 Icons.chevron_left_rounded,
                 size: 20,
-                color: Colors.white,
+                color: colors.textPrimary,
               ),
               style: IconButton.styleFrom(
-                backgroundColor: StudioColors.card,
+                backgroundColor: colors.card,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(6),
-                  side: const BorderSide(color: StudioColors.borderLight),
+                  side: BorderSide(color: colors.borderLight),
                 ),
                 padding: const EdgeInsets.all(4),
               ),
@@ -133,26 +135,26 @@ class PlaybackControlBar extends StatelessWidget {
             const SizedBox(width: 10),
             Text(
               'Slide ${currentSlideIndex + 1} of $totalSlides',
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'monospace',
                 fontSize: 11.5,
                 fontWeight: FontWeight.w600,
-                color: StudioColors.textPrimary,
+                color: colors.textPrimary,
               ),
             ),
             const SizedBox(width: 10),
             IconButton(
               onPressed: onStepNext,
-              icon: const Icon(
+              icon: Icon(
                 Icons.chevron_right_rounded,
                 size: 20,
-                color: Colors.white,
+                color: colors.textPrimary,
               ),
               style: IconButton.styleFrom(
-                backgroundColor: StudioColors.card,
+                backgroundColor: colors.card,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(6),
-                  side: const BorderSide(color: StudioColors.borderLight),
+                  side: BorderSide(color: colors.borderLight),
                 ),
                 padding: const EdgeInsets.all(4),
               ),
@@ -164,14 +166,14 @@ class PlaybackControlBar extends StatelessWidget {
         // Right: Resolution Indicator
         Row(
           children: [
-            const Icon(Icons.circle, size: 6, color: StudioColors.lime),
+            Icon(Icons.circle, size: 6, color: colors.lime),
             const SizedBox(width: 6),
             Text(
               resolutionText,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'monospace',
                 fontSize: 11,
-                color: StudioColors.textSecondary,
+                color: colors.textSecondary,
               ),
             ),
           ],

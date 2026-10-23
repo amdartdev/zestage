@@ -54,11 +54,12 @@ class _ImportArchiveDialogState extends State<ImportArchiveDialog> {
     if (path.isEmpty) return;
 
     final file = File(path);
+    final palette = StudioPalette.of(context);
     if (!file.existsSync()) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('File not found: $path'),
-          backgroundColor: StudioColors.emergencyRed,
+          backgroundColor: palette.emergencyRed,
         ),
       );
       return;
@@ -81,7 +82,7 @@ class _ImportArchiveDialogState extends State<ImportArchiveDialog> {
             content: Text(
               'Successfully imported "${result.title}" (${result.itemCount} items)',
             ),
-            backgroundColor: StudioColors.deepGreen,
+            backgroundColor: palette.deepGreen,
           ),
         );
       }
@@ -91,7 +92,7 @@ class _ImportArchiveDialogState extends State<ImportArchiveDialog> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Import failed: $e'),
-            backgroundColor: StudioColors.emergencyRed,
+            backgroundColor: palette.emergencyRed,
           ),
         );
       }
@@ -100,33 +101,35 @@ class _ImportArchiveDialogState extends State<ImportArchiveDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.studioColors;
+
     return AlertDialog(
-      backgroundColor: StudioColors.panel,
+      backgroundColor: colors.panel,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: StudioColors.borderLight),
+        side: BorderSide(color: colors.borderLight),
       ),
       title: Row(
         children: [
           Container(
             padding: const EdgeInsets.all(6),
             decoration: BoxDecoration(
-              color: StudioColors.deepGreen,
+              color: colors.deepGreen,
               borderRadius: BorderRadius.circular(8),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.file_upload_outlined,
-              color: StudioColors.lime,
+              color: colors.lime,
               size: 20,
             ),
           ),
           const SizedBox(width: 12),
-          const Text(
+          Text(
             'Import VideoPsalm .vpc Archive',
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
-              color: StudioColors.textPrimary,
+              color: colors.textPrimary,
             ),
           ),
         ],
@@ -135,11 +138,11 @@ class _ImportArchiveDialogState extends State<ImportArchiveDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Select a legacy .vpc songbook package or VideoPsalm uncompressed JSON file to import into the Zestage SQLite library:',
             style: TextStyle(
               fontSize: 12.5,
-              color: StudioColors.textSecondary,
+              color: colors.textSecondary,
               height: 1.4,
             ),
           ),
@@ -147,44 +150,44 @@ class _ImportArchiveDialogState extends State<ImportArchiveDialog> {
           TextField(
             controller: _pathController,
             enabled: !_isImporting,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
-              color: StudioColors.textPrimary,
+              color: colors.textPrimary,
             ),
             decoration: InputDecoration(
               hintText: 'C:\\Path\\To\\Songbook.vpc',
-              hintStyle: const TextStyle(
-                color: StudioColors.textMuted,
+              hintStyle: TextStyle(
+                color: colors.textMuted,
                 fontSize: 12,
               ),
               filled: true,
-              fillColor: StudioColors.card,
+              fillColor: colors.card,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(color: StudioColors.borderLight),
+                borderSide: BorderSide(color: colors.borderLight),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(color: StudioColors.lime),
+                borderSide: BorderSide(color: colors.lime),
               ),
             ),
           ),
           if (_isImporting) ...[
             const SizedBox(height: 14),
-            const Row(
+            Row(
               children: [
                 SizedBox(
                   width: 16,
                   height: 16,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: StudioColors.lime,
+                    color: colors.lime,
                   ),
                 ),
-                SizedBox(width: 10),
+                const SizedBox(width: 10),
                 Text(
                   'Importing package into SQLite...',
-                  style: TextStyle(fontSize: 12, color: StudioColors.textSecondary),
+                  style: TextStyle(fontSize: 12, color: colors.textSecondary),
                 ),
               ],
             ),
@@ -194,15 +197,15 @@ class _ImportArchiveDialogState extends State<ImportArchiveDialog> {
       actions: [
         TextButton(
           onPressed: _isImporting ? null : () => Navigator.of(context).pop(),
-          child: const Text(
+          child: Text(
             'Cancel',
-            style: TextStyle(color: StudioColors.textSecondary),
+            style: TextStyle(color: colors.textSecondary),
           ),
         ),
         ElevatedButton(
           style: ElevatedButton.styleFrom(
-            backgroundColor: StudioColors.lime,
-            foregroundColor: StudioColors.limeDark,
+            backgroundColor: colors.lime,
+            foregroundColor: colors.limeDark,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(8),
             ),

@@ -15,18 +15,20 @@ class SyncStatusFooter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.studioColors;
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: const BoxDecoration(
-        color: Color(0xFF0E141C),
-        border: Border(top: BorderSide(color: StudioColors.border)),
+      decoration: BoxDecoration(
+        color: colors.subPanel,
+        border: Border(top: BorderSide(color: colors.border)),
       ),
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.cloud_done_outlined,
             size: 14,
-            color: StudioColors.lime,
+            color: colors.lime,
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -34,9 +36,9 @@ class SyncStatusFooter extends StatelessWidget {
               '$totalItemCount items • $statusText',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
-                color: StudioColors.textSecondary,
+                color: colors.textSecondary,
               ),
             ),
           ),

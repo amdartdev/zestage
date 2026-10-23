@@ -53,12 +53,13 @@ class ContentLibraryPanel extends StatelessWidget {
 
     final totalItems = repository.database.songCount +
         (bibleService?.installedVersions.length ?? 1) * 31102;
+    final colors = context.studioColors;
 
     return Container(
       width: 280,
-      decoration: const BoxDecoration(
-        color: StudioColors.panel,
-        border: Border(right: BorderSide(color: StudioColors.border)),
+      decoration: BoxDecoration(
+        color: colors.panel,
+        border: Border(right: BorderSide(color: colors.border)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -66,14 +67,14 @@ class ContentLibraryPanel extends StatelessWidget {
           // Header: LIBRARY • Content Repository
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: const BoxDecoration(
-              color: StudioColors.panel,
-              border: Border(bottom: BorderSide(color: StudioColors.border)),
+            decoration: BoxDecoration(
+              color: colors.panel,
+              border: Border(bottom: BorderSide(color: colors.border)),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
@@ -84,7 +85,7 @@ class ContentLibraryPanel extends StatelessWidget {
                           fontSize: 9.5,
                           fontWeight: FontWeight.w700,
                           letterSpacing: 0.8,
-                          color: StudioColors.textSecondary,
+                          color: colors.textSecondary,
                         ),
                       ),
                       Text(
@@ -94,7 +95,7 @@ class ContentLibraryPanel extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w800,
-                          color: StudioColors.textPrimary,
+                          color: colors.textPrimary,
                         ),
                       ),
                     ],
@@ -103,16 +104,16 @@ class ContentLibraryPanel extends StatelessWidget {
                 const SizedBox(width: 8),
                 IconButton(
                   onPressed: onImportPressed,
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.add_rounded,
-                    color: StudioColors.lime,
+                    color: colors.lime,
                     size: 18,
                   ),
                   style: IconButton.styleFrom(
-                    backgroundColor: StudioColors.card,
+                    backgroundColor: colors.card,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(8),
-                      side: const BorderSide(color: StudioColors.borderLight),
+                      side: BorderSide(color: colors.borderLight),
                     ),
                   ),
                   tooltip: 'Import or Add Content',
@@ -128,7 +129,7 @@ class ContentLibraryPanel extends StatelessWidget {
             scriptureCount: verses.length,
             onTabSelected: onTabSelected,
           ),
-          const Divider(height: 1, thickness: 1, color: StudioColors.border),
+          Divider(height: 1, thickness: 1, color: colors.border),
 
           // Search Bar
           Padding(
@@ -158,12 +159,13 @@ class ContentLibraryPanel extends StatelessWidget {
     List<SongItem> songs,
     List<BibleVerseItem> verses,
   ) {
+    final colors = context.studioColors;
     if (selectedTabIndex == 0) {
       if (songs.isEmpty) {
-        return const Center(
+        return Center(
           child: Text(
             'No matching songs found',
-            style: TextStyle(color: StudioColors.textMuted, fontSize: 12),
+            style: TextStyle(color: colors.textMuted, fontSize: 12),
           ),
         );
       }
@@ -220,10 +222,10 @@ class ContentLibraryPanel extends StatelessWidget {
       );
     } else if (selectedTabIndex == 1) {
       if (verses.isEmpty) {
-        return const Center(
+        return Center(
           child: Text(
             'No matching scripture found',
-            style: TextStyle(color: StudioColors.textMuted, fontSize: 12),
+            style: TextStyle(color: colors.textMuted, fontSize: 12),
           ),
         );
       }
@@ -320,12 +322,14 @@ class _MediaPresetCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.studioColors;
+
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: StudioColors.card,
+        color: colors.card,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: StudioColors.borderLight),
+        border: Border.all(color: colors.borderLight),
       ),
       child: Row(
         children: [
@@ -335,12 +339,12 @@ class _MediaPresetCard extends StatelessWidget {
             decoration: BoxDecoration(
               color: color,
               borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: StudioColors.borderActive),
+              border: Border.all(color: colors.borderActive),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.movie_creation_outlined,
               size: 18,
-              color: StudioColors.lime,
+              color: colors.lime,
             ),
           ),
           const SizedBox(width: 10),
@@ -350,17 +354,17 @@ class _MediaPresetCard extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: StudioColors.textPrimary,
+                    color: colors.textPrimary,
                   ),
                 ),
                 Text(
                   description,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 10.5,
-                    color: StudioColors.textSecondary,
+                    color: colors.textSecondary,
                   ),
                 ),
               ],
@@ -368,9 +372,9 @@ class _MediaPresetCard extends StatelessWidget {
           ),
           IconButton(
             onPressed: onAdd,
-            icon: const Icon(
+            icon: Icon(
               Icons.add_circle_outline_rounded,
-              color: StudioColors.lime,
+              color: colors.lime,
               size: 18,
             ),
             splashRadius: 16,

@@ -24,11 +24,13 @@ class RunOfShowPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.studioColors;
+
     return Container(
       width: 330,
-      decoration: const BoxDecoration(
-        color: StudioColors.subPanel,
-        border: Border(right: BorderSide(color: StudioColors.border)),
+      decoration: BoxDecoration(
+        color: colors.subPanel,
+        border: Border(right: BorderSide(color: colors.border)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -39,7 +41,7 @@ class RunOfShowPanel extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Column(
+                Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
@@ -48,7 +50,7 @@ class RunOfShowPanel extends StatelessWidget {
                         fontSize: 9.5,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 0.8,
-                        color: StudioColors.textSecondary,
+                        color: colors.textSecondary,
                       ),
                     ),
                     Text(
@@ -56,23 +58,23 @@ class RunOfShowPanel extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
-                        color: StudioColors.textPrimary,
+                        color: colors.textPrimary,
                       ),
                     ),
                   ],
                 ),
                 IconButton(
                   onPressed: () {},
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.more_horiz,
-                    color: StudioColors.textSecondary,
+                    color: colors.textSecondary,
                     size: 18,
                   ),
                   style: IconButton.styleFrom(
-                    backgroundColor: StudioColors.card,
+                    backgroundColor: colors.card,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(8),
-                      side: const BorderSide(color: StudioColors.borderLight),
+                      side: BorderSide(color: colors.borderLight),
                     ),
                   ),
                   tooltip: 'Options',

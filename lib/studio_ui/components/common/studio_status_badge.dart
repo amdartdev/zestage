@@ -66,59 +66,64 @@ class _StudioStatusBadgeState extends State<StudioStatusBadge>
     super.dispose();
   }
 
-  Color get _backgroundColor {
+  Color _backgroundColor(StudioPalette colors) {
     switch (widget.status) {
       case StudioBadgeStatus.live:
-        return StudioColors.emergencyRed.withValues(alpha: 0.16);
+        return colors.emergencyRed.withValues(alpha: 0.16);
       case StudioBadgeStatus.onAir:
       case StudioBadgeStatus.ready:
-        return StudioColors.deepGreen;
+        return colors.deepGreen;
       case StudioBadgeStatus.selecting:
-        return StudioColors.accentAmber.withValues(alpha: 0.18);
+        return colors.accentAmber.withValues(alpha: 0.18);
       case StudioBadgeStatus.preview:
       case StudioBadgeStatus.idle:
-        return StudioColors.card;
+        return colors.card;
     }
   }
 
-  Color get _borderColor {
+  Color _borderColor(StudioPalette colors) {
     switch (widget.status) {
       case StudioBadgeStatus.live:
-        return StudioColors.emergencyRed;
+        return colors.emergencyRed;
       case StudioBadgeStatus.onAir:
       case StudioBadgeStatus.ready:
-        return StudioColors.deepGreenBorder;
+        return colors.deepGreenBorder;
       case StudioBadgeStatus.selecting:
-        return StudioColors.accentAmber;
+        return colors.accentAmber;
       case StudioBadgeStatus.preview:
       case StudioBadgeStatus.idle:
-        return StudioColors.border;
+        return colors.border;
     }
   }
 
-  Color get _textColor {
+  Color _textColor(StudioPalette colors) {
     switch (widget.status) {
       case StudioBadgeStatus.live:
-        return StudioColors.emergencyRed;
+        return colors.emergencyRed;
       case StudioBadgeStatus.onAir:
       case StudioBadgeStatus.ready:
-        return StudioColors.lime;
+        return colors.isDark ? colors.lime : const Color(0xFF15803D);
       case StudioBadgeStatus.selecting:
-        return StudioColors.accentAmber;
+        return colors.accentAmber;
       case StudioBadgeStatus.preview:
       case StudioBadgeStatus.idle:
-        return StudioColors.textSecondary;
+        return colors.textSecondary;
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.studioColors;
+    final bgColor = _backgroundColor(colors);
+    final borderColor = _borderColor(colors);
+    final textColor = _textColor(colors);
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3.5),
       decoration: BoxDecoration(
-        color: _backgroundColor,
+        color: bgColor,
         borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: _borderColor, width: 1),
+        border: Border.all(color: borderColor, width: 1),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -131,10 +136,10 @@ class _StudioStatusBadgeState extends State<StudioStatusBadge>
                 height: 6,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: _textColor,
+                  color: textColor,
                   boxShadow: [
                     BoxShadow(
-                      color: _textColor.withValues(alpha: 0.6),
+                      color: textColor.withValues(alpha: 0.6),
                       blurRadius: 4,
                       spreadRadius: 1,
                     ),
@@ -150,7 +155,7 @@ class _StudioStatusBadgeState extends State<StudioStatusBadge>
               fontSize: 9.5,
               fontWeight: FontWeight.w700,
               letterSpacing: 0.5,
-              color: _textColor,
+              color: textColor,
             ),
           ),
         ],

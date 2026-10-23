@@ -31,19 +31,20 @@ class ColorSwatchPopover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.studioColors;
     final presets = isHighlightMode ? highlightPresets : textPresets;
 
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: StudioColors.elevated,
+        color: colors.elevated,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: StudioColors.borderLight),
-        boxShadow: const [
+        border: Border.all(color: colors.borderLight),
+        boxShadow: [
           BoxShadow(
-            color: Colors.black45,
+            color: colors.isDark ? Colors.black45 : Colors.black12,
             blurRadius: 12,
-            offset: Offset(0, 4),
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -56,20 +57,20 @@ class ColorSwatchPopover extends StatelessWidget {
             children: [
               Text(
                 isHighlightMode ? 'Marker Highlight' : 'Text Color',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
-                  color: StudioColors.textSecondary,
+                  color: colors.textSecondary,
                   letterSpacing: 0.4,
                 ),
               ),
               InkWell(
                 onTap: () => onColorSelected(null),
-                child: const Text(
+                child: Text(
                   'Clear',
                   style: TextStyle(
                     fontSize: 10.5,
-                    color: StudioColors.textMuted,
+                    color: colors.textMuted,
                     decoration: TextDecoration.underline,
                   ),
                 ),

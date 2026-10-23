@@ -17,6 +17,7 @@ class UpNextCueDrawer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.studioColors;
     final nextSlideIndex = activeSlideIndex + 1;
     String upNextThumbText = 'End of section';
     String upNextTitle = currentItem?.title ?? 'End of Service';
@@ -33,9 +34,9 @@ class UpNextCueDrawer extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: StudioColors.card,
+        color: colors.card,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: StudioColors.borderLight),
+        border: Border.all(color: colors.borderLight),
       ),
       child: Row(
         children: [
@@ -44,17 +45,17 @@ class UpNextCueDrawer extends StatelessWidget {
             width: 70,
             height: 40,
             decoration: BoxDecoration(
-              color: const Color(0xFF0D1722),
+              color: colors.subPanel,
               borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: StudioColors.borderLight),
+              border: Border.all(color: colors.borderLight),
             ),
             padding: const EdgeInsets.all(4),
             child: Center(
               child: Text(
                 upNextThumbText,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 7.5,
-                  color: StudioColors.textMuted,
+                  color: colors.textMuted,
                   height: 1.1,
                 ),
                 maxLines: 2,
@@ -69,30 +70,30 @@ class UpNextCueDrawer extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'UP NEXT',
                   style: TextStyle(
                     fontSize: 9.5,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 0.8,
-                    color: StudioColors.lime,
+                    color: colors.lime,
                   ),
                 ),
                 Text(
                   upNextTitle,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.bold,
-                    color: StudioColors.textPrimary,
+                    color: colors.textPrimary,
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
                 Text(
                   upNextSubtitle,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 10.5,
-                    color: StudioColors.textSecondary,
+                    color: colors.textSecondary,
                   ),
                 ),
               ],
@@ -102,16 +103,16 @@ class UpNextCueDrawer extends StatelessWidget {
           // Fast Forward Action Button
           IconButton(
             onPressed: onAdvanceNext,
-            icon: const Icon(
+            icon: Icon(
               Icons.fast_forward_rounded,
-              color: StudioColors.lime,
+              color: colors.lime,
               size: 20,
             ),
             style: IconButton.styleFrom(
-              backgroundColor: StudioColors.deepGreen,
+              backgroundColor: colors.deepGreen,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(8),
-                side: const BorderSide(color: StudioColors.deepGreenBorder),
+                side: BorderSide(color: colors.deepGreenBorder),
               ),
             ),
             tooltip: 'Advance to Next Cue',

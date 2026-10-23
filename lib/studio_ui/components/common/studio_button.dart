@@ -33,28 +33,29 @@ class StudioButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.studioColors;
     Color bg;
     Color fg;
     Border? border;
 
     switch (variant) {
       case StudioButtonVariant.primary:
-        bg = StudioColors.lime;
-        fg = StudioColors.limeDark;
+        bg = colors.lime;
+        fg = colors.limeDark;
         border = null;
         break;
       case StudioButtonVariant.secondary:
-        bg = StudioColors.card;
-        fg = StudioColors.textPrimary;
-        border = Border.all(color: StudioColors.borderLight);
+        bg = colors.card;
+        fg = colors.textPrimary;
+        border = Border.all(color: colors.borderLight);
         break;
       case StudioButtonVariant.ghost:
         bg = Colors.transparent;
-        fg = StudioColors.textSecondary;
+        fg = colors.textSecondary;
         border = null;
         break;
       case StudioButtonVariant.danger:
-        bg = StudioColors.emergencyRed;
+        bg = colors.emergencyRed;
         fg = Colors.white;
         border = null;
         break;
@@ -69,7 +70,7 @@ class StudioButton extends StatelessWidget {
         onTap: onPressed,
         borderRadius: BorderRadius.circular(6),
         hoverColor: variant == StudioButtonVariant.ghost
-            ? StudioColors.cardHover
+            ? colors.cardHover
             : null,
         child: Ink(
           decoration: BoxDecoration(

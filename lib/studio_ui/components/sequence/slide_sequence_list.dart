@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/studio_theme.dart';
 import '../../../domain/models/projection_slide.dart';
 import '../../controllers/slide_formatting_controller.dart';
 import 'verse_slide_card.dart';
@@ -20,13 +21,15 @@ class SlideSequenceList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.studioColors;
+
     if (slides.isEmpty) {
-      return const Center(
+      return Center(
         child: Padding(
-          padding: EdgeInsets.all(24.0),
+          padding: const EdgeInsets.all(24.0),
           child: Text(
             'No slides available for this item.',
-            style: TextStyle(color: Colors.white54),
+            style: TextStyle(color: colors.textMuted),
           ),
         ),
       );

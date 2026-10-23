@@ -340,8 +340,9 @@ class _StudioShellState extends State<StudioShell> {
           child: ListenableBuilder(
             listenable: Listenable.merge([_displayManager, _settingsController]),
             builder: (context, _) {
+              final colors = context.studioColors;
               return Scaffold(
-                backgroundColor: StudioColors.background,
+                backgroundColor: colors.background,
                 body: SafeArea(
                   child: Column(
                     children: [
@@ -426,7 +427,7 @@ class _StudioShellState extends State<StudioShell> {
                         // Column 3: Sanctuary Display / Workspace (Flex-1)
                         Expanded(
                           child: Container(
-                            color: StudioColors.background,
+                            color: colors.background,
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -458,42 +459,39 @@ class _StudioShellState extends State<StudioShell> {
                                         children: [
                                           Row(
                                             children: [
-                                              const Icon(
+                                              Icon(
                                                 Icons.music_note_rounded,
                                                 size: 16,
-                                                color: StudioColors.lime,
+                                                color: colors.lime,
                                               ),
                                               const SizedBox(width: 6),
                                               Text(
                                                 (currentItem?.subtitle ?? '')
                                                     .toUpperCase(),
-                                                style: const TextStyle(
+                                                style: TextStyle(
                                                   fontSize: 10,
                                                   fontWeight: FontWeight.w800,
                                                   letterSpacing: 0.8,
-                                                  color: StudioColors
-                                                      .textSecondary,
+                                                  color: colors.textSecondary,
                                                 ),
                                               ),
                                               const SizedBox(width: 8),
                                               Text(
                                                 currentItem?.title ??
                                                     'No Active Item',
-                                                style: const TextStyle(
+                                                style: TextStyle(
                                                   fontSize: 14,
                                                   fontWeight: FontWeight.w800,
-                                                  color:
-                                                      StudioColors.textPrimary,
+                                                  color: colors.textPrimary,
                                                 ),
                                               ),
                                             ],
                                           ),
                                           Text(
                                             '$totalSlides sections',
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontSize: 11,
-                                              color: StudioColors
-                                                  .textSecondary,
+                                              color: colors.textSecondary,
                                             ),
                                           ),
                                         ],
@@ -539,15 +537,15 @@ class _StudioShellState extends State<StudioShell> {
                                                 nextSlide: nextSlide);
                                             ScaffoldMessenger.of(context)
                                                 .showSnackBar(
-                                              const SnackBar(
-                                                content: Text(
+                                              SnackBar(
+                                                content: const Text(
                                                   'Slide taken LIVE on output',
                                                 ),
-                                                duration: Duration(
+                                                duration: const Duration(
                                                   milliseconds: 1500,
                                                 ),
                                                 backgroundColor:
-                                                  StudioColors.deepGreen,
+                                                    colors.deepGreen,
                                               ),
                                             );
                                           }

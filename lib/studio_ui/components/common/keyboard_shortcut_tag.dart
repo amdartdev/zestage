@@ -9,20 +9,21 @@ class KeyboardShortcutTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.studioColors;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
       decoration: BoxDecoration(
-        color: StudioColors.elevated,
+        color: colors.elevated,
         borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: StudioColors.borderLight, width: 1),
+        border: Border.all(color: colors.borderLight, width: 1),
       ),
       child: Text(
         shortcut,
-        style: const TextStyle(
+        style: TextStyle(
           fontFamily: 'monospace',
           fontSize: 10,
           fontWeight: FontWeight.w600,
-          color: StudioColors.textSecondary,
+          color: colors.textSecondary,
           letterSpacing: 0.2,
         ),
       ),

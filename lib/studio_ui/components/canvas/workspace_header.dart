@@ -31,18 +31,20 @@ class WorkspaceHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.studioColors;
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-      decoration: const BoxDecoration(
-        color: StudioColors.panel,
-        border: Border(bottom: BorderSide(color: StudioColors.border)),
+      decoration: BoxDecoration(
+        color: colors.panel,
+        border: Border(bottom: BorderSide(color: colors.border)),
       ),
       child: Column(
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Column(
+              Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
@@ -51,7 +53,7 @@ class WorkspaceHeader extends StatelessWidget {
                       fontSize: 9.5,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.8,
-                      color: StudioColors.textSecondary,
+                      color: colors.textSecondary,
                     ),
                   ),
                   Text(
@@ -59,7 +61,7 @@ class WorkspaceHeader extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
-                      color: StudioColors.textPrimary,
+                      color: colors.textPrimary,
                     ),
                   ),
                 ],
@@ -69,9 +71,9 @@ class WorkspaceHeader extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.all(2),
                     decoration: BoxDecoration(
-                      color: StudioColors.card,
+                      color: colors.card,
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: StudioColors.borderLight),
+                      border: Border.all(color: colors.borderLight),
                     ),
                     child: Row(
                       children: [
@@ -95,16 +97,16 @@ class WorkspaceHeader extends StatelessWidget {
                   const SizedBox(width: 8),
                   IconButton(
                     onPressed: onSettingsPressed ?? () {},
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.settings_outlined,
                       size: 18,
-                      color: StudioColors.textSecondary,
+                      color: colors.textSecondary,
                     ),
                     style: IconButton.styleFrom(
-                      backgroundColor: StudioColors.card,
+                      backgroundColor: colors.card,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(8),
-                        side: const BorderSide(color: StudioColors.borderLight),
+                        side: BorderSide(color: colors.borderLight),
                       ),
                     ),
                     tooltip: 'Output Settings',
@@ -144,13 +146,17 @@ class _ViewToggleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.studioColors;
+
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(6),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
-          color: isSelected ? StudioColors.elevated : Colors.transparent,
+          color: isSelected
+              ? (colors.isDark ? colors.elevated : colors.subPanel)
+              : Colors.transparent,
           borderRadius: BorderRadius.circular(6),
         ),
         child: Row(
@@ -158,7 +164,9 @@ class _ViewToggleButton extends StatelessWidget {
             Icon(
               icon,
               size: 14,
-              color: isSelected ? Colors.white : StudioColors.textSecondary,
+              color: isSelected
+                  ? (colors.isDark ? Colors.white : colors.textPrimary)
+                  : colors.textSecondary,
             ),
             const SizedBox(width: 5),
             Text(
@@ -166,7 +174,9 @@ class _ViewToggleButton extends StatelessWidget {
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                color: isSelected ? Colors.white : StudioColors.textSecondary,
+                color: isSelected
+                    ? (colors.isDark ? Colors.white : colors.textPrimary)
+                    : colors.textSecondary,
               ),
             ),
           ],

@@ -210,6 +210,17 @@ class StudioPalette extends ThemeExtension<StudioPalette> {
   bool get isDark => brightness == Brightness.dark;
   bool get isLight => brightness == Brightness.light;
 
+  // Convenience and legacy alias getters
+  Color get accent => lime;
+  Color get error => emergencyRed;
+  Color get panelSurface => panel;
+  Color get cardSurface => card;
+  Color get elevatedSurface => elevated;
+  Color get borderSubtle => border;
+  Color get borderFocused => lime;
+  Color get liveProgramRed => emergencyRed;
+  Color get previewGreen => lime;
+
   static const StudioPalette dark = StudioPalette(
     brightness: Brightness.dark,
     rail: StudioColors.rail,
@@ -416,6 +427,14 @@ abstract final class StudioTheme {
         onSurface: StudioColors.textPrimary,
       ),
       dividerColor: StudioColors.border,
+      cardColor: StudioColors.card,
+      canvasColor: StudioColors.panel,
+      dialogTheme: const DialogThemeData(
+        backgroundColor: StudioColors.panel,
+      ),
+      popupMenuTheme: const PopupMenuThemeData(
+        color: StudioColors.card,
+      ),
       splashFactory: NoSplash.splashFactory,
       highlightColor: Colors.transparent,
       textSelectionTheme: TextSelectionThemeData(
@@ -488,6 +507,14 @@ abstract final class StudioTheme {
         onPrimary: Colors.white,
       ),
       dividerColor: StudioLightColors.border,
+      cardColor: StudioLightColors.card,
+      canvasColor: StudioLightColors.panel,
+      dialogTheme: const DialogThemeData(
+        backgroundColor: StudioLightColors.panel,
+      ),
+      popupMenuTheme: const PopupMenuThemeData(
+        color: StudioLightColors.card,
+      ),
       splashFactory: NoSplash.splashFactory,
       highlightColor: Colors.transparent,
       textSelectionTheme: TextSelectionThemeData(

@@ -30,6 +30,7 @@ class SanctuaryPreviewCanvas extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.studioColors;
     final cleanText = slide != null
         ? ChordParser.stripChords(slide!.body)
         : 'No Slide Selected';
@@ -84,16 +85,16 @@ class SanctuaryPreviewCanvas extends StatelessWidget {
           child: Container(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
-              gradient: const RadialGradient(
-                center: Alignment(0.0, -0.2),
+              gradient: RadialGradient(
+                center: const Alignment(0.0, -0.2),
                 radius: 0.8,
                 colors: [
-                  StudioColors.stageGradientCenter,
-                  StudioColors.stageGradientMid,
-                  StudioColors.stageGradientOuter,
+                  colors.stageGradientCenter,
+                  colors.stageGradientMid,
+                  colors.stageGradientOuter,
                 ],
               ),
-              border: Border.all(color: const Color(0xFF163624), width: 1),
+              border: Border.all(color: colors.deepGreenBorder, width: 1),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.5),
@@ -146,11 +147,11 @@ class SanctuaryPreviewCanvas extends StatelessWidget {
                                     width: 24,
                                     height: 2,
                                     decoration: BoxDecoration(
-                                      color: StudioColors.lime,
+                                      color: colors.lime,
                                       borderRadius: BorderRadius.circular(2),
                                       boxShadow: [
                                         BoxShadow(
-                                          color: StudioColors.lime.withValues(
+                                          color: colors.lime.withValues(
                                             alpha: 0.6,
                                           ),
                                           blurRadius: 6,
@@ -187,24 +188,24 @@ class SanctuaryPreviewCanvas extends StatelessWidget {
                               color: const Color(0xD90D2216),
                               borderRadius: BorderRadius.circular(20),
                               border: Border.all(
-                                color: StudioColors.lime.withValues(alpha: 0.4),
+                                color: colors.lime.withValues(alpha: 0.4),
                               ),
                             ),
-                            child: const Row(
+                            child: Row(
                               children: [
                                 Icon(
                                   Icons.circle,
                                   size: 6,
-                                  color: StudioColors.lime,
+                                  color: colors.lime,
                                 ),
-                                SizedBox(width: 5),
+                                const SizedBox(width: 5),
                                 Text(
                                   'PREVIEW',
                                   style: TextStyle(
                                     fontSize: 9.5,
                                     fontWeight: FontWeight.bold,
                                     letterSpacing: 0.6,
-                                    color: StudioColors.lime,
+                                    color: colors.lime,
                                   ),
                                 ),
                               ],
@@ -258,30 +259,30 @@ class SanctuaryPreviewCanvas extends StatelessWidget {
                               vertical: 3,
                             ),
                             decoration: BoxDecoration(
-                              color: StudioColors.emergencyRed.withValues(
+                              color: colors.emergencyRed.withValues(
                                 alpha: 0.2,
                               ),
                               borderRadius: BorderRadius.circular(6),
                               border: Border.all(
-                                color: StudioColors.emergencyRed.withValues(
+                                color: colors.emergencyRed.withValues(
                                   alpha: 0.5,
                                 ),
                               ),
                             ),
-                            child: const Row(
+                            child: Row(
                               children: [
                                 Icon(
                                   Icons.layers_clear_rounded,
                                   size: 11,
-                                  color: StudioColors.emergencyRed,
+                                  color: colors.emergencyRed,
                                 ),
-                                SizedBox(width: 4),
+                                const SizedBox(width: 4),
                                 Text(
                                   'Clear Annotations',
                                   style: TextStyle(
                                     fontSize: 9.5,
                                     fontWeight: FontWeight.bold,
-                                    color: StudioColors.emergencyRed,
+                                    color: colors.emergencyRed,
                                   ),
                                 ),
                               ],

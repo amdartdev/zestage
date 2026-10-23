@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
@@ -45,10 +46,7 @@ class ProjectorOutputView extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   // Layer 1: Core 10,000 x 10,000 VirtualSlideCanvas
-                  VirtualSlideCanvas(
-                    slide: slide,
-                    displayState: state,
-                  ),
+                  VirtualSlideCanvas(slide: slide, displayState: state),
 
                   // Layer 2: Freeze Snapshot Watermark
                   if (state == ScreenDisplayState.frozen)
@@ -108,7 +106,8 @@ class ProjectorWindowLauncher {
     final willBeLive = !displayManager.isProjectorLive;
     displayManager.setProjectorLive(willBeLive);
 
-    if (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
+    if (!kIsWeb &&
+        (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
       try {
         if (displayManager.hasExternalDisplay) {
           final targetRect = displayManager.targetProjectorRectWithOverscan;
@@ -124,6 +123,7 @@ class ProjectorWindowLauncher {
     }
 
     if (willBeLive && context.mounted) {
+      final colors = context.studioColors;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -132,7 +132,7 @@ class ProjectorWindowLauncher {
                 : 'Projector LIVE (Operating in Single-Display Studio Mode)',
           ),
           duration: const Duration(seconds: 2),
-          backgroundColor: StudioColors.deepGreen,
+          backgroundColor: colors.deepGreen,
         ),
       );
     }
@@ -147,81 +147,84 @@ class ProjectorWindowLauncher {
   }) {
     showDialog(
       context: context,
-      builder: (ctx) => Dialog(
-        backgroundColor: Colors.transparent,
-        insetPadding: const EdgeInsets.all(24),
-        child: Container(
-          width: 960,
-          decoration: BoxDecoration(
-            color: StudioColors.panel,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: StudioColors.borderLight),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.8),
-                blurRadius: 32,
-              ),
-            ],
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Header
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 12,
+      builder: (ctx) {
+        final colors = ctx.studioColors;
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.all(24),
+          child: Container(
+            width: 960,
+            decoration: BoxDecoration(
+              color: colors.panel,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: colors.borderLight),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.8),
+                  blurRadius: 32,
                 ),
-                color: StudioColors.subPanel,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.cast_connected_rounded,
-                          size: 16,
-                          color: StudioColors.lime,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'PROJECTOR OUTPUT MONITOR • ${displayManager.targetProjectorDisplay?.name ?? "1920 × 1080"}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 0.8,
-                            color: StudioColors.textPrimary,
+              ],
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Header
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 12,
+                  ),
+                  color: colors.subPanel,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.cast_connected_rounded,
+                            size: 16,
+                            color: colors.lime,
                           ),
-                        ),
-                      ],
-                    ),
-                    IconButton(
-                      onPressed: () => Navigator.of(ctx).pop(),
-                      icon: const Icon(
-                        Icons.close_rounded,
-                        size: 18,
-                        color: StudioColors.textSecondary,
+                          const SizedBox(width: 8),
+                          Text(
+                            'PROJECTOR OUTPUT MONITOR • ${displayManager.targetProjectorDisplay?.name ?? "1920 × 1080"}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 0.8,
+                              color: colors.textPrimary,
+                            ),
+                          ),
+                        ],
                       ),
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
-                    ),
-                  ],
+                      IconButton(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        icon: Icon(
+                          Icons.close_rounded,
+                          size: 18,
+                          color: colors.textSecondary,
+                        ),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
 
-              // Canvas
-              AspectRatio(
-                aspectRatio: 16 / 9,
-                child: ProjectorOutputView(
-                  hub: hub,
-                  displayManager: displayManager,
+                // Canvas
+                AspectRatio(
+                  aspectRatio: 16 / 9,
+                  child: ProjectorOutputView(
+                    hub: hub,
+                    displayManager: displayManager,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

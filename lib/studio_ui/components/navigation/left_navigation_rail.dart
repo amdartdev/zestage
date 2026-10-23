@@ -19,11 +19,13 @@ class LeftNavigationRail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.studioColors;
+
     return Container(
       width: 68,
-      decoration: const BoxDecoration(
-        color: StudioColors.rail,
-        border: Border(right: BorderSide(color: StudioColors.border)),
+      decoration: BoxDecoration(
+        color: colors.rail,
+        border: Border(right: BorderSide(color: colors.border)),
       ),
       padding: const EdgeInsets.symmetric(vertical: 16),
       child: Column(
@@ -41,20 +43,20 @@ class LeftNavigationRail extends StatelessWidget {
                       width: 40,
                       height: 40,
                       decoration: BoxDecoration(
-                        color: StudioColors.lime,
+                        color: colors.lime,
                         borderRadius: BorderRadius.circular(12),
                         boxShadow: [
                           BoxShadow(
-                            color: StudioColors.lime.withValues(alpha: 0.25),
+                            color: colors.lime.withValues(alpha: 0.25),
                             blurRadius: 12,
                             offset: const Offset(0, 4),
                           ),
                         ],
                       ),
-                      child: const Center(
+                      child: Center(
                         child: Icon(
                           Icons.auto_awesome_rounded,
-                          color: StudioColors.limeDark,
+                          color: colors.limeDark,
                           size: 22,
                         ),
                       ),
@@ -66,7 +68,7 @@ class LeftNavigationRail extends StatelessWidget {
                         fontSize: 9,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 0.5,
-                        color: StudioColors.textPrimary,
+                        color: Colors.white,
                       ),
                     ),
                   ],
@@ -122,18 +124,18 @@ class LeftNavigationRail extends StatelessWidget {
                 onPressed: onSettingsPressed ??
                     () {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
+                        SnackBar(
+                          content: const Text(
                             'Settings • Audio, NDI Outputs, Displays & Hotkeys',
                           ),
-                          backgroundColor: StudioColors.elevated,
-                          duration: Duration(seconds: 2),
+                          backgroundColor: colors.elevated,
+                          duration: const Duration(seconds: 2),
                         ),
                       );
                     },
                 icon: const Icon(
                   Icons.settings_outlined,
-                  color: StudioColors.textSecondary,
+                  color: Color(0xFF94A3B8),
                   size: 20,
                 ),
                 tooltip: 'Settings',
@@ -145,16 +147,16 @@ class LeftNavigationRail extends StatelessWidget {
                 height: 32,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: StudioColors.card,
-                  border: Border.all(color: StudioColors.borderLight),
+                  color: colors.isDark ? colors.card : const Color(0xFF13241C),
+                  border: Border.all(color: colors.isDark ? colors.borderLight : const Color(0xFF1E3A2B)),
                 ),
                 child: Center(
                   child: Text(
                     userInitials,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
-                      color: StudioColors.lime,
+                      color: colors.lime,
                     ),
                   ),
                 ),
@@ -184,6 +186,7 @@ class _RailButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.studioColors;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
@@ -193,18 +196,18 @@ class _RailButton extends StatelessWidget {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: isActive ? StudioColors.deepGreen : Colors.transparent,
+              color: isActive ? const Color(0xFF12281C) : Colors.transparent,
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
                 color: isActive
-                    ? StudioColors.lime.withValues(alpha: 0.4)
+                    ? colors.lime.withValues(alpha: 0.4)
                     : Colors.transparent,
               ),
             ),
             child: Icon(
               icon,
               size: 20,
-              color: isActive ? StudioColors.lime : StudioColors.textSecondary,
+              color: isActive ? colors.lime : const Color(0xFF94A3B8),
             ),
           ),
           const SizedBox(height: 3),
@@ -215,7 +218,7 @@ class _RailButton extends StatelessWidget {
               fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
               color: isActive
                   ? const Color(0xFF6EE7B7)
-                  : StudioColors.textSecondary,
+                  : const Color(0xFF94A3B8),
             ),
           ),
         ],
