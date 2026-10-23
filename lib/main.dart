@@ -17,12 +17,13 @@ Future<void> main(List<String> args) async {
   final settingsController = SettingsController();
   await settingsController.initialize();
 
-  // 2. Initialize Physical Bible File Engine (Per VideoPsalm design, verses reside in files)
-  final bibleService = BibleService();
-  await bibleService.initialize();
-
-  // 3. Open Disk-backed SQLite3 FTS5 Database (Songs, Stanzas, FTS5 index)
+  // 2. Open Disk-backed SQLite3 FTS5 Database (Songs, Stanzas, FTS5 index)
   final database = await AppDatabase.openDiskDatabase();
+
+  // 3. Initialize Physical Bible File Engine (Per VideoPsalm design, verses reside in files)
+  final bibleService = BibleService();
+  await bibleService.initialize(database: database);
+
   final repository = LibraryRepository(
     database: database,
     bibleService: bibleService,

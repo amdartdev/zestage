@@ -1,5 +1,119 @@
 import 'dart:convert';
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/foundation.dart';
+
+/// Lightweight metadata representing a Bible version in the catalog.
+@immutable
+class BibleMetadata {
+  final String id;
+  final String abbreviation;
+  final String name;
+  final String language;
+  final String languageName;
+  final String copyright;
+  final String publisher;
+  final String? filePath;
+  final String? fileHash; // SHA-256
+  final int fileSize;
+  final int verseCount;
+  final bool isInstalled;
+  final String? downloadUrl;
+  final DateTime updatedAt;
+
+  const BibleMetadata({
+    required this.id,
+    required this.abbreviation,
+    required this.name,
+    this.language = 'en',
+    this.languageName = 'English',
+    this.copyright = 'Public Domain',
+    this.publisher = '',
+    this.filePath,
+    this.fileHash,
+    this.fileSize = 0,
+    this.verseCount = 0,
+    this.isInstalled = false,
+    this.downloadUrl,
+    required this.updatedAt,
+  });
+
+  BibleMetadata copyWith({
+    String? id,
+    String? abbreviation,
+    String? name,
+    String? language,
+    String? languageName,
+    String? copyright,
+    String? publisher,
+    String? filePath,
+    String? fileHash,
+    int? fileSize,
+    int? verseCount,
+    bool? isInstalled,
+    String? downloadUrl,
+    DateTime? updatedAt,
+  }) {
+    return BibleMetadata(
+      id: id ?? this.id,
+      abbreviation: abbreviation ?? this.abbreviation,
+      name: name ?? this.name,
+      language: language ?? this.language,
+      languageName: languageName ?? this.languageName,
+      copyright: copyright ?? this.copyright,
+      publisher: publisher ?? this.publisher,
+      filePath: filePath ?? this.filePath,
+      fileHash: fileHash ?? this.fileHash,
+      fileSize: fileSize ?? this.fileSize,
+      verseCount: verseCount ?? this.verseCount,
+      isInstalled: isInstalled ?? this.isInstalled,
+      downloadUrl: downloadUrl ?? this.downloadUrl,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'abbreviation': abbreviation,
+        'name': name,
+        'language': language,
+        'languageName': languageName,
+        'copyright': copyright,
+        'publisher': publisher,
+        'filePath': filePath,
+        'fileHash': fileHash,
+        'fileSize': fileSize,
+        'verseCount': verseCount,
+        'isInstalled': isInstalled,
+        'downloadUrl': downloadUrl,
+        'updatedAt': updatedAt.millisecondsSinceEpoch,
+      };
+
+  factory BibleMetadata.fromJson(Map<String, dynamic> json) {
+    return BibleMetadata(
+      id: json['id'] as String? ?? '',
+      abbreviation: json['abbreviation'] as String? ?? '',
+      name: json['name'] as String? ?? '',
+      language: json['language'] as String? ?? 'en',
+      languageName: json['languageName'] as String? ??
+          (json['language_name'] as String? ?? 'English'),
+      copyright: json['copyright'] as String? ?? 'Public Domain',
+      publisher: json['publisher'] as String? ?? '',
+      filePath: json['filePath'] as String? ?? json['file_path'] as String?,
+      fileHash: json['fileHash'] as String? ?? json['file_hash'] as String?,
+      fileSize: json['fileSize'] as int? ?? json['file_size'] as int? ?? 0,
+      verseCount:
+          json['verseCount'] as int? ?? json['verse_count'] as int? ?? 0,
+      isInstalled: json['isInstalled'] == true || json['is_installed'] == 1,
+      downloadUrl:
+          json['downloadUrl'] as String? ?? json['download_url'] as String?,
+      updatedAt: json['updatedAt'] != null
+          ? DateTime.fromMillisecondsSinceEpoch(json['updatedAt'] as int)
+          : (json['updated_at'] != null
+              ? DateTime.fromMillisecondsSinceEpoch(json['updated_at'] as int)
+              : DateTime.now()),
+    );
+  }
+}
 
 /// Represents a single Bible verse.
 @immutable
@@ -95,8 +209,13 @@ class BibleBookData {
       chapters[chapNum] = vMap;
     });
 
+    final bookNum = json['bookNumber'] as int? ?? 1;
+    if (bookNum < 1 || bookNum > 66) {
+      throw FormatException(
+          'Invalid canonical book number: $bookNum (expected 1..66)');
+    }
     return BibleBookData(
-      bookNumber: json['bookNumber'] as int? ?? 1,
+      bookNumber: bookNum,
       name: json['name'] as String? ?? 'Book',
       abbreviation: json['abbreviation'] as String? ?? '',
       chapters: chapters,
@@ -113,8 +232,12 @@ class BibleVersion {
   final String abbreviation;
   final String name;
   final String language;
+  final String languageName;
   final String copyright;
+  final String publisher;
   final String filePath;
+  final String? fileHash;
+  final int schemaVersion;
   final List<BibleBookData> books;
   final Map<int, BibleBookData> _bookMap = {};
 
@@ -123,13 +246,38 @@ class BibleVersion {
     required this.abbreviation,
     required this.name,
     this.language = 'en',
+    this.languageName = 'English',
     this.copyright = 'Public Domain',
+    this.publisher = '',
     this.filePath = '',
+    this.fileHash,
+    this.schemaVersion = 1,
     required this.books,
   }) {
     for (final book in books) {
       _bookMap[book.bookNumber] = book;
     }
+  }
+
+  /// Lightweight catalog metadata representation of this version.
+  BibleMetadata get metadata => BibleMetadata(
+        id: id,
+        abbreviation: abbreviation,
+        name: name,
+        language: language,
+        languageName: languageName,
+        copyright: copyright,
+        publisher: publisher,
+        filePath: filePath,
+        fileHash: fileHash,
+        verseCount: totalVerses,
+        isInstalled: true,
+        updatedAt: DateTime.now(),
+      );
+
+  /// Computes the SHA-256 hex digest of any text content.
+  static String computeSha256(String content) {
+    return crypto.sha256.convert(utf8.encode(content)).toString();
   }
 
   int get totalVerses {
@@ -276,19 +424,44 @@ class BibleVersion {
   /// Serializes the entire Bible version into a physical JSON string.
   String toRawJson() {
     return jsonEncode({
+      'schemaVersion': schemaVersion,
       'id': id,
       'abbreviation': abbreviation,
       'name': name,
       'language': language,
+      'languageName': languageName,
       'copyright': copyright,
+      'publisher': publisher,
+      if (fileHash != null && fileHash!.isNotEmpty) 'fileHash': fileHash,
       'books': books.map((b) => b.toJson()).toList(),
     });
   }
 
-  /// Deserializes a physical Bible version file.
-  factory BibleVersion.fromRawJson(String rawJson, {String filePath = ''}) {
-    final data = jsonDecode(rawJson) as Map<String, dynamic>;
+  /// Deserializes a physical Bible version file with cryptographic integrity check.
+  factory BibleVersion.fromRawJson(
+    String rawJson, {
+    String filePath = '',
+    String? expectedHash,
+    bool verifyHash = false,
+  }) {
+    final computedHash = computeSha256(rawJson);
+    if (verifyHash && expectedHash != null && expectedHash.isNotEmpty) {
+      if (computedHash.toLowerCase() != expectedHash.toLowerCase()) {
+        throw FormatException(
+            'SHA-256 verification failed! Expected $expectedHash, got $computedHash');
+      }
+    }
+
+    final data = jsonDecode(rawJson);
+    if (data is! Map<String, dynamic>) {
+      throw const FormatException('Invalid Bible JSON format: expected JSON object');
+    }
+
     final rawBooks = (data['books'] as List<dynamic>?) ?? [];
+    if (rawBooks.isEmpty) {
+      throw const FormatException('Corrupted Bible file: no books found');
+    }
+
     final books = rawBooks
         .map((b) => BibleBookData.fromJson(b as Map<String, dynamic>))
         .toList();
@@ -298,8 +471,13 @@ class BibleVersion {
       abbreviation: data['abbreviation'] as String? ?? 'BBL',
       name: data['name'] as String? ?? 'Bible',
       language: data['language'] as String? ?? 'en',
+      languageName: data['languageName'] as String? ??
+          (data['language_name'] as String? ?? 'English'),
       copyright: data['copyright'] as String? ?? 'Public Domain',
+      publisher: data['publisher'] as String? ?? '',
       filePath: filePath,
+      fileHash: computedHash,
+      schemaVersion: data['schemaVersion'] as int? ?? 1,
       books: books,
     );
   }

@@ -20,6 +20,7 @@ class AppDatabase {
 
   AppDatabase._(this._db) {
     _createTables();
+    _migrateTables();
   }
 
   /// Opens or creates the disk-backed database at the application support path.
@@ -63,9 +64,15 @@ class AppDatabase {
           abbreviation TEXT NOT NULL,
           name TEXT NOT NULL,
           language TEXT NOT NULL DEFAULT 'en',
+          language_name TEXT DEFAULT 'English',
           copyright TEXT,
-          file_path TEXT NOT NULL,
+          publisher TEXT,
+          file_path TEXT,
+          file_hash TEXT,
+          file_size INTEGER DEFAULT 0,
           verse_count INTEGER DEFAULT 0,
+          is_installed INTEGER DEFAULT 0,
+          download_url TEXT,
           updated_at INTEGER NOT NULL
       );
 
@@ -168,30 +175,186 @@ class AppDatabase {
     ''');
   }
 
-  /// Syncs Bible version metadata into the database catalog.
-  void registerBibleMetadata(BibleVersion bible) {
+  void _migrateTables() {
+    try {
+      final info = _db.select('PRAGMA table_info(bibles);');
+      final colNames = info.map((r) => r['name'] as String).toSet();
+      if (!colNames.contains('language_name')) {
+        _db.execute(
+            'ALTER TABLE bibles ADD COLUMN language_name TEXT DEFAULT \'English\';');
+      }
+      if (!colNames.contains('publisher')) {
+        _db.execute('ALTER TABLE bibles ADD COLUMN publisher TEXT;');
+      }
+      if (!colNames.contains('file_hash')) {
+        _db.execute('ALTER TABLE bibles ADD COLUMN file_hash TEXT;');
+      }
+      if (!colNames.contains('file_size')) {
+        _db.execute(
+            'ALTER TABLE bibles ADD COLUMN file_size INTEGER DEFAULT 0;');
+      }
+      if (!colNames.contains('is_installed')) {
+        _db.execute(
+            'ALTER TABLE bibles ADD COLUMN is_installed INTEGER DEFAULT 0;');
+      }
+      if (!colNames.contains('download_url')) {
+        _db.execute('ALTER TABLE bibles ADD COLUMN download_url TEXT;');
+      }
+    } catch (e) {
+      debugPrint('Error migrating bibles table: $e');
+    }
+  }
+
+  /// Returns all Bible metadata entries in the catalog (installed and remote).
+  List<BibleMetadata> getAllBibles() {
+    final rows = _db.select(
+      '''
+      SELECT id, abbreviation, name, language, language_name, copyright, publisher,
+             file_path, file_hash, file_size, verse_count, is_installed, download_url, updated_at
+      FROM bibles
+      ORDER BY language ASC, name ASC;
+      ''',
+    );
+    return rows.map(_hydrateBibleMetadata).toList();
+  }
+
+  /// Returns all currently downloaded/installed Bible metadata entries.
+  List<BibleMetadata> getInstalledBibles() {
+    final rows = _db.select(
+      '''
+      SELECT id, abbreviation, name, language, language_name, copyright, publisher,
+             file_path, file_hash, file_size, verse_count, is_installed, download_url, updated_at
+      FROM bibles
+      WHERE is_installed = 1
+      ORDER BY abbreviation ASC;
+      ''',
+    );
+    return rows.map(_hydrateBibleMetadata).toList();
+  }
+
+  /// Retrieves metadata for a specific Bible ID.
+  BibleMetadata? getBibleById(String id) {
+    final rows = _db.select(
+      '''
+      SELECT id, abbreviation, name, language, language_name, copyright, publisher,
+             file_path, file_hash, file_size, verse_count, is_installed, download_url, updated_at
+      FROM bibles
+      WHERE id = ? LIMIT 1;
+      ''',
+      [id],
+    );
+    if (rows.isEmpty) return null;
+    return _hydrateBibleMetadata(rows.first);
+  }
+
+  /// Inserts or updates Bible catalog metadata in the database.
+  void upsertBibleMetadata(BibleMetadata metadata) {
     _db.execute(
       '''
-      INSERT INTO bibles (id, abbreviation, name, language, copyright, file_path, verse_count, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO bibles (
+        id, abbreviation, name, language, language_name, copyright, publisher,
+        file_path, file_hash, file_size, verse_count, is_installed, download_url, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         abbreviation = excluded.abbreviation,
         name = excluded.name,
-        file_path = excluded.file_path,
-        verse_count = excluded.verse_count,
+        language = excluded.language,
+        language_name = excluded.language_name,
+        copyright = excluded.copyright,
+        publisher = excluded.publisher,
+        file_path = COALESCE(excluded.file_path, bibles.file_path),
+        file_hash = COALESCE(excluded.file_hash, bibles.file_hash),
+        file_size = CASE WHEN excluded.file_size > 0 THEN excluded.file_size ELSE bibles.file_size END,
+        verse_count = CASE WHEN excluded.verse_count > 0 THEN excluded.verse_count ELSE bibles.verse_count END,
+        is_installed = excluded.is_installed,
+        download_url = COALESCE(excluded.download_url, bibles.download_url),
         updated_at = excluded.updated_at;
       ''',
       [
-        bible.id,
-        bible.abbreviation,
-        bible.name,
-        bible.language,
-        bible.copyright,
-        bible.filePath,
-        bible.totalVerses,
-        DateTime.now().millisecondsSinceEpoch,
+        metadata.id,
+        metadata.abbreviation,
+        metadata.name,
+        metadata.language,
+        metadata.languageName,
+        metadata.copyright,
+        metadata.publisher,
+        metadata.filePath,
+        metadata.fileHash,
+        metadata.fileSize,
+        metadata.verseCount,
+        metadata.isInstalled ? 1 : 0,
+        metadata.downloadUrl,
+        metadata.updatedAt.millisecondsSinceEpoch,
       ],
     );
+  }
+
+  /// Marks a Bible version as installed on disk.
+  void markBibleInstalled(
+    String id, {
+    required String filePath,
+    required String fileHash,
+    required int fileSize,
+    required int verseCount,
+  }) {
+    _db.execute(
+      '''
+      UPDATE bibles
+      SET file_path = ?, file_hash = ?, file_size = ?, verse_count = ?, is_installed = 1, updated_at = ?
+      WHERE id = ?;
+      ''',
+      [
+        filePath,
+        fileHash,
+        fileSize,
+        verseCount,
+        DateTime.now().millisecondsSinceEpoch,
+        id,
+      ],
+    );
+  }
+
+  /// Marks a Bible version as uninstalled (file deleted, but metadata kept in catalog if desired).
+  void markBibleUninstalled(String id) {
+    _db.execute(
+      '''
+      UPDATE bibles
+      SET file_path = NULL, is_installed = 0, updated_at = ?
+      WHERE id = ?;
+      ''',
+      [DateTime.now().millisecondsSinceEpoch, id],
+    );
+  }
+
+  /// Completely removes a Bible version entry from the database.
+  void deleteBible(String id) {
+    _db.execute('DELETE FROM bibles WHERE id = ?;', [id]);
+  }
+
+  BibleMetadata _hydrateBibleMetadata(Row row) {
+    return BibleMetadata(
+      id: row['id'] as String,
+      abbreviation: row['abbreviation'] as String,
+      name: row['name'] as String,
+      language: row['language'] as String? ?? 'en',
+      languageName: row['language_name'] as String? ?? 'English',
+      copyright: row['copyright'] as String? ?? 'Public Domain',
+      publisher: row['publisher'] as String? ?? '',
+      filePath: row['file_path'] as String?,
+      fileHash: row['file_hash'] as String?,
+      fileSize: row['file_size'] as int? ?? 0,
+      verseCount: row['verse_count'] as int? ?? 0,
+      isInstalled: (row['is_installed'] as int? ?? 0) == 1,
+      downloadUrl: row['download_url'] as String?,
+      updatedAt: DateTime.fromMillisecondsSinceEpoch(
+        row['updated_at'] as int? ?? 0,
+      ),
+    );
+  }
+
+  /// Backward-compatible method to sync Bible version metadata.
+  void registerBibleMetadata(BibleVersion bible) {
+    upsertBibleMetadata(bible.metadata);
   }
 
   /// Batch inserts a SongBook and all of its Songs & Stanzas in a single atomic transaction.

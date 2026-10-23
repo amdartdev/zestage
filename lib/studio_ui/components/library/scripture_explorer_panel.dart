@@ -6,6 +6,7 @@ import '../../../data/database/smart_search_parser.dart';
 import '../../../domain/models/bible_models.dart';
 import '../../../domain/models/projection_slide.dart';
 import '../../../domain/models/service_playlist.dart';
+import 'bible_translations_dialog.dart';
 import 'library_item_tile.dart';
 
 enum ScriptureNavLevel {
@@ -301,6 +302,28 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
                 ],
               ),
             ),
+
+          const SizedBox(width: 4),
+          IconButton(
+            onPressed: () {
+              if (bibleService != null) {
+                BibleTranslationsDialog.show(
+                  context: context,
+                  bibleService: bibleService,
+                  repository: widget.repository,
+                ).then((_) {
+                  setState(() {});
+                });
+              }
+            },
+            icon: Icon(Icons.tune_rounded, size: 14, color: colors.textSecondary),
+            style: IconButton.styleFrom(
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(24, 24),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            tooltip: 'Manage Bible Translations',
+          ),
 
           const SizedBox(width: 8),
 
