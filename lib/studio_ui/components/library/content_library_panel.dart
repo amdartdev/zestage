@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/studio_theme.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/database/bible_service.dart';
-import '../../../domain/models/bible_models.dart';
+import '../../../data/database/smart_search_parser.dart';
 import '../../../domain/models/projection_slide.dart';
 import '../../../domain/models/service_playlist.dart';
 import '../../../domain/models/song_models.dart';
 import '../common/search_input_field.dart';
 import 'content_filter_tab_bar.dart';
 import 'library_item_tile.dart';
+import 'scripture_explorer_panel.dart';
 import 'sync_status_footer.dart';
 
 /// 280px left dock managing searchable database items (Songs, Scripture, Media).
@@ -41,19 +42,38 @@ class ContentLibraryPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final List<SongItem> songs;
-    final List<BibleVerseItem> verses;
+    int scriptureCount = 31102;
 
     if (searchQuery.trim().isEmpty) {
       songs = repository.searchSongs('');
-      verses = repository.searchVerses('Psalm');
+      scriptureCount = 66; // 66 Canonical Books
     } else {
       songs = repository.searchSongs(searchQuery);
-      verses = repository.searchVerses(searchQuery);
+      if (bibleService != null) {
+        final res = SmartSearchParser.executeSearch(
+          rawQuery: searchQuery,
+          bibleService: bibleService!,
+          repository: repository,
+        );
+        scriptureCount = res.bibleVerses.length;
+      }
     }
 
     final totalItems = repository.database.songCount +
         (bibleService?.installedVersions.length ?? 1) * 31102;
     final colors = context.studioColors;
+
+    String searchHint;
+    switch (selectedTabIndex) {
+      case 1:
+        searchHint = 'e.g. jn 3 16, ps23, 1co 13, love...';
+        break;
+      case 2:
+        searchHint = 'Search motion backgrounds...';
+        break;
+      default:
+        searchHint = 'Search songs or #number...';
+    }
 
     return Container(
       width: 280,
@@ -126,7 +146,7 @@ class ContentLibraryPanel extends StatelessWidget {
           ContentFilterTabBar(
             selectedTabIndex: selectedTabIndex,
             songsCount: songs.length,
-            scriptureCount: verses.length,
+            scriptureCount: scriptureCount,
             onTabSelected: onTabSelected,
           ),
           Divider(height: 1, thickness: 1, color: colors.border),
@@ -136,7 +156,7 @@ class ContentLibraryPanel extends StatelessWidget {
             padding: const EdgeInsets.all(12),
             child: SearchInputField(
               controller: searchController,
-              hintText: 'Search songs or scripture...',
+              hintText: searchHint,
               onChanged: onSearchQueryChanged,
               onClear: onClearSearch,
             ),
@@ -144,7 +164,7 @@ class ContentLibraryPanel extends StatelessWidget {
 
           // Content List based on selected tab
           Expanded(
-            child: _buildTabList(context, songs, verses),
+            child: _buildTabList(context, songs),
           ),
 
           // Pinned Footer
@@ -157,7 +177,6 @@ class ContentLibraryPanel extends StatelessWidget {
   Widget _buildTabList(
     BuildContext context,
     List<SongItem> songs,
-    List<BibleVerseItem> verses,
   ) {
     final colors = context.studioColors;
     if (selectedTabIndex == 0) {
@@ -221,60 +240,13 @@ class ContentLibraryPanel extends StatelessWidget {
         },
       );
     } else if (selectedTabIndex == 1) {
-      if (verses.isEmpty) {
-        return Center(
-          child: Text(
-            'No matching scripture found',
-            style: TextStyle(color: colors.textMuted, fontSize: 12),
-          ),
-        );
-      }
-      return ListView.builder(
-        itemCount: verses.length,
-        itemBuilder: (context, idx) {
-          final verse = verses[idx];
-          return LibraryItemTile(
-            title: verse.fullHeader,
-            subtitle: verse.text,
-            badgeText: '${verse.chapter}:${verse.verse}',
-            onTap: () {
-              final playlistItem = PlaylistItem(
-                id: 'pl_${verse.id}_${DateTime.now().millisecondsSinceEpoch}',
-                category: SlideCategory.bible,
-                title: verse.fullHeader,
-                subtitle: verse.translationAbbrev,
-                slides: [
-                  ProjectionSlide(
-                    id: verse.id,
-                    category: SlideCategory.bible,
-                    header: verse.fullHeader,
-                    body: verse.text,
-                    footer: verse.translationAbbrev,
-                  ),
-                ],
-              );
-              onAddItemToService(playlistItem);
-            },
-            onAddPressed: () {
-              final playlistItem = PlaylistItem(
-                id: 'pl_${verse.id}_${DateTime.now().millisecondsSinceEpoch}',
-                category: SlideCategory.bible,
-                title: verse.fullHeader,
-                subtitle: verse.translationAbbrev,
-                slides: [
-                  ProjectionSlide(
-                    id: verse.id,
-                    category: SlideCategory.bible,
-                    header: verse.fullHeader,
-                    body: verse.text,
-                    footer: verse.translationAbbrev,
-                  ),
-                ],
-              );
-              onAddItemToService(playlistItem);
-            },
-          );
-        },
+      return ScriptureExplorerPanel(
+        bibleService: bibleService,
+        repository: repository,
+        searchQuery: searchQuery,
+        searchController: searchController,
+        onSearchQueryChanged: onSearchQueryChanged,
+        onAddItemToService: onAddItemToService,
       );
     } else {
       // Media Tab

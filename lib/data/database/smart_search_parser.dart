@@ -3,11 +3,7 @@ import '../../domain/models/song_models.dart';
 import 'bible_service.dart';
 import 'app_database.dart';
 
-enum SearchIntentType {
-  scriptureReference,
-  songNumber,
-  fullTextSearch,
-}
+enum SearchIntentType { scriptureReference, songNumber, fullTextSearch }
 
 /// Represents the analyzed intent and structured parameters of a user's search query.
 class ParsedSearchQuery {
@@ -38,9 +34,12 @@ class ParsedSearchQuery {
 
   bool get isFullChapter => chapter != null && startVerse == null;
 
+  bool get isBookOnly => bookNumber != null && chapter == null;
+
   String get summaryLabel {
     switch (type) {
       case SearchIntentType.scriptureReference:
+        if (isBookOnly) return bookName ?? rawQuery;
         if (isFullChapter) return '$bookName $chapter';
         if (isRange) return '$bookName $chapter:$startVerse-$endVerse';
         return '$bookName $chapter:$startVerse';
@@ -52,15 +51,16 @@ class ParsedSearchQuery {
   }
 }
 
-/// Fast shorthand parser that detects scripture references (`jn 3 16`, `1 cor 13:4-8`),
-/// song numbers (`#12`, `14`), and full-text keyword queries in `<0.1ms`.
+/// Fast shorthand parser that detects scripture references (`jn 3 16`, `1 cor 13:4-8`, `ps23`),
+/// song numbers (`#12`, `14`), candidate book suggestions, and full-text keyword queries in `<0.1ms`.
 abstract final class SmartSearchParser {
   // Matches:
-  // (Optional 1|2|3 + optional space + Book letters) +
-  // (space) + (Chapter digits) +
-  // (optional [: ] + Verse digits + optional [-] + EndVerse digits)
-  static final RegExp _scriptureRegex = RegExp(
-    r'^([1-3]?\s*[A-Za-z]+)\s+(\d+)(?:[:\s](\d+)(?:[–\-](\d+))?)?$',
+  // (Optional 1|2|3 + optional space + Book letters or "Song of Solomon") +
+  // (optional space) + (Chapter digits) +
+  // (optional [: ,.\s] + optional "v" + StartVerse digits + optional [–\-\s] + EndVerse digits)
+  static final RegExp _scriptureWithChapterRegex = RegExp(
+    r'^([1-3]?\s*[A-Za-z]+(?:\s+of\s+[A-Za-z]+)?)\s*(\d+)(?:[:\s,.](?:v(?:erse)?)?\s*(\d+)(?:[–\-\s]\s*(\d+))?)?$',
+    caseSensitive: false,
   );
 
   static final RegExp _songNumberRegex = RegExp(r'^#?(\d+)$');
@@ -69,24 +69,25 @@ abstract final class SmartSearchParser {
   static ParsedSearchQuery parse(String rawInput) {
     final trimmed = rawInput.trim();
     if (trimmed.isEmpty) {
-      return ParsedSearchQuery._(
+      return const ParsedSearchQuery._(
         type: SearchIntentType.fullTextSearch,
         rawQuery: '',
         ftsQuery: '',
       );
     }
 
-    // 1. Try Scripture reference
-    final refMatch = _scriptureRegex.firstMatch(trimmed);
+    // 1. Try Scripture reference with chapter digits (e.g. 'jn 3 16', '1co13:4-8', 'ps 23', 'ps23')
+    final refMatch = _scriptureWithChapterRegex.firstMatch(trimmed);
     if (refMatch != null) {
       final bookString = refMatch.group(1)!;
       final bookNum = CanonicalBibleBooks.resolveBookNumber(bookString);
       if (bookNum != null) {
         final chapter = int.parse(refMatch.group(2)!);
-        final startVerse =
-            refMatch.group(3) != null ? int.parse(refMatch.group(3)!) : null;
+        final startVerse = refMatch.group(3) != null
+            ? int.tryParse(refMatch.group(3)!)
+            : null;
         final endVerse = refMatch.group(4) != null
-            ? int.parse(refMatch.group(4)!)
+            ? int.tryParse(refMatch.group(4)!)
             : startVerse;
 
         return ParsedSearchQuery._(
@@ -101,7 +102,18 @@ abstract final class SmartSearchParser {
       }
     }
 
-    // 2. Try Song Number
+    // 2. Try Scripture reference by Book only (e.g. 'john', 'romans', '1co', 'psalms', 'gen')
+    final standaloneBookNum = CanonicalBibleBooks.resolveBookNumber(trimmed);
+    if (standaloneBookNum != null) {
+      return ParsedSearchQuery._(
+        type: SearchIntentType.scriptureReference,
+        rawQuery: trimmed,
+        bookNumber: standaloneBookNum,
+        bookName: CanonicalBibleBooks.getBookName(standaloneBookNum),
+      );
+    }
+
+    // 3. Try Song Number (e.g. '#42', '124')
     final numMatch = _songNumberRegex.firstMatch(trimmed);
     if (numMatch != null) {
       final songNum = int.tryParse(numMatch.group(1)!);
@@ -114,12 +126,17 @@ abstract final class SmartSearchParser {
       }
     }
 
-    // 3. Fallback to Full-Text Search
+    // 4. Fallback to Full-Text Search
     return ParsedSearchQuery._(
       type: SearchIntentType.fullTextSearch,
       rawQuery: trimmed,
       ftsQuery: trimmed,
     );
+  }
+
+  /// Returns candidate books that match [query] for autocomplete chips.
+  static List<CanonicalBookInfo> suggestBooks(String query) {
+    return CanonicalBibleBooks.findMatchingBooks(query);
   }
 
   /// Executes smart unified search across the physical Bible file and SQLite FTS5 songs.
@@ -133,12 +150,13 @@ abstract final class SmartSearchParser {
     switch (parsed.type) {
       case SearchIntentType.scriptureReference:
         List<BibleVerseItem> verses = [];
-        if (parsed.isFullChapter) {
-          verses = bibleService.activeVersion?.getChapterVerses(
-                parsed.bookNumber!,
-                parsed.chapter!,
-              ) ??
-              [];
+        if (parsed.isBookOnly) {
+          verses = bibleService.getChapterVerses(parsed.bookNumber!, 1);
+        } else if (parsed.isFullChapter) {
+          verses = bibleService.getChapterVerses(
+            parsed.bookNumber!,
+            parsed.chapter!,
+          );
         } else if (parsed.isRange) {
           verses = bibleService.getVerseRange(
             parsed.bookNumber!,
@@ -152,7 +170,20 @@ abstract final class SmartSearchParser {
             parsed.chapter!,
             parsed.startVerse!,
           );
-          if (single != null) verses = [single];
+          if (single != null) {
+            verses = [single];
+          } else {
+            final chapVerses = bibleService.getChapterVerses(
+              parsed.bookNumber!,
+              parsed.chapter!,
+            );
+            verses = chapVerses
+                .where((v) => v.verse == parsed.startVerse)
+                .toList();
+            if (verses.isEmpty && chapVerses.isNotEmpty) {
+              verses = [chapVerses.first];
+            }
+          }
         }
 
         return SmartSearchResult(
