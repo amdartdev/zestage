@@ -69,16 +69,22 @@ class _StudioShellState extends State<StudioShell> {
   late final BibleService _bibleService;
 
   // Active Presentation state
-  int _activeItemIndex = 1; // Default to Great Are You Lord
+  int _activeItemIndex = 1; // Default to Great Are You Lord in _playlist, or -1 if in library preview
   int _activeSlideIndex = 0; // Default to Verse 1
+  PlaylistItem? _standalonePreviewItem;
 
   // Decoupled formatting & selection controller
   late final SlideFormattingController _formattingController;
 
   PlaylistItem? get _currentPlaylistItem {
+    if (_standalonePreviewItem != null) {
+      return _standalonePreviewItem;
+    }
     if (_playlist.items.isEmpty) return null;
-    final index = _activeItemIndex.clamp(0, _playlist.items.length - 1);
-    return _playlist.items[index];
+    if (_activeItemIndex < 0 || _activeItemIndex >= _playlist.items.length) {
+      return null;
+    }
+    return _playlist.items[_activeItemIndex];
   }
 
   late final DisplayManager _displayManager;
@@ -116,6 +122,13 @@ class _StudioShellState extends State<StudioShell> {
 
   /// Calculates upcoming slide preview for Stage Confidence Monitors.
   ProjectionSlide? _computeNextSlide(int itemIndex, int slideIndex) {
+    if (_standalonePreviewItem != null) {
+      final item = _standalonePreviewItem!;
+      if (slideIndex + 1 < item.slides.length) {
+        return item.slides[slideIndex + 1];
+      }
+      return null;
+    }
     if (itemIndex < 0 || itemIndex >= _playlist.items.length) return null;
     final item = _playlist.items[itemIndex];
     if (slideIndex + 1 < item.slides.length) {
@@ -167,10 +180,42 @@ class _StudioShellState extends State<StudioShell> {
     super.dispose();
   }
 
+  void _previewLibraryItem(PlaylistItem item) {
+    _formattingController.clearSelection();
+    setState(() {
+      _standalonePreviewItem = item;
+      _activeItemIndex = -1;
+      _activeSlideIndex = 0;
+    });
+    if (item.slides.isNotEmpty) {
+      _formattingController.updateActiveSlideAnnotations(item.slides.first.annotations);
+    }
+  }
+
+  void _addCurrentPreviewItemToService() {
+    final item = _standalonePreviewItem;
+    if (item == null) return;
+    _playlist.addItem(item);
+    final newIdx = _playlist.items.length - 1;
+    setState(() {
+      _standalonePreviewItem = null;
+      _activeItemIndex = newIdx;
+    });
+    final colors = context.studioColors;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Added "${item.title}" to Service Plan'),
+        duration: const Duration(milliseconds: 1500),
+        backgroundColor: colors.deepGreen,
+      ),
+    );
+  }
+
   void _selectPlaylistItem(int itemIndex) {
     if (itemIndex < 0 || itemIndex >= _playlist.items.length) return;
     _formattingController.clearSelection();
     setState(() {
+      _standalonePreviewItem = null;
       _activeItemIndex = itemIndex;
       _activeSlideIndex = 0;
     });
@@ -204,28 +249,42 @@ class _StudioShellState extends State<StudioShell> {
     final targetIndex = _activeSlideIndex + delta;
     if (targetIndex >= 0 && targetIndex < item.slides.length) {
       _selectSlide(targetIndex);
-    } else if (targetIndex >= item.slides.length &&
-        _activeItemIndex + 1 < _playlist.items.length) {
-      _selectPlaylistItem(_activeItemIndex + 1);
-    } else if (targetIndex < 0 && _activeItemIndex - 1 >= 0) {
-      _formattingController.clearSelection();
-      final prevItem = _playlist.items[_activeItemIndex - 1];
-      final newSlideIdx =
-          prevItem.slides.isNotEmpty ? prevItem.slides.length - 1 : 0;
-      setState(() {
-        _activeItemIndex = _activeItemIndex - 1;
-        _activeSlideIndex = newSlideIdx;
-      });
-      final slide = _currentSlide;
-      if (slide != null) {
-        final nextSlide = _computeNextSlide(_activeItemIndex, newSlideIdx);
-        widget.hub.projectSlide(slide, nextSlide: nextSlide);
+    } else if (_standalonePreviewItem == null) {
+      if (targetIndex >= item.slides.length &&
+          _activeItemIndex + 1 < _playlist.items.length) {
+        _selectPlaylistItem(_activeItemIndex + 1);
+      } else if (targetIndex < 0 && _activeItemIndex - 1 >= 0) {
+        _formattingController.clearSelection();
+        final prevItem = _playlist.items[_activeItemIndex - 1];
+        final newSlideIdx =
+            prevItem.slides.isNotEmpty ? prevItem.slides.length - 1 : 0;
+        setState(() {
+          _activeItemIndex = _activeItemIndex - 1;
+          _activeSlideIndex = newSlideIdx;
+        });
+        final slide = _currentSlide;
+        if (slide != null) {
+          final nextSlide = _computeNextSlide(_activeItemIndex, newSlideIdx);
+          widget.hub.projectSlide(slide, nextSlide: nextSlide);
+        }
       }
     }
   }
 
   void _advanceNext() {
     _stepSlide(1);
+  }
+
+  void _updateSlideAtIndex(int slideIndex, ProjectionSlide updatedSlide) {
+    if (_standalonePreviewItem != null) {
+      final updatedSlides = List<ProjectionSlide>.from(_standalonePreviewItem!.slides);
+      if (slideIndex >= 0 && slideIndex < updatedSlides.length) {
+        updatedSlides[slideIndex] = updatedSlide;
+        _standalonePreviewItem = _standalonePreviewItem!.copyWith(slides: updatedSlides);
+      }
+    } else if (_activeItemIndex >= 0 && _activeItemIndex < _playlist.items.length) {
+      _playlist.updateSlide(_activeItemIndex, slideIndex, updatedSlide);
+    }
   }
 
   void _handleAnnotationCreated(VerseAnnotation annotation) {
@@ -242,7 +301,7 @@ class _StudioShellState extends State<StudioShell> {
     );
 
     final updatedSlide = slide.copyWith(annotations: updatedAnnotations);
-    _playlist.updateSlide(_activeItemIndex, _activeSlideIndex, updatedSlide);
+    _updateSlideAtIndex(_activeSlideIndex, updatedSlide);
     widget.hub.projectSlide(updatedSlide);
     _formattingController.updateActiveSlideAnnotations(updatedAnnotations);
     setState(() {});
@@ -253,7 +312,7 @@ class _StudioShellState extends State<StudioShell> {
     if (slide == null) return;
 
     final updatedSlide = slide.copyWith(annotations: annotations);
-    _playlist.updateSlide(_activeItemIndex, _activeSlideIndex, updatedSlide);
+    _updateSlideAtIndex(_activeSlideIndex, updatedSlide);
     widget.hub.projectSlide(updatedSlide);
     _formattingController.updateActiveSlideAnnotations(annotations);
     setState(() {});
@@ -267,7 +326,7 @@ class _StudioShellState extends State<StudioShell> {
       final updated = _formattingController.clearSelectionFormatting();
       if (updated != null) {
         final updatedSlide = slide.copyWith(annotations: updated);
-        _playlist.updateSlide(_activeItemIndex, _activeSlideIndex, updatedSlide);
+        _updateSlideAtIndex(_activeSlideIndex, updatedSlide);
         widget.hub.projectSlide(updatedSlide);
         setState(() {});
       }
@@ -280,7 +339,7 @@ class _StudioShellState extends State<StudioShell> {
     final slide = _currentSlide;
     if (slide == null) return;
     final updatedSlide = slide.copyWith(annotations: const []);
-    _playlist.updateSlide(_activeItemIndex, _activeSlideIndex, updatedSlide);
+    _updateSlideAtIndex(_activeSlideIndex, updatedSlide);
     widget.hub.projectSlide(updatedSlide);
     _formattingController.updateActiveSlideAnnotations(const []);
     _formattingController.clearSelection();
@@ -398,9 +457,17 @@ class _StudioShellState extends State<StudioShell> {
                               onClearSearch: () {
                                 setState(() => _searchQuery = '');
                               },
+                              onPreviewItem: _previewLibraryItem,
                               onAddItemToService: (item) {
                                 _playlist.addItem(item);
                                 setState(() {});
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('Added "${item.title}" to Service Plan'),
+                                    duration: const Duration(milliseconds: 1500),
+                                    backgroundColor: colors.deepGreen,
+                                  ),
+                                );
                               },
                               onImportPressed: _showImportDialog,
                             ),
@@ -554,6 +621,10 @@ class _StudioShellState extends State<StudioShell> {
                                                   currentItemTitle: currentItem?.title,
                                                   currentItemSubtitle: currentItem?.subtitle,
                                                   totalSlides: totalSlides,
+                                                  isStandalonePreview: _standalonePreviewItem != null,
+                                                  onAddToServicePlan: _standalonePreviewItem != null
+                                                      ? _addCurrentPreviewItemToService
+                                                      : null,
                                                 ),
 
                                                 // Scrollable Slide Sequence Cards

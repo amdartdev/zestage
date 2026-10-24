@@ -19,6 +19,8 @@ class WorkspaceHeader extends StatelessWidget {
   final String? currentItemTitle;
   final String? currentItemSubtitle;
   final int? totalSlides;
+  final bool isStandalonePreview;
+  final VoidCallback? onAddToServicePlan;
 
   const WorkspaceHeader({
     super.key,
@@ -33,6 +35,8 @@ class WorkspaceHeader extends StatelessWidget {
     this.currentItemTitle,
     this.currentItemSubtitle,
     this.totalSlides,
+    this.isStandalonePreview = false,
+    this.onAddToServicePlan,
   });
 
   @override
@@ -130,36 +134,85 @@ class WorkspaceHeader extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.music_note_rounded,
-                      size: 15,
-                      color: colors.lime,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      (currentItemSubtitle ?? 'SONG').toUpperCase(),
-                      style: TextStyle(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.8,
-                        color: colors.textSecondary,
+                Expanded(
+                  child: Row(
+                    children: [
+                      Icon(
+                        currentItemSubtitle?.toLowerCase().contains('verse') == true ||
+                                currentItemSubtitle?.toLowerCase().contains('kjv') == true
+                            ? Icons.menu_book_rounded
+                            : Icons.music_note_rounded,
+                        size: 15,
+                        color: colors.lime,
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      currentItemTitle!,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w800,
-                        color: colors.textPrimary,
+                      const SizedBox(width: 6),
+                      Text(
+                        (currentItemSubtitle ?? 'SONG').toUpperCase(),
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.8,
+                          color: colors.textSecondary,
+                        ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          currentItemTitle!,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                            color: colors.textPrimary,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (isStandalonePreview) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: colors.lime.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(4),
+                            border: Border.all(color: colors.lime.withValues(alpha: 0.4)),
+                          ),
+                          child: Text(
+                            'LIBRARY PREVIEW',
+                            style: TextStyle(
+                              fontSize: 8.5,
+                              fontWeight: FontWeight.w800,
+                              color: colors.isDark ? colors.lime : const Color(0xFF15803D),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
                 Row(
                   children: [
+                    if (isStandalonePreview && onAddToServicePlan != null) ...[
+                      OutlinedButton.icon(
+                        onPressed: onAddToServicePlan,
+                        icon: const Icon(Icons.playlist_add_rounded, size: 14),
+                        label: const Text('Add to Service'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: colors.lime,
+                          side: BorderSide(color: colors.lime.withValues(alpha: 0.6)),
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          visualDensity: VisualDensity.compact,
+                          textStyle: const TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                    ],
                     Text(
                       '${totalSlides ?? 0} sections',
                       style: TextStyle(

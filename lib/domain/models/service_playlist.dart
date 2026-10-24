@@ -25,6 +25,22 @@ class PlaylistItem {
         body: '',
         footer: '',
       );
+
+  PlaylistItem copyWith({
+    String? id,
+    SlideCategory? category,
+    String? title,
+    String? subtitle,
+    List<ProjectionSlide>? slides,
+  }) {
+    return PlaylistItem(
+      id: id ?? this.id,
+      category: category ?? this.category,
+      title: title ?? this.title,
+      subtitle: subtitle ?? this.subtitle,
+      slides: slides ?? this.slides,
+    );
+  }
 }
 
 /// Manages the live service queue, allowing operators to order songs,

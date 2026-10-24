@@ -30,6 +30,7 @@ class ScriptureExplorerPanel extends StatefulWidget {
   final TextEditingController searchController;
   final ValueChanged<String> onSearchQueryChanged;
   final ValueChanged<PlaylistItem> onAddItemToService;
+  final ValueChanged<PlaylistItem>? onPreviewItem;
 
   const ScriptureExplorerPanel({
     super.key,
@@ -39,6 +40,7 @@ class ScriptureExplorerPanel extends StatefulWidget {
     required this.searchController,
     required this.onSearchQueryChanged,
     required this.onAddItemToService,
+    this.onPreviewItem,
   });
 
   @override
@@ -128,8 +130,8 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
     });
   }
 
-  void _addSingleVerseToService(BibleVerseItem verse) {
-    final playlistItem = PlaylistItem(
+  PlaylistItem _buildSingleVersePlaylistItem(BibleVerseItem verse) {
+    return PlaylistItem(
       id: 'pl_${verse.id}_${DateTime.now().millisecondsSinceEpoch}',
       category: SlideCategory.bible,
       title: verse.fullHeader,
@@ -144,11 +146,24 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
         ),
       ],
     );
+  }
+
+  void _addSingleVerseToService(BibleVerseItem verse) {
+    final playlistItem = _buildSingleVersePlaylistItem(verse);
     widget.onAddItemToService(playlistItem);
   }
 
-  void _addBatchVersesToService(List<BibleVerseItem> verses) {
-    if (verses.isEmpty) return;
+  void _previewSingleVerse(BibleVerseItem verse) {
+    final playlistItem = _buildSingleVersePlaylistItem(verse);
+    if (widget.onPreviewItem != null) {
+      widget.onPreviewItem!(playlistItem);
+    } else {
+      widget.onAddItemToService(playlistItem);
+    }
+  }
+
+  PlaylistItem? _createPlaylistItemFromVerses(List<BibleVerseItem> verses) {
+    if (verses.isEmpty) return null;
 
     final sorted = List<BibleVerseItem>.from(verses)
       ..sort((a, b) {
@@ -169,7 +184,7 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
     }
 
     final translation = first.translationAbbrev;
-    final playlistItem = PlaylistItem(
+    return PlaylistItem(
       id: 'pl_scripture_${DateTime.now().millisecondsSinceEpoch}',
       category: SlideCategory.bible,
       title: '$title ($translation)',
@@ -184,8 +199,24 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
         );
       }).toList(),
     );
+  }
 
-    widget.onAddItemToService(playlistItem);
+  void _addBatchVersesToService(List<BibleVerseItem> verses) {
+    final playlistItem = _createPlaylistItemFromVerses(verses);
+    if (playlistItem != null) {
+      widget.onAddItemToService(playlistItem);
+    }
+  }
+
+  void _previewBatchVerses(List<BibleVerseItem> verses) {
+    final playlistItem = _createPlaylistItemFromVerses(verses);
+    if (playlistItem != null) {
+      if (widget.onPreviewItem != null) {
+        widget.onPreviewItem!(playlistItem);
+      } else {
+        widget.onAddItemToService(playlistItem);
+      }
+    }
   }
 
   @override
@@ -592,7 +623,7 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
                 title: verse.fullHeader,
                 subtitle: verse.text,
                 badgeText: '${verse.chapter}:${verse.verse}',
-                onTap: () => _addSingleVerseToService(verse),
+                onTap: () => _previewSingleVerse(verse),
                 onAddPressed: () => _addSingleVerseToService(verse),
               );
             },
@@ -968,7 +999,10 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
                           tooltip: 'Add this verse to service',
                           onPressed: () => _addSingleVerseToService(verse),
                         ),
-                        onTap: () => _toggleVerseSelection(verse.verse),
+                        onTap: () {
+                          _toggleVerseSelection(verse.verse);
+                          _previewSingleVerse(verse);
+                        },
                       ),
                     ),
                   );
@@ -1000,32 +1034,71 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
         color: colors.card,
         border: Border(top: BorderSide(color: colors.borderLight)),
       ),
-      child: ElevatedButton.icon(
-        onPressed: () {
-          if (bibleService == null) return;
-          final allChapterVerses = bibleService.getChapterVerses(
-            _selectedBook.number,
-            _selectedChapter,
-          );
-          final selectedItems = allChapterVerses
-              .where((v) => _selectedVerseNumbers.contains(v.verse))
-              .toList();
-          _addBatchVersesToService(selectedItems);
-        },
-        icon: const Icon(Icons.playlist_add_rounded, size: 18),
-        label: Text('Add $count ${count == 1 ? "Verse" : "Verses"} to Service ($label)'),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: colors.lime,
-          foregroundColor: const Color(0xFF0F172A),
-          minimumSize: const Size.fromHeight(36),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
+      child: Row(
+        children: [
+          if (widget.onPreviewItem != null) ...[
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () {
+                  if (bibleService == null) return;
+                  final allChapterVerses = bibleService.getChapterVerses(
+                    _selectedBook.number,
+                    _selectedChapter,
+                  );
+                  final selectedItems = allChapterVerses
+                      .where((v) => _selectedVerseNumbers.contains(v.verse))
+                      .toList();
+                  _previewBatchVerses(selectedItems);
+                },
+                icon: const Icon(Icons.visibility_rounded, size: 16),
+                label: Text('Preview ($count)'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: colors.lime,
+                  side: BorderSide(color: colors.lime),
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  textStyle: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
+          Expanded(
+            flex: widget.onPreviewItem != null ? 2 : 1,
+            child: ElevatedButton.icon(
+              onPressed: () {
+                if (bibleService == null) return;
+                final allChapterVerses = bibleService.getChapterVerses(
+                  _selectedBook.number,
+                  _selectedChapter,
+                );
+                final selectedItems = allChapterVerses
+                    .where((v) => _selectedVerseNumbers.contains(v.verse))
+                    .toList();
+                _addBatchVersesToService(selectedItems);
+              },
+              icon: const Icon(Icons.playlist_add_rounded, size: 18),
+              label: Text('Add $count ${count == 1 ? "Verse" : "Verses"} to Service ($label)'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: colors.lime,
+                foregroundColor: const Color(0xFF0F172A),
+                minimumSize: const Size.fromHeight(36),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                textStyle: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
           ),
-          textStyle: const TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
+        ],
       ),
     );
   }

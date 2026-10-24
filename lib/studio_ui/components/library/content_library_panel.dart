@@ -23,6 +23,7 @@ class ContentLibraryPanel extends StatelessWidget {
   final ValueChanged<String> onSearchQueryChanged;
   final VoidCallback onClearSearch;
   final ValueChanged<PlaylistItem> onAddItemToService;
+  final ValueChanged<PlaylistItem>? onPreviewItem;
   final VoidCallback onImportPressed;
 
   const ContentLibraryPanel({
@@ -36,6 +37,7 @@ class ContentLibraryPanel extends StatelessWidget {
     required this.onSearchQueryChanged,
     required this.onClearSearch,
     required this.onAddItemToService,
+    this.onPreviewItem,
     required this.onImportPressed,
   });
 
@@ -192,48 +194,38 @@ class ContentLibraryPanel extends StatelessWidget {
         itemCount: songs.length,
         itemBuilder: (context, idx) {
           final song = songs[idx];
+          PlaylistItem songToPlaylistItem() => PlaylistItem(
+                id: 'pl_${song.id}_${DateTime.now().millisecondsSinceEpoch}',
+                category: SlideCategory.song,
+                title: song.title,
+                subtitle: song.author,
+                slides: song.verses
+                    .map(
+                      (v) => ProjectionSlide(
+                        id: '${song.id}_${v.id}',
+                        category: SlideCategory.song,
+                        header: '${song.title} - ${v.label}',
+                        body: v.rawLyrics,
+                        footer: song.author,
+                      ),
+                    )
+                    .toList(),
+              );
+
           return LibraryItemTile(
             title: song.title,
             subtitle: '${song.author} • ${song.verses.length} verses',
             badgeText: song.number != null ? '#${song.number}' : 'S',
             onTap: () {
-              final playlistItem = PlaylistItem(
-                id: 'pl_${song.id}_${DateTime.now().millisecondsSinceEpoch}',
-                category: SlideCategory.song,
-                title: song.title,
-                subtitle: song.author,
-                slides: song.verses
-                    .map(
-                      (v) => ProjectionSlide(
-                        id: '${song.id}_${v.id}',
-                        category: SlideCategory.song,
-                        header: '${song.title} - ${v.label}',
-                        body: v.rawLyrics,
-                        footer: song.author,
-                      ),
-                    )
-                    .toList(),
-              );
-              onAddItemToService(playlistItem);
+              final playlistItem = songToPlaylistItem();
+              if (onPreviewItem != null) {
+                onPreviewItem!(playlistItem);
+              } else {
+                onAddItemToService(playlistItem);
+              }
             },
             onAddPressed: () {
-              final playlistItem = PlaylistItem(
-                id: 'pl_${song.id}_${DateTime.now().millisecondsSinceEpoch}',
-                category: SlideCategory.song,
-                title: song.title,
-                subtitle: song.author,
-                slides: song.verses
-                    .map(
-                      (v) => ProjectionSlide(
-                        id: '${song.id}_${v.id}',
-                        category: SlideCategory.song,
-                        header: '${song.title} - ${v.label}',
-                        body: v.rawLyrics,
-                        footer: song.author,
-                      ),
-                    )
-                    .toList(),
-              );
+              final playlistItem = songToPlaylistItem();
               onAddItemToService(playlistItem);
             },
           );
@@ -247,6 +239,7 @@ class ContentLibraryPanel extends StatelessWidget {
         searchController: searchController,
         onSearchQueryChanged: onSearchQueryChanged,
         onAddItemToService: onAddItemToService,
+        onPreviewItem: onPreviewItem,
       );
     } else {
       // Media Tab
