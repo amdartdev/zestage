@@ -95,10 +95,12 @@ class _StudioShellState extends State<StudioShell> {
   void initState() {
     super.initState();
     _formattingController = SlideFormattingController();
-    _playlist = widget.playlist ?? ServicePlaylist(name: 'Sunday Morning Service');
+    _playlist =
+        widget.playlist ?? ServicePlaylist(name: 'Sunday Morning Service');
     _bibleService = widget.bibleService ?? BibleService();
     _displayManager = widget.displayManager ?? DisplayManager();
-    _settingsController = widget.settingsController ??
+    _settingsController =
+        widget.settingsController ??
         SettingsController(displayManager: _displayManager);
     _settingsController.attachDisplayManager(_displayManager);
 
@@ -109,7 +111,9 @@ class _StudioShellState extends State<StudioShell> {
     final initialSlide = _currentSlide;
     if (initialSlide != null) {
       final nextSlide = _computeNextSlide(0, 0);
-      _formattingController.updateActiveSlideAnnotations(initialSlide.annotations);
+      _formattingController.updateActiveSlideAnnotations(
+        initialSlide.annotations,
+      );
       widget.hub.projectSlide(initialSlide, nextSlide: nextSlide);
     }
   }
@@ -210,8 +214,9 @@ class _StudioShellState extends State<StudioShell> {
     } else if (targetIndex < 0 && _activeItemIndex - 1 >= 0) {
       _formattingController.clearSelection();
       final prevItem = _playlist.items[_activeItemIndex - 1];
-      final newSlideIdx =
-          prevItem.slides.isNotEmpty ? prevItem.slides.length - 1 : 0;
+      final newSlideIdx = prevItem.slides.isNotEmpty
+          ? prevItem.slides.length - 1
+          : 0;
       setState(() {
         _activeItemIndex = _activeItemIndex - 1;
         _activeSlideIndex = newSlideIdx;
@@ -267,7 +272,11 @@ class _StudioShellState extends State<StudioShell> {
       final updated = _formattingController.clearSelectionFormatting();
       if (updated != null) {
         final updatedSlide = slide.copyWith(annotations: updated);
-        _playlist.updateSlide(_activeItemIndex, _activeSlideIndex, updatedSlide);
+        _playlist.updateSlide(
+          _activeItemIndex,
+          _activeSlideIndex,
+          updatedSlide,
+        );
         widget.hub.projectSlide(updatedSlide);
         setState(() {});
       }
@@ -338,7 +347,10 @@ class _StudioShellState extends State<StudioShell> {
         child: Focus(
           autofocus: true,
           child: ListenableBuilder(
-            listenable: Listenable.merge([_displayManager, _settingsController]),
+            listenable: Listenable.merge([
+              _displayManager,
+              _settingsController,
+            ]),
             builder: (context, _) {
               final colors = context.studioColors;
               return Scaffold(
@@ -370,227 +382,258 @@ class _StudioShellState extends State<StudioShell> {
                       ),
 
                       // 3-Column Studio Rack
-                  Expanded(
-                    child: Row(
-                      children: [
-                        // Left Navigation Rail (68px)
-                        LeftNavigationRail(
-                          selectedIndex: _activeRailIndex,
-                          onDestinationSelected: (idx) {
-                            setState(() => _activeRailIndex = idx);
-                          },
-                          onSettingsPressed: _openSettings,
-                        ),
+                      Expanded(
+                        child: Row(
+                          children: [
+                            // Left Navigation Rail (68px)
+                            LeftNavigationRail(
+                              selectedIndex: _activeRailIndex,
+                              onDestinationSelected: (idx) {
+                                setState(() => _activeRailIndex = idx);
+                              },
+                              onSettingsPressed: _openSettings,
+                            ),
 
-                        // Column 1: Content Library (280px)
-                        ContentLibraryPanel(
-                          repository: widget.repository,
-                          bibleService: _bibleService,
-                          selectedTabIndex: _selectedLibraryTab,
-                          searchQuery: _searchQuery,
-                          searchController: _searchController,
-                          onTabSelected: (idx) {
-                            setState(() => _selectedLibraryTab = idx);
-                          },
-                          onSearchQueryChanged: (query) {
-                            setState(() => _searchQuery = query);
-                          },
-                          onClearSearch: () {
-                            setState(() => _searchQuery = '');
-                          },
-                          onAddItemToService: (item) {
-                            _playlist.addItem(item);
-                            setState(() {});
-                          },
-                          onImportPressed: _showImportDialog,
-                        ),
+                            // Column 1: Content Library (280px)
+                            ContentLibraryPanel(
+                              repository: widget.repository,
+                              bibleService: _bibleService,
+                              selectedTabIndex: _selectedLibraryTab,
+                              searchQuery: _searchQuery,
+                              searchController: _searchController,
+                              onTabSelected: (idx) {
+                                setState(() => _selectedLibraryTab = idx);
+                              },
+                              onSearchQueryChanged: (query) {
+                                setState(() => _searchQuery = query);
+                              },
+                              onClearSearch: () {
+                                setState(() => _searchQuery = '');
+                              },
+                              onAddItemToService: (item) {
+                                _playlist.addItem(item);
+                                setState(() {});
+                              },
+                              onImportPressed: _showImportDialog,
+                            ),
 
-                        // Column 2: Run of Show / Service Plan (330px)
-                        RunOfShowPanel(
-                          playlist: _playlist,
-                          activeItemIndex: _activeItemIndex,
-                          onItemSelected: _selectPlaylistItem,
-                          onAddItemPressed: () {
-                            setState(() => _selectedLibraryTab = 0);
-                          },
-                          onItemDeleted: (index) {
-                            if (_playlist.items.length > 1) {
-                              _playlist.removeItem(index);
-                              if (_activeItemIndex >= _playlist.items.length) {
-                                _activeItemIndex = _playlist.items.length - 1;
-                              }
-                              setState(() {});
-                            }
-                          },
-                        ),
+                            // Column 2: Run of Show / Service Plan (330px)
+                            RunOfShowPanel(
+                              playlist: _playlist,
+                              activeItemIndex: _activeItemIndex,
+                              onItemSelected: _selectPlaylistItem,
+                              onAddItemPressed: () {
+                                setState(() => _selectedLibraryTab = 0);
+                              },
+                              onItemDeleted: (index) {
+                                if (_playlist.items.length > 1) {
+                                  _playlist.removeItem(index);
+                                  if (_activeItemIndex >=
+                                      _playlist.items.length) {
+                                    _activeItemIndex =
+                                        _playlist.items.length - 1;
+                                  }
+                                  setState(() {});
+                                }
+                              },
+                            ),
 
-                        // Column 3: Sanctuary Display / Workspace (Flex-1)
-                        Expanded(
-                          child: Container(
-                            color: colors.background,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                // Workspace Header (Output 1 & Formatting Toolbar)
-                                WorkspaceHeader(
-                                  viewMode: _viewMode,
-                                  onViewModeChanged: (mode) =>
-                                      setState(() => _viewMode = mode),
-                                  controller: _formattingController,
-                                  onResetSlideFormatting:
-                                      _resetSlideFormatting,
-                                  onAnnotationCreated:
-                                      _handleAnnotationCreated,
-                                  onAnnotationsUpdated:
-                                      _handleAnnotationsUpdated,
-                                  onClearSelectionFormatting:
-                                      _handleClearSelectionFormatting,
-                                ),
+                            // Column 3: Sanctuary Display / Workspace (Flex-1)
+                            Expanded(
+                              child: Container(
+                                color: colors.background,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    // Workspace Header (Output 1 & Formatting Toolbar)
+                                    WorkspaceHeader(
+                                      viewMode: _viewMode,
+                                      onViewModeChanged: (mode) =>
+                                          setState(() => _viewMode = mode),
+                                      controller: _formattingController,
+                                      onResetSlideFormatting:
+                                          _resetSlideFormatting,
+                                      onAnnotationCreated:
+                                          _handleAnnotationCreated,
+                                      onAnnotationsUpdated:
+                                          _handleAnnotationsUpdated,
+                                      onClearSelectionFormatting:
+                                          _handleClearSelectionFormatting,
+                                    ),
 
-                                // Scrollable Workspace
-                                Expanded(
-                                  child: ListView(
-                                    padding: const EdgeInsets.all(20),
-                                    children: [
-                                      // Active Item Subheader
-                                      Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.spaceBetween,
+                                    // Scrollable Workspace
+                                    Expanded(
+                                      child: ListView(
+                                        padding: const EdgeInsets.all(20),
                                         children: [
+                                          // Active Item Subheader
                                           Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.spaceBetween,
                                             children: [
-                                              Icon(
-                                                Icons.music_note_rounded,
-                                                size: 16,
-                                                color: colors.lime,
+                                              Row(
+                                                children: [
+                                                  Icon(
+                                                    Icons.music_note_rounded,
+                                                    size: 16,
+                                                    color: colors.lime,
+                                                  ),
+                                                  const SizedBox(width: 6),
+                                                  Text(
+                                                    (currentItem?.subtitle ??
+                                                            '')
+                                                        .toUpperCase(),
+                                                    style: TextStyle(
+                                                      fontSize: 10,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      letterSpacing: 0.8,
+                                                      color:
+                                                          colors.textSecondary,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 8),
+                                                  Text(
+                                                    currentItem?.title ??
+                                                        'No Active Item',
+                                                    style: TextStyle(
+                                                      fontSize: 14,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      color: colors.textPrimary,
+                                                    ),
+                                                  ),
+                                                ],
                                               ),
-                                              const SizedBox(width: 6),
                                               Text(
-                                                (currentItem?.subtitle ?? '')
-                                                    .toUpperCase(),
+                                                '$totalSlides sections',
                                                 style: TextStyle(
-                                                  fontSize: 10,
-                                                  fontWeight: FontWeight.w800,
-                                                  letterSpacing: 0.8,
+                                                  fontSize: 11,
                                                   color: colors.textSecondary,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 8),
-                                              Text(
-                                                currentItem?.title ??
-                                                    'No Active Item',
-                                                style: TextStyle(
-                                                  fontSize: 14,
-                                                  fontWeight: FontWeight.w800,
-                                                  color: colors.textPrimary,
                                                 ),
                                               ),
                                             ],
                                           ),
-                                          Text(
-                                            '$totalSlides sections',
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              color: colors.textSecondary,
+                                          const SizedBox(height: 14),
+
+                                          // Slide Sequence Cards
+                                          if (currentItem != null &&
+                                              currentItem.slides.isNotEmpty)
+                                            SizedBox(
+                                              height:
+                                                  MediaQuery.of(context)
+                                                      .size
+                                                      .height *
+                                                  0.38,
+                                              child: SlideSequenceList(
+                                                slides: currentItem.slides,
+                                                activeSlideIndex:
+                                                    _activeSlideIndex,
+                                                controller:
+                                                    _formattingController,
+                                                onSlideSelected: _selectSlide,
+                                              ),
                                             ),
+                                          const SizedBox(height: 16),
+
+                                          // 16:9 Presentation Output Monitor (Strictly presentation-only)
+                                          SanctuaryPreviewCanvas(
+                                            slide: currentSlide,
+                                            currentSlideIndex:
+                                                _activeSlideIndex,
+                                            totalSlideCount: totalSlides,
+                                            isBlanked:
+                                                widget.hub.displayState ==
+                                                ScreenDisplayState.blackScreen,
+                                            isEcoMode:
+                                                _settingsController.isEcoMode,
+                                            controller: _formattingController,
+                                            onClearAnnotations:
+                                                _clearAnnotations,
+                                          ),
+                                          const SizedBox(height: 12),
+
+                                          // Playback & Transport Controls
+                                          PlaybackControlBar(
+                                            currentSlideIndex:
+                                                _activeSlideIndex,
+                                            totalSlides: totalSlides,
+                                            isBlanked:
+                                                widget.hub.displayState ==
+                                                ScreenDisplayState.blackScreen,
+                                            onPresent: () {
+                                              final slide = _currentSlide;
+                                              if (slide != null) {
+                                                final nextSlide =
+                                                    _computeNextSlide(
+                                                      _activeItemIndex,
+                                                      _activeSlideIndex,
+                                                    );
+                                                widget.hub.projectSlide(
+                                                  slide,
+                                                  nextSlide: nextSlide,
+                                                );
+                                                ScaffoldMessenger.of(
+                                                  context,
+                                                ).showSnackBar(
+                                                  SnackBar(
+                                                    content: const Text(
+                                                      'Slide taken LIVE on output',
+                                                    ),
+                                                    duration: const Duration(
+                                                      milliseconds: 1500,
+                                                    ),
+                                                    backgroundColor:
+                                                        colors.deepGreen,
+                                                  ),
+                                                );
+                                              }
+                                            },
+                                            onToggleBlank: () {
+                                              final isBlanked =
+                                                  widget.hub.displayState ==
+                                                  ScreenDisplayState
+                                                      .blackScreen;
+                                              widget.hub.setDisplayState(
+                                                isBlanked
+                                                    ? ScreenDisplayState
+                                                          .displayed
+                                                    : ScreenDisplayState
+                                                          .blackScreen,
+                                              );
+                                              setState(() {});
+                                            },
+                                            onStepPrevious: () =>
+                                                _stepSlide(-1),
+                                            onStepNext: () => _stepSlide(1),
+                                          ),
+                                          const SizedBox(height: 14),
+
+                                          // UP NEXT Cue Drawer
+                                          UpNextCueDrawer(
+                                            currentItem: currentItem,
+                                            activeSlideIndex: _activeSlideIndex,
+                                            onAdvanceNext: _advanceNext,
                                           ),
                                         ],
                                       ),
-                                      const SizedBox(height: 14),
-
-                                      // Slide Sequence Cards
-                                      if (currentItem != null &&
-                                          currentItem.slides.isNotEmpty)
-                                        SlideSequenceList(
-                                          slides: currentItem.slides,
-                                          activeSlideIndex: _activeSlideIndex,
-                                          controller: _formattingController,
-                                          onSlideSelected: _selectSlide,
-                                        ),
-                                      const SizedBox(height: 16),
-
-                                      // 16:9 Presentation Output Monitor (Strictly presentation-only)
-                                      SanctuaryPreviewCanvas(
-                                        slide: currentSlide,
-                                        currentSlideIndex: _activeSlideIndex,
-                                        totalSlideCount: totalSlides,
-                                        isBlanked: widget.hub.displayState ==
-                                            ScreenDisplayState.blackScreen,
-                                        isEcoMode: _settingsController.isEcoMode,
-                                        controller: _formattingController,
-                                        onClearAnnotations: _clearAnnotations,
-                                      ),
-                                      const SizedBox(height: 12),
-
-                                      // Playback & Transport Controls
-                                      PlaybackControlBar(
-                                        currentSlideIndex: _activeSlideIndex,
-                                        totalSlides: totalSlides,
-                                        isBlanked: widget.hub.displayState ==
-                                            ScreenDisplayState.blackScreen,
-                                        onPresent: () {
-                                          final slide = _currentSlide;
-                                          if (slide != null) {
-                                            final nextSlide = _computeNextSlide(
-                                                _activeItemIndex, _activeSlideIndex);
-                                            widget.hub.projectSlide(slide,
-                                                nextSlide: nextSlide);
-                                            ScaffoldMessenger.of(context)
-                                                .showSnackBar(
-                                              SnackBar(
-                                                content: const Text(
-                                                  'Slide taken LIVE on output',
-                                                ),
-                                                duration: const Duration(
-                                                  milliseconds: 1500,
-                                                ),
-                                                backgroundColor:
-                                                    colors.deepGreen,
-                                              ),
-                                            );
-                                          }
-                                        },
-                                        onToggleBlank: () {
-                                          final isBlanked =
-                                              widget.hub.displayState ==
-                                                  ScreenDisplayState.blackScreen;
-                                          widget.hub.setDisplayState(
-                                            isBlanked
-                                                ? ScreenDisplayState.displayed
-                                                : ScreenDisplayState.blackScreen,
-                                          );
-                                          setState(() {});
-                                        },
-                                        onStepPrevious: () => _stepSlide(-1),
-                                        onStepNext: () => _stepSlide(1),
-                                      ),
-                                      const SizedBox(height: 14),
-
-                                      // UP NEXT Cue Drawer
-                                      UpNextCueDrawer(
-                                        currentItem: currentItem,
-                                        activeSlideIndex: _activeSlideIndex,
-                                        onAdvanceNext: _advanceNext,
-                                      ),
-                                    ],
-                                  ),
+                                    ),
+                                  ],
                                 ),
-                              ],
+                              ),
                             ),
-                          ),
+                          ],
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ),
-          );
-        },
+                ),
+              );
+            },
+          ),
+        ),
       ),
-    ),
-  ),
-);
+    );
   }
 }
 
