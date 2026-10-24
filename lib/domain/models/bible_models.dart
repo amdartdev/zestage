@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'package:bible_json_db/bible_db.dart' hide CanonicalBookInfo;
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 
 /// Lightweight metadata representing a Bible version in the catalog.
 @immutable
@@ -113,6 +115,26 @@ class BibleMetadata {
               : DateTime.now()),
     );
   }
+
+  /// Converts a [BibleVersionInfo] from bible_json_db into a [BibleMetadata].
+  factory BibleMetadata.fromVersionInfo(BibleVersionInfo info, {bool? isInstalled}) {
+    return BibleMetadata(
+      id: info.id,
+      abbreviation: info.abbreviation,
+      name: info.name,
+      language: info.language,
+      languageName: info.languageName,
+      copyright: info.copyright,
+      publisher: info.publisher,
+      filePath: info.filePath,
+      fileHash: info.fileHash,
+      fileSize: info.fileSize,
+      verseCount: info.verseCount,
+      isInstalled: isInstalled ?? info.isInstalled,
+      downloadUrl: info.downloadUrl,
+      updatedAt: info.updatedAt,
+    );
+  }
 }
 
 /// Represents a single Bible verse.
@@ -164,6 +186,33 @@ class BibleVerseItem {
       text: json['text'] as String,
     );
   }
+
+  /// Converts this [BibleVerseItem] into a bible_json_db [BibleVerse].
+  BibleVerse toDbVerse() => BibleVerse(
+        id: id,
+        translationId: translationId,
+        versionAbbreviation: translationAbbrev,
+        bookNumber: bookNumber,
+        canonicalBook: bookName,
+        displayBookName: bookName,
+        chapter: chapter,
+        verse: verse,
+        text: text,
+      );
+}
+
+/// Extension bridge to convert bible_json_db [BibleVerse] to VidPsalm [BibleVerseItem].
+extension BibleVerseBridge on BibleVerse {
+  BibleVerseItem toVerseItem() => BibleVerseItem(
+        id: id,
+        translationId: translationId,
+        translationAbbrev: versionAbbreviation,
+        bookNumber: bookNumber,
+        bookName: displayBookName,
+        chapter: chapter,
+        verse: verse,
+        text: text,
+      );
 }
 
 /// Represents a single book in a physical Bible version file.
@@ -437,7 +486,40 @@ class BibleVersion {
     });
   }
 
+  /// Instantiates a [BibleVersion] directly from a [LoadedBibleVersion] in bible_json_db.
+  factory BibleVersion.fromLoaded(LoadedBibleVersion loaded, {String filePath = ''}) {
+    final bookList = <BibleBookData>[];
+    for (final entry in loaded.books.entries) {
+      final canonicalName = entry.key;
+      final bookNum = CanonicalBibleBooks.resolveBookNumber(canonicalName) ??
+          kCanonicalBookByName[canonicalName]?.number ??
+          1;
+      final abbr = CanonicalBibleBooks.getBookAbbreviation(bookNum);
+      bookList.add(BibleBookData(
+        bookNumber: bookNum,
+        name: loaded.info.displayBookName(canonicalName),
+        abbreviation: abbr,
+        chapters: entry.value,
+      ));
+    }
+    return BibleVersion(
+      id: loaded.info.id,
+      abbreviation: loaded.info.abbreviation,
+      name: loaded.info.name,
+      language: loaded.info.language,
+      languageName: loaded.info.languageName,
+      copyright: loaded.info.copyright,
+      publisher: loaded.info.publisher,
+      filePath: filePath.isNotEmpty ? filePath : (loaded.info.filePath ?? ''),
+      fileHash: loaded.info.fileHash,
+      schemaVersion: 1,
+      books: bookList,
+    );
+  }
+
   /// Deserializes a physical Bible version file with cryptographic integrity check.
+  /// Supports both VidPsalm envelope format (`{ id, abbreviation, books: [...] }`)
+  /// and flat canonical book format (`{ "Genesis": { "1": { "1": "..." } } }`).
   factory BibleVersion.fromRawJson(
     String rawJson, {
     String filePath = '',
@@ -457,19 +539,53 @@ class BibleVersion {
       throw const FormatException('Invalid Bible JSON format: expected JSON object');
     }
 
-    final rawBooks = (data['books'] as List<dynamic>?) ?? [];
-    if (rawBooks.isEmpty) {
-      throw const FormatException('Corrupted Bible file: no books found');
+    final List<BibleBookData> books;
+    final rawBooks = data['books'] as List<dynamic>?;
+
+    if (rawBooks != null && rawBooks.isNotEmpty) {
+      // 1. VidPsalm Envelope format
+      books = rawBooks
+          .map((b) => BibleBookData.fromJson(b as Map<String, dynamic>))
+          .toList();
+    } else {
+      // 2. Flat format { "Genesis": { "1": { "1": "..." } } }
+      books = [];
+      data.forEach((bookKey, chaptersMap) {
+        if (chaptersMap is Map) {
+          final bookNum = CanonicalBibleBooks.resolveBookNumber(bookKey) ??
+              kCanonicalBookByName[bookKey]?.number ??
+              (books.length + 1);
+          final parsedChapters = <int, Map<int, String>>{};
+          chaptersMap.forEach((chapK, verseMap) {
+            final chapNum = int.tryParse(chapK.toString()) ?? 1;
+            final parsedVerses = <int, String>{};
+            if (verseMap is Map) {
+              verseMap.forEach((vK, vTxt) {
+                final vNum = int.tryParse(vK.toString()) ?? 1;
+                parsedVerses[vNum] = vTxt.toString();
+              });
+            }
+            parsedChapters[chapNum] = parsedVerses;
+          });
+          books.add(BibleBookData(
+            bookNumber: bookNum,
+            name: bookKey,
+            abbreviation: CanonicalBibleBooks.getBookAbbreviation(bookNum),
+            chapters: parsedChapters,
+          ));
+        }
+      });
+
+      if (books.isEmpty) {
+        throw const FormatException('Corrupted Bible file: no books found');
+      }
     }
 
-    final books = rawBooks
-        .map((b) => BibleBookData.fromJson(b as Map<String, dynamic>))
-        .toList();
-
+    final fileBaseName = filePath.isNotEmpty ? p.basenameWithoutExtension(filePath) : 'bible';
     return BibleVersion(
-      id: data['id'] as String? ?? 'bible',
-      abbreviation: data['abbreviation'] as String? ?? 'BBL',
-      name: data['name'] as String? ?? 'Bible',
+      id: data['id'] as String? ?? fileBaseName.toLowerCase(),
+      abbreviation: data['abbreviation'] as String? ?? fileBaseName.toUpperCase(),
+      name: data['name'] as String? ?? fileBaseName,
       language: data['language'] as String? ?? 'en',
       languageName: data['languageName'] as String? ??
           (data['language_name'] as String? ?? 'English'),
@@ -682,6 +798,11 @@ abstract final class CanonicalBibleBooks {
   /// Returns canonical name by book number.
   static String? getBookName(int bookNumber) {
     return _booksByNumber[bookNumber]?.name;
+  }
+
+  /// Returns canonical abbreviation for [bookNumber].
+  static String getBookAbbreviation(int bookNumber) {
+    return _booksByNumber[bookNumber]?.abbrev ?? 'Bk';
   }
 
   /// Returns canonical chapter count for [bookNumber].

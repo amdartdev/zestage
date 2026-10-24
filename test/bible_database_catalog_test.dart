@@ -20,6 +20,7 @@ void main() {
     await bibleService.initialize(
       customDirectory: tempDir,
       database: database,
+      connectRepository: false,
     );
   });
 

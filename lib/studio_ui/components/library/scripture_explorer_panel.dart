@@ -65,7 +65,10 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
   }
 
   void _autoSyncSearchReference(String query) {
-    final parsed = SmartSearchParser.parse(query);
+    final parsed = SmartSearchParser.parse(
+      query,
+      referenceParser: widget.bibleService?.referenceParser,
+    );
     if (parsed.type == SearchIntentType.scriptureReference && parsed.bookNumber != null) {
       final book = CanonicalBibleBooks.allBooks.firstWhere(
         (b) => b.number == parsed.bookNumber,

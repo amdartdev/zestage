@@ -46,6 +46,8 @@ dependencies:
   screen_retriever: ^0.3.0
   window_manager: ^0.2.3
   crypto: ^3.0.3
+  bible_json_db:
+    path: ../bible-db/Bible-json-main
 
 dev_dependencies:
   flutter_test:
