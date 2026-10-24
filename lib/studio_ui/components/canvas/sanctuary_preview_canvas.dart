@@ -16,6 +16,7 @@ class SanctuaryPreviewCanvas extends StatelessWidget {
   final bool isEcoMode;
   final SlideFormattingController controller;
   final VoidCallback? onClearAnnotations;
+  final double? aspectRatio;
 
   const SanctuaryPreviewCanvas({
     super.key,
@@ -26,6 +27,7 @@ class SanctuaryPreviewCanvas extends StatelessWidget {
     this.isEcoMode = false,
     required this.controller,
     this.onClearAnnotations,
+    this.aspectRatio = 16 / 9,
   });
 
   @override
@@ -80,9 +82,7 @@ class SanctuaryPreviewCanvas extends StatelessWidget {
           );
         }).toList();
 
-        return AspectRatio(
-          aspectRatio: 16 / 9,
-          child: Container(
+        final canvasContainer = Container(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
               gradient: RadialGradient(
@@ -249,46 +249,85 @@ class SanctuaryPreviewCanvas extends StatelessWidget {
                           ],
                         ],
                       ),
-                      if (slide != null && slide!.annotations.isNotEmpty)
-                        InkWell(
-                          onTap: onClearAnnotations,
-                          borderRadius: BorderRadius.circular(6),
-                          child: Container(
+                      Row(
+                        children: [
+                          if (slide != null && slide!.annotations.isNotEmpty) ...[
+                            InkWell(
+                              onTap: onClearAnnotations,
+                              borderRadius: BorderRadius.circular(6),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: colors.emergencyRed.withValues(
+                                    alpha: 0.2,
+                                  ),
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                    color: colors.emergencyRed.withValues(
+                                      alpha: 0.5,
+                                    ),
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Icons.layers_clear_rounded,
+                                      size: 11,
+                                      color: colors.emergencyRed,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      'Clear Annotations',
+                                      style: TextStyle(
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.bold,
+                                        color: colors.emergencyRed,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 8,
                               vertical: 3,
                             ),
                             decoration: BoxDecoration(
-                              color: colors.emergencyRed.withValues(
-                                alpha: 0.2,
-                              ),
-                              borderRadius: BorderRadius.circular(6),
+                              color: Colors.black.withValues(alpha: 0.4),
+                              borderRadius: BorderRadius.circular(4),
                               border: Border.all(
-                                color: colors.emergencyRed.withValues(
-                                  alpha: 0.5,
-                                ),
+                                color: Colors.white.withValues(alpha: 0.05),
                               ),
                             ),
                             child: Row(
+                              mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(
-                                  Icons.layers_clear_rounded,
-                                  size: 11,
-                                  color: colors.emergencyRed,
+                                  Icons.circle,
+                                  size: 5,
+                                  color: colors.lime,
                                 ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  'Clear Annotations',
+                                const SizedBox(width: 5),
+                                const Text(
+                                  '1920 × 1080',
                                   style: TextStyle(
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.bold,
-                                    color: colors.emergencyRed,
+                                    fontFamily: 'monospace',
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w500,
+                                    color: Color(0xB36EE7B7),
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                        ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
@@ -332,8 +371,11 @@ class SanctuaryPreviewCanvas extends StatelessWidget {
                   ),
               ],
             ),
-          ),
-        );
+          );
+
+        return aspectRatio != null
+            ? AspectRatio(aspectRatio: aspectRatio!, child: canvasContainer)
+            : canvasContainer;
       },
     );
   }

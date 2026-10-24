@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/studio_theme.dart';
 
-/// Transport strip located under the preview canvas for real-time presentation control.
+/// Tactile playback actions card for presentation trigger, blackout blank,
+/// clear formatting, and slide stepper navigation.
 class PlaybackControlBar extends StatelessWidget {
   final int currentSlideIndex;
   final int totalSlides;
@@ -10,6 +11,7 @@ class PlaybackControlBar extends StatelessWidget {
   final VoidCallback onToggleBlank;
   final VoidCallback onStepPrevious;
   final VoidCallback onStepNext;
+  final VoidCallback? onClear;
   final String resolutionText;
 
   const PlaybackControlBar({
@@ -21,6 +23,7 @@ class PlaybackControlBar extends StatelessWidget {
     required this.onToggleBlank,
     required this.onStepPrevious,
     required this.onStepNext,
+    this.onClear,
     this.resolutionText = '1920 × 1080',
   });
 
@@ -28,157 +31,230 @@ class PlaybackControlBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.studioColors;
 
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        // Left: Present & Blank Buttons
-        Row(
-          children: [
-            ElevatedButton.icon(
-              onPressed: onPresent,
-              icon: Icon(
-                Icons.play_arrow_rounded,
-                size: 16,
-                color: colors.lime,
-              ),
-              label: Text(
-                'Present',
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.bold,
-                  color: colors.lime,
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: colors.card,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: colors.borderLight),
+        boxShadow: [
+          BoxShadow(
+            color: colors.isDark
+                ? Colors.black.withValues(alpha: 0.25)
+                : Colors.black.withValues(alpha: 0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Top Row: Present, Blank, and Clear action buttons
+          Row(
+            children: [
+              // Present Live Trigger
+              Expanded(
+                flex: 4,
+                child: ElevatedButton.icon(
+                  onPressed: onPresent,
+                  icon: Icon(
+                    Icons.play_arrow_rounded,
+                    size: 15,
+                    color: colors.lime,
+                  ),
+                  label: Text(
+                    'Present',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: colors.lime,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.clip,
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: colors.deepGreen,
+                    side: BorderSide(
+                      color: colors.lime.withValues(alpha: 0.4),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 6,
+                    ),
+                    visualDensity: VisualDensity.compact,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    elevation: 0,
+                  ),
                 ),
               ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: colors.deepGreen,
-                side: BorderSide(
-                  color: colors.lime.withValues(alpha: 0.4),
-                ),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            OutlinedButton(
-              onPressed: onToggleBlank,
-              style: OutlinedButton.styleFrom(
-                backgroundColor: isBlanked
-                    ? colors.emergencyRed.withValues(alpha: 0.2)
-                    : colors.card,
-                side: BorderSide(
-                  color: isBlanked
-                      ? colors.emergencyRed
-                      : colors.borderLight,
-                ),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
+              const SizedBox(width: 6),
+
+              // Blank Screen Output Toggle
+              Expanded(
+                flex: 3,
+                child: OutlinedButton(
+                  onPressed: onToggleBlank,
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: isBlanked
+                        ? colors.emergencyRed.withValues(alpha: 0.2)
+                        : (colors.isDark ? colors.subPanel : Colors.white),
+                    side: BorderSide(
                       color: isBlanked
                           ? colors.emergencyRed
-                          : colors.textSecondary,
-                      borderRadius: BorderRadius.circular(2),
+                          : colors.borderLight,
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 6,
+                    ),
+                    visualDensity: VisualDensity.compact,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
                     ),
                   ),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Blank',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: isBlanked
-                          ? colors.emergencyRed
-                          : colors.textPrimary,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: isBlanked
+                              ? colors.emergencyRed
+                              : colors.textPrimary,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Blank',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: isBlanked
+                              ? colors.emergencyRed
+                              : colors.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+
+              // Clear Annotations / Output Text
+              Expanded(
+                flex: 3,
+                child: OutlinedButton(
+                  onPressed: onClear,
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor:
+                        colors.isDark ? colors.subPanel : Colors.white,
+                    side: BorderSide(color: colors.borderLight),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 6,
                     ),
+                    visualDensity: VisualDensity.compact,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.close_rounded,
+                        size: 13,
+                        color: colors.textSecondary,
+                      ),
+                      const SizedBox(width: 3),
+                      Text(
+                        'Clear',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: colors.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 6),
+          Divider(
+            height: 1,
+            thickness: 1,
+            color: colors.borderLight.withValues(alpha: 0.6),
+          ),
+          const SizedBox(height: 6),
+
+          // Bottom Row: Stepper Controls (Slide X of Y, Previous / Next chevron triggers)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Slide ${currentSlideIndex + 1} of $totalSlides',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: colors.textPrimary,
+                ),
+              ),
+              Row(
+                children: [
+                  IconButton(
+                    onPressed: onStepPrevious,
+                    icon: Icon(
+                      Icons.chevron_left_rounded,
+                      size: 18,
+                      color: colors.textPrimary,
+                    ),
+                    style: IconButton.styleFrom(
+                      backgroundColor: colors.subPanel,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(6),
+                        side: BorderSide(color: colors.borderLight),
+                      ),
+                      padding: const EdgeInsets.all(4),
+                      minimumSize: const Size(28, 28),
+                    ),
+                    tooltip: 'Previous Slide (←)',
+                  ),
+                  const SizedBox(width: 6),
+                  IconButton(
+                    onPressed: onStepNext,
+                    icon: Icon(
+                      Icons.chevron_right_rounded,
+                      size: 18,
+                      color: colors.textPrimary,
+                    ),
+                    style: IconButton.styleFrom(
+                      backgroundColor: colors.subPanel,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(6),
+                        side: BorderSide(color: colors.borderLight),
+                      ),
+                      padding: const EdgeInsets.all(4),
+                      minimumSize: const Size(28, 28),
+                    ),
+                    tooltip: 'Next Slide (→)',
                   ),
                 ],
               ),
-            ),
-          ],
-        ),
-
-        // Center: Stepper Controls
-        Row(
-          children: [
-            IconButton(
-              onPressed: onStepPrevious,
-              icon: Icon(
-                Icons.chevron_left_rounded,
-                size: 20,
-                color: colors.textPrimary,
-              ),
-              style: IconButton.styleFrom(
-                backgroundColor: colors.card,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(6),
-                  side: BorderSide(color: colors.borderLight),
-                ),
-                padding: const EdgeInsets.all(4),
-              ),
-              tooltip: 'Previous Slide (←)',
-            ),
-            const SizedBox(width: 10),
-            Text(
-              'Slide ${currentSlideIndex + 1} of $totalSlides',
-              style: TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: colors.textPrimary,
-              ),
-            ),
-            const SizedBox(width: 10),
-            IconButton(
-              onPressed: onStepNext,
-              icon: Icon(
-                Icons.chevron_right_rounded,
-                size: 20,
-                color: colors.textPrimary,
-              ),
-              style: IconButton.styleFrom(
-                backgroundColor: colors.card,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(6),
-                  side: BorderSide(color: colors.borderLight),
-                ),
-                padding: const EdgeInsets.all(4),
-              ),
-              tooltip: 'Next Slide (→)',
-            ),
-          ],
-        ),
-
-        // Right: Resolution Indicator
-        Row(
-          children: [
-            Icon(Icons.circle, size: 6, color: colors.lime),
-            const SizedBox(width: 6),
-            Text(
-              resolutionText,
-              style: TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 11,
-                color: colors.textSecondary,
-              ),
-            ),
-          ],
-        ),
-      ],
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

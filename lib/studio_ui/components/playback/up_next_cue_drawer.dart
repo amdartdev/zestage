@@ -32,57 +32,74 @@ class UpNextCueDrawer extends StatelessWidget {
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: colors.card,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: colors.borderLight),
+        boxShadow: [
+          BoxShadow(
+            color: colors.isDark
+                ? Colors.black.withValues(alpha: 0.25)
+                : Colors.black.withValues(alpha: 0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: Row(
         children: [
-          // Thumbnail Preview
+          // Mini Thumbnail Preview
           Container(
-            width: 70,
-            height: 40,
+            width: 58,
+            height: 38,
             decoration: BoxDecoration(
-              color: colors.subPanel,
+              color: colors.isDark
+                  ? const Color(0xFF0A2014)
+                  : const Color(0xFF253F2C),
               borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: colors.borderLight),
+              border: Border.all(
+                color: colors.isDark
+                    ? const Color(0xFF1E4830)
+                    : const Color(0xFF3B5B43),
+              ),
             ),
             padding: const EdgeInsets.all(4),
             child: Center(
               child: Text(
                 upNextThumbText,
-                style: TextStyle(
-                  fontSize: 7.5,
-                  color: colors.textMuted,
+                style: const TextStyle(
+                  fontSize: 7,
+                  color: Colors.white70,
                   height: 1.1,
                 ),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
               ),
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
 
-          // Label & Title
+          // Label, Title & Subtitle
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
                   'UP NEXT',
                   style: TextStyle(
-                    fontSize: 9.5,
+                    fontSize: 9,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 0.8,
-                    color: colors.lime,
+                    color: colors.textSecondary,
                   ),
                 ),
                 Text(
                   upNextTitle,
                   style: TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.bold,
                     color: colors.textPrimary,
                   ),
@@ -100,22 +117,41 @@ class UpNextCueDrawer extends StatelessWidget {
             ),
           ),
 
-          // Fast Forward Action Button
-          IconButton(
+          // Next Cue Advance Button (with ⌘→ shortcut badge)
+          OutlinedButton(
             onPressed: onAdvanceNext,
-            icon: Icon(
-              Icons.fast_forward_rounded,
-              color: colors.lime,
-              size: 20,
-            ),
-            style: IconButton.styleFrom(
-              backgroundColor: colors.deepGreen,
+            style: OutlinedButton.styleFrom(
+              backgroundColor: colors.subPanel,
+              side: BorderSide(color: colors.borderLight),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              visualDensity: VisualDensity.compact,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(8),
-                side: BorderSide(color: colors.deepGreenBorder),
               ),
+              minimumSize: const Size(60, 32),
             ),
-            tooltip: 'Advance to Next Cue',
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Next',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: colors.textPrimary,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  '⌘→',
+                  style: TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 9.5,
+                    color: colors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),

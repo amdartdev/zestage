@@ -6,7 +6,7 @@ import '../../controllers/slide_formatting_controller.dart';
 import '../toolbar/slide_formatting_toolbar.dart';
 
 /// Workspace header bar displaying output status, Stage/Slides view modes,
-/// and hosting the [SlideFormattingToolbar].
+/// active item subheader, and hosting the [SlideFormattingToolbar].
 class WorkspaceHeader extends StatelessWidget {
   final int viewMode;
   final ValueChanged<int> onViewModeChanged;
@@ -16,6 +16,9 @@ class WorkspaceHeader extends StatelessWidget {
   final void Function(List<VerseAnnotation> annotations)? onAnnotationsUpdated;
   final VoidCallback onClearSelectionFormatting;
   final VoidCallback? onSettingsPressed;
+  final String? currentItemTitle;
+  final String? currentItemSubtitle;
+  final int? totalSlides;
 
   const WorkspaceHeader({
     super.key,
@@ -27,6 +30,9 @@ class WorkspaceHeader extends StatelessWidget {
     this.onAnnotationsUpdated,
     required this.onClearSelectionFormatting,
     this.onSettingsPressed,
+    this.currentItemTitle,
+    this.currentItemSubtitle,
+    this.totalSlides,
   });
 
   @override
@@ -40,7 +46,9 @@ class WorkspaceHeader extends StatelessWidget {
         border: Border(bottom: BorderSide(color: colors.border)),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // Row 1: OUTPUT 1 • Sanctuary display & View Mode Toggles
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -115,7 +123,65 @@ class WorkspaceHeader extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+
+          // Row 2: Active Item Subheader (Song/Scripture Title & Sections)
+          if (currentItemTitle != null) ...[
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.music_note_rounded,
+                      size: 15,
+                      color: colors.lime,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      (currentItemSubtitle ?? 'SONG').toUpperCase(),
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.8,
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      currentItemTitle!,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+                Row(
+                  children: [
+                    Text(
+                      '${totalSlides ?? 0} sections',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Icon(
+                      Icons.more_horiz,
+                      size: 16,
+                      color: colors.textSecondary,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+
+          const SizedBox(height: 10),
+
+          // Row 3: Formatting Toolbar
           SlideFormattingToolbar(
             controller: controller,
             onResetSlideFormatting: onResetSlideFormatting,
