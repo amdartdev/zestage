@@ -918,4 +918,97 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+
+  testWidgets('Library direct preview flow: tap library item previews without adding to service plan, tap slide card takes it live, and add button adds to service plan',
+      (tester) async {
+    tester.view.physicalSize = const Size(1600, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final tempDir = Directory.systemTemp.createTempSync('widget_test_preview_flow_');
+    addTearDown(() {
+      try {
+        if (tempDir.existsSync()) {
+          tempDir.deleteSync(recursive: true);
+        }
+      } catch (_) {}
+    });
+
+    final bibleSvc = BibleService();
+    await tester.runAsync(() async {
+      await bibleSvc.initialize(customDirectory: tempDir);
+    });
+
+    final db = AppDatabase.inMemory();
+    addTearDown(db.close);
+
+    final repo = LibraryRepository(database: db, bibleService: bibleSvc);
+    final playlist = ServicePlaylist();
+
+    final hub = BroadcastHub(
+      initialSlide: const ProjectionSlide(
+        id: 'initial',
+        category: SlideCategory.custom,
+        header: 'Welcome',
+        body: 'Welcome to church',
+        footer: '',
+      ),
+    );
+
+    await tester.pumpWidget(
+      ZestageStudioApp(
+        hub: hub,
+        repository: repo,
+        bibleService: bibleSvc,
+        playlist: playlist,
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final initialPlaylistCount = playlist.items.length;
+    expect(initialPlaylistCount, greaterThan(0));
+
+    // Find and tap a song in the library (e.g. "Amazing Grace" in songs list)
+    final songTile = find.text('Amazing Grace');
+    expect(songTile, findsOneWidget);
+
+    // Tap the song tile directly
+    await tester.tap(songTile);
+    await tester.pump(const Duration(milliseconds: 100));
+
+    // 1. Verify item did NOT get added to the service plan
+    expect(playlist.items.length, equals(initialPlaylistCount));
+
+    // 2. Verify workspace header shows the previewed item and LIBRARY PREVIEW badge
+    expect(find.text('LIBRARY PREVIEW'), findsOneWidget);
+    expect(find.text('Add to Service'), findsOneWidget);
+
+    // 3. Output display (hub.liveSlide) has NOT changed yet (still initial or previous slide)
+    expect(hub.liveSlide.id, isNot(contains('amazing_grace')));
+
+    // 4. Now tap a verse slide card in the sequence list to take it live
+    final firstVerseFinder = find.textContaining('How sweet the sound');
+    expect(firstVerseFinder, findsWidgets);
+    await tester.tap(find.text('01').first);
+    await tester.pump(const Duration(milliseconds: 100));
+
+    // Verify the slide is now taken LIVE on the output screen
+    expect(ChordParser.stripChords(hub.liveSlide.body), contains('How sweet the sound'));
+
+    // 5. Click "Add to Service" button in the WorkspaceHeader
+    final addToServiceBtn = find.text('Add to Service');
+    expect(addToServiceBtn, findsOneWidget);
+    await tester.tap(addToServiceBtn);
+    await tester.pump(const Duration(milliseconds: 100));
+
+    // Verify it was added to the Service Plan
+    expect(playlist.items.length, equals(initialPlaylistCount + 1));
+    expect(playlist.items.last.title, equals('Amazing Grace'));
+    // And badge is no longer in standalone preview
+    expect(find.text('LIBRARY PREVIEW'), findsNothing);
+
+    // Clean unmount
+    await tester.pumpWidget(const SizedBox());
+  });
 }
+
