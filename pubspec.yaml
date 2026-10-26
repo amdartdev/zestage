@@ -46,6 +46,7 @@ dependencies:
   screen_retriever: ^0.3.0
   window_manager: ^0.2.3
   crypto: ^3.0.3
+  ffi: ^2.1.4
 
 dev_dependencies:
   flutter_test:

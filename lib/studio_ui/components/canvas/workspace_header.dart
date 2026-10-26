@@ -21,6 +21,8 @@ class WorkspaceHeader extends StatelessWidget {
   final int? totalSlides;
   final bool isStandalonePreview;
   final VoidCallback? onAddToServicePlan;
+  final bool isNdiActive;
+  final VoidCallback? onToggleNdi;
 
   const WorkspaceHeader({
     super.key,
@@ -37,6 +39,8 @@ class WorkspaceHeader extends StatelessWidget {
     this.totalSlides,
     this.isStandalonePreview = false,
     this.onAddToServicePlan,
+    this.isNdiActive = false,
+    this.onToggleNdi,
   });
 
   @override
@@ -106,6 +110,70 @@ class WorkspaceHeader extends StatelessWidget {
                       ],
                     ),
                   ),
+                  if (onToggleNdi != null) ...[
+                    const SizedBox(width: 8),
+                    Tooltip(
+                      message: isNdiActive
+                          ? 'NDI Output Active (Click to toggle)'
+                          : 'NDI Output Dormant (Click to enable)',
+                      child: InkWell(
+                        onTap: onToggleNdi,
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isNdiActive
+                                ? colors.lime.withValues(alpha: 0.15)
+                                : colors.card,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: isNdiActive
+                                  ? colors.lime.withValues(alpha: 0.5)
+                                  : colors.borderLight,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.podcasts_rounded,
+                                size: 13,
+                                color: isNdiActive
+                                    ? colors.lime
+                                    : colors.textSecondary,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'NDI',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                  letterSpacing: 0.5,
+                                  color: isNdiActive
+                                      ? colors.lime
+                                      : colors.textSecondary,
+                                ),
+                              ),
+                              if (isNdiActive) ...[
+                                const SizedBox(width: 5),
+                                Container(
+                                  width: 5,
+                                  height: 5,
+                                  decoration: BoxDecoration(
+                                    color: colors.lime,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(width: 8),
                   IconButton(
                     onPressed: onSettingsPressed ?? () {},

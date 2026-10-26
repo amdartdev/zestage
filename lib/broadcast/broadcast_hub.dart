@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
+
 import '../domain/models/projection_slide.dart';
 import '../domain/models/verse_annotation.dart';
+import 'ndi/ndi_sender_service.dart';
 import 'server/local_broadcast_server.dart';
 
 /// Central broadcast state controller driving the Main Projector, Stage View,
@@ -14,12 +16,18 @@ class BroadcastHub extends ChangeNotifier {
   bool _obsServerEnabled = true;
   bool _lowSpecEcoMode = false;
   final LocalBroadcastServer _server;
+  final NdiSenderService _ndiSender;
 
   BroadcastHub({
     required ProjectionSlide initialSlide,
     LocalBroadcastServer? server,
+    NdiSenderService? ndiSender,
   })  : _liveSlide = initialSlide,
-        _server = server ?? LocalBroadcastServer();
+        _server = server ?? LocalBroadcastServer(),
+        _ndiSender = ndiSender ?? NdiSenderService();
+
+  /// NDI sender service transmitting frames over local network.
+  NdiSenderService get ndiSender => _ndiSender;
 
   /// Embedded HTTP & WebSocket server instance.
   LocalBroadcastServer get server => _server;
@@ -204,9 +212,37 @@ class BroadcastHub extends ChangeNotifier {
     notifyListeners();
   }
 
-  void toggleNdiOutput() {
-    _ndiOutputEnabled = !_ndiOutputEnabled;
-    notifyListeners();
+  /// Enables or disables the live NDI video output stream.
+  Future<bool> setNdiOutputEnabled(
+    bool enabled, {
+    String? sourceName,
+    NdiVideoConfig? config,
+  }) async {
+    _ndiOutputEnabled = enabled;
+    if (enabled) {
+      final ok = await _ndiSender.start(
+        sourceName: sourceName,
+        config: config,
+      );
+      notifyListeners();
+      return ok;
+    } else {
+      await _ndiSender.stop();
+      notifyListeners();
+      return true;
+    }
+  }
+
+  /// Toggles NDI video broadcast on/off.
+  Future<void> toggleNdiOutput({
+    String? sourceName,
+    NdiVideoConfig? config,
+  }) async {
+    await setNdiOutputEnabled(
+      !_ndiOutputEnabled,
+      sourceName: sourceName,
+      config: config,
+    );
   }
 
   void toggleObsServer() {
@@ -227,6 +263,7 @@ class BroadcastHub extends ChangeNotifier {
   @override
   void dispose() {
     _server.stop();
+    _ndiSender.dispose();
     super.dispose();
   }
 }

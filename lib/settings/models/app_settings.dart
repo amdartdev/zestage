@@ -28,6 +28,10 @@ class AppSettings {
   final bool autoStartBroadcastServer;
   final bool ndiEnabled;
   final String ndiSourceName;
+  final String ndiOutputMode; // 'fullScreen' or 'transparentLowerThird'
+  final int ndiResolutionWidth;
+  final int ndiResolutionHeight;
+  final int ndiFrameRate;
 
   // Presentation & Typography Defaults (Milestone 1 & 2)
   final String defaultFontFamily;
@@ -53,6 +57,10 @@ class AppSettings {
     this.autoStartBroadcastServer = true,
     this.ndiEnabled = false,
     this.ndiSourceName = 'Zestage (Live Output)',
+    this.ndiOutputMode = 'fullScreen',
+    this.ndiResolutionWidth = 1920,
+    this.ndiResolutionHeight = 1080,
+    this.ndiFrameRate = 60,
     this.defaultFontFamily = 'Cormorant Garamond',
     this.defaultFontSize = 32.0,
     this.defaultShaderPreset = 'aurora',
@@ -90,6 +98,10 @@ class AppSettings {
     bool? autoStartBroadcastServer,
     bool? ndiEnabled,
     String? ndiSourceName,
+    String? ndiOutputMode,
+    int? ndiResolutionWidth,
+    int? ndiResolutionHeight,
+    int? ndiFrameRate,
     String? defaultFontFamily,
     double? defaultFontSize,
     String? defaultShaderPreset,
@@ -117,6 +129,10 @@ class AppSettings {
           autoStartBroadcastServer ?? this.autoStartBroadcastServer,
       ndiEnabled: ndiEnabled ?? this.ndiEnabled,
       ndiSourceName: ndiSourceName ?? this.ndiSourceName,
+      ndiOutputMode: ndiOutputMode ?? this.ndiOutputMode,
+      ndiResolutionWidth: ndiResolutionWidth ?? this.ndiResolutionWidth,
+      ndiResolutionHeight: ndiResolutionHeight ?? this.ndiResolutionHeight,
+      ndiFrameRate: ndiFrameRate ?? this.ndiFrameRate,
       defaultFontFamily: defaultFontFamily ?? this.defaultFontFamily,
       defaultFontSize: defaultFontSize ?? this.defaultFontSize,
       defaultShaderPreset: defaultShaderPreset ?? this.defaultShaderPreset,
@@ -143,6 +159,10 @@ class AppSettings {
       'autoStartBroadcastServer': autoStartBroadcastServer,
       'ndiEnabled': ndiEnabled,
       'ndiSourceName': ndiSourceName,
+      'ndiOutputMode': ndiOutputMode,
+      'ndiResolutionWidth': ndiResolutionWidth,
+      'ndiResolutionHeight': ndiResolutionHeight,
+      'ndiFrameRate': ndiFrameRate,
       'defaultFontFamily': defaultFontFamily,
       'defaultFontSize': defaultFontSize,
       'defaultShaderPreset': defaultShaderPreset,
@@ -172,6 +192,10 @@ class AppSettings {
       ndiEnabled: json['ndiEnabled'] as bool? ?? false,
       ndiSourceName:
           json['ndiSourceName'] as String? ?? 'Zestage (Live Output)',
+      ndiOutputMode: json['ndiOutputMode'] as String? ?? 'fullScreen',
+      ndiResolutionWidth: json['ndiResolutionWidth'] as int? ?? 1920,
+      ndiResolutionHeight: json['ndiResolutionHeight'] as int? ?? 1080,
+      ndiFrameRate: json['ndiFrameRate'] as int? ?? 60,
       defaultFontFamily:
           json['defaultFontFamily'] as String? ?? 'Cormorant Garamond',
       defaultFontSize:

@@ -128,6 +128,32 @@ class SettingsController extends ChangeNotifier {
     await setThemeMode(next);
   }
 
+  /// Toggles NDI output stream.
+  Future<void> toggleNdiOutput() async {
+    await updateSettings(_settings.copyWith(
+      ndiEnabled: !_settings.ndiEnabled,
+    ));
+  }
+
+  /// Updates NDI broadcast settings.
+  Future<void> setNdiConfig({
+    bool? enabled,
+    String? sourceName,
+    String? outputMode,
+    int? resolutionWidth,
+    int? resolutionHeight,
+    int? frameRate,
+  }) async {
+    await updateSettings(_settings.copyWith(
+      ndiEnabled: enabled,
+      ndiSourceName: sourceName,
+      ndiOutputMode: outputMode,
+      ndiResolutionWidth: resolutionWidth,
+      ndiResolutionHeight: resolutionHeight,
+      ndiFrameRate: frameRate,
+    ));
+  }
+
   /// Resets all settings to factory defaults.
   Future<void> resetToDefaults() async {
     await updateSettings(AppSettings.defaults);
