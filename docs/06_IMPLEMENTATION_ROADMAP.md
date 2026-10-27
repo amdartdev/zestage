@@ -74,9 +74,9 @@
 **Goal:** Package ultra-lightweight installers (`~25–30 MB`) for Windows, Linux, and macOS.
 
 ### Deliverables
-- [ ] Configure release build flags (`--split-debug-info`, tree-shaking icons, stripped native symbols).
-- [ ] Set up packaging scripts for:
+- [x] Configure release build flags (`--split-debug-info`, tree-shaking icons, stripped native symbols).
+- [x] Set up packaging scripts for:
   - **Windows:** InnoSetup `.exe` / `.msix` installer + portable `.zip`.
   - **Linux:** `.AppImage`, `.deb`, and Flatpak (leveraging system `libmpv`).
   - **macOS:** Universal `.dmg` bundle (`arm64` + `x86_64`).
-- [ ] Automated performance benchmark suite verifying `<2ms` FTS5 search and `<150 MB` idle RAM.
+- [x] Automated performance benchmark suite verifying `<2ms` FTS5 search and `<150 MB` idle RAM.

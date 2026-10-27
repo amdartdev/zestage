@@ -1,0 +1,17 @@
+[Desktop Entry]
+Name=Zestage Studio
+Comment=Modern worship presentation software with NDI broadcast streaming and interactive verse emphasis
+GenericName=Worship & Scripture Presentation
+Exec=zestage %F
+Icon=zestage
+Terminal=false
+Type=Application
+Categories=AudioVideo;Video;Presentation;Utility;
+Keywords=presentation;worship;bible;scripture;lyrics;ndi;obs;videopsalm;
+MimeType=application/x-videopsalm-vpc;
+StartupWMClass=vidpsalm
+Actions=StageView;
+
+[Desktop Action StageView]
+Name=Open Stage Display
+Exec=zestage --stage-view

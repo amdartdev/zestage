@@ -17,11 +17,30 @@ import 'bible_service.dart';
 /// catalog/metadata, Songbooks, Songs, Stanzas, and the FTS5 song search index.
 class AppDatabase {
   final Database _db;
+  PreparedStatement? _ftsSearchStmt;
+  PreparedStatement? _songNumberStmt;
 
   AppDatabase._(this._db) {
     _createTables();
     _migrateTables();
   }
+
+  PreparedStatement get ftsSearchStmt => _ftsSearchStmt ??= _db.prepare(
+        '''
+        SELECT s.id, s.song_number, s.title, s.author, s.copyright, s.ccli_number, s.tonality
+        FROM (
+          SELECT rowid FROM fts_songs WHERE fts_songs MATCH ? ORDER BY rank LIMIT ?
+        ) f
+        JOIN songs s ON s.id = f.rowid;
+        ''',
+      );
+
+  PreparedStatement get songNumberStmt => _songNumberStmt ??= _db.prepare(
+        '''
+        SELECT id, song_number, title, author, copyright, ccli_number, tonality
+        FROM songs WHERE song_number = ? LIMIT ?;
+        ''',
+      );
 
   /// Opens or creates the disk-backed database at the application support path.
   static Future<AppDatabase> openDiskDatabase({String? customPath}) async {
@@ -50,6 +69,8 @@ class AppDatabase {
   }
 
   void close() {
+    _ftsSearchStmt?.close();
+    _songNumberStmt?.close();
     _db.close();
   }
 
@@ -452,7 +473,11 @@ class AppDatabase {
   }
 
   /// Instant <2ms song search using FTS5 BM25 ranking or song number lookup.
-  List<SongItem> searchSongs(String query, {int limit = 50}) {
+  List<SongItem> searchSongs(
+    String query, {
+    int limit = 50,
+    bool loadVerses = true,
+  }) {
     final q = query.trim();
 
     // 1. Song Number Shortcut (#12 or 12)
@@ -460,14 +485,8 @@ class AppDatabase {
     if (numMatch != null) {
       final songNum = int.tryParse(numMatch.group(1)!);
       if (songNum != null) {
-        final rows = _db.select(
-          '''
-          SELECT id, song_number, title, author, copyright, ccli_number, tonality
-          FROM songs WHERE song_number = ? LIMIT ?;
-          ''',
-          [songNum, limit],
-        );
-        return _hydrateSongs(rows);
+        final rows = songNumberStmt.select([songNum, limit]);
+        return _hydrateSongs(rows, loadVerses: loadVerses);
       }
     }
 
@@ -480,38 +499,27 @@ class AppDatabase {
         ''',
         [limit],
       );
-      return _hydrateSongs(rows);
+      return _hydrateSongs(rows, loadVerses: loadVerses);
     }
 
     // 3. FTS5 Prefix/Phrase Query with BM25 Ranking
-    try {
-      final tokens = q
-          .replaceAll(RegExp(r'[^\w\s]'), '')
-          .split(RegExp(r'\s+'))
-          .where((t) => t.isNotEmpty)
-          .map((t) => '$t*')
-          .join(' AND ');
+    const stopWords = {
+      'and', 'the', 'or', 'of', 'to', 'in', 'a', 'is', 'it', 'for', 'on', 'with', 'at', 'by'
+    };
+    final tokens = q
+        .replaceAll(RegExp(r'[^\w\s]'), '')
+        .split(RegExp(r'\s+'))
+        .where((t) => t.isNotEmpty)
+        .map((t) => stopWords.contains(t.toLowerCase()) || t.length <= 2 ? t : '$t*')
+        .join(' AND ');
 
-      if (tokens.isNotEmpty) {
-        final rows = _db.select(
-          '''
-          SELECT s.id, s.song_number, s.title, s.author, s.copyright, s.ccli_number, s.tonality,
-                 bm25(fts_songs) as rank
-          FROM fts_songs
-          JOIN songs s ON s.id = fts_songs.rowid
-          WHERE fts_songs MATCH ?
-          ORDER BY rank
-          LIMIT ?;
-          ''',
-          [tokens, limit],
-        );
-
-        if (rows.isNotEmpty) {
-          return _hydrateSongs(rows);
-        }
+    if (tokens.isNotEmpty) {
+      try {
+        final rows = ftsSearchStmt.select([tokens, limit]);
+        return _hydrateSongs(rows, loadVerses: loadVerses);
+      } catch (e) {
+        debugPrint('FTS5 query failed, falling back to LIKE: $e');
       }
-    } catch (e) {
-      debugPrint('FTS5 query failed, falling back to LIKE: $e');
     }
 
     // 4. Fallback LIKE search
@@ -525,36 +533,46 @@ class AppDatabase {
       ''',
       [likePattern, likePattern, likePattern, limit],
     );
-    return _hydrateSongs(fallbackRows);
+    return _hydrateSongs(fallbackRows, loadVerses: loadVerses);
   }
 
-  List<SongItem> _hydrateSongs(ResultSet rows) {
+  List<SongItem> _hydrateSongs(ResultSet rows, {bool loadVerses = true}) {
     if (rows.isEmpty) return [];
 
-    final songs = <SongItem>[];
-    final verseStmt = _db.prepare(
-      '''
-      SELECT id, tag_type, raw_lyrics
-      FROM song_verses
-      WHERE song_id = ?
-      ORDER BY sequence_index ASC;
-      ''',
-    );
+    final songIds = rows.map((r) => r['id'] as int).toList();
+    final versesBySongId = <int, List<SongVerseItem>>{
+      for (final id in songIds) id: [],
+    };
 
+    if (loadVerses && songIds.isNotEmpty) {
+      final placeholders = List.filled(songIds.length, '?').join(',');
+      final verseRows = _db.select(
+        '''
+        SELECT id, song_id, tag_type, raw_lyrics
+        FROM song_verses
+        WHERE song_id IN ($placeholders)
+        ORDER BY song_id, sequence_index ASC;
+        ''',
+        songIds,
+      );
+
+      for (final vRow in verseRows) {
+        final songId = vRow['song_id'] as int;
+        final tag = vRow['tag_type'] as String;
+        versesBySongId[songId]?.add(
+          SongVerseItem(
+            id: '${vRow['id']}',
+            tag: tag,
+            label: tag.startsWith('V') ? 'Verse ${tag.replaceFirst('V', '')}' : tag,
+            rawLyrics: vRow['raw_lyrics'] as String,
+          ),
+        );
+      }
+    }
+
+    final songs = <SongItem>[];
     for (final row in rows) {
       final songId = row['id'] as int;
-      final verseRows = verseStmt.select([songId]);
-
-      final verses = verseRows.map((vRow) {
-        final tag = vRow['tag_type'] as String;
-        return SongVerseItem(
-          id: '${vRow['id']}',
-          tag: tag,
-          label: tag.startsWith('V') ? 'Verse ${tag.replaceFirst('V', '')}' : tag,
-          rawLyrics: vRow['raw_lyrics'] as String,
-        );
-      }).toList();
-
       songs.add(
         SongItem(
           id: songId.toString(),
@@ -564,12 +582,11 @@ class AppDatabase {
           copyright: row['copyright'] as String? ?? 'Public Domain',
           ccliNumber: row['ccli_number'] as String?,
           musicalKey: row['tonality'] as String? ?? 'G',
-          verses: verses,
+          verses: versesBySongId[songId] ?? const [],
         ),
       );
     }
 
-    verseStmt.close();
     return songs;
   }
 
