@@ -64,9 +64,9 @@
 **Goal:** Stream live 1080p60 RGBA video + Alpha transparency over the local network to vMix, OBS, and hardware broadcast switchers.
 
 ### Deliverables
-- [ ] Generate/implement `ndi_bindings.dart` (`dart:ffi`) for `Processing.NDI.Lib` (`x64`/`arm64` across Windows, macOS, Linux).
-- [ ] Implement `NdiSenderService` with dirty-frame capture (`RepaintBoundary.toImage`), `TransferableTypedData`, and double-buffered native memory pointers (`NDIlib_send_send_video_async_v2`).
-- [ ] Add NDI configuration panel in Studio UI (Source Name, Resolution, Frame Rate, Full-Screen vs. Transparent Lower-Third Key+Fill mode).
+- [x] Generate/implement `ndi_bindings.dart` (`dart:ffi`) for `Processing.NDI.Lib` (`x64`/`arm64` across Windows, macOS, Linux).
+- [x] Implement `NdiSenderService` with dirty-frame capture (`RepaintBoundary.toImage`), `TransferableTypedData`, and double-buffered native memory pointers (`NDIlib_send_send_video_async_v2`).
+- [x] Add NDI configuration panel in Studio UI (Source Name, Resolution, Frame Rate, Full-Screen vs. Transparent Lower-Third Key+Fill mode).
 
 ---
 

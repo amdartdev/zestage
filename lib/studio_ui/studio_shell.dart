@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 
 import '../broadcast/broadcast_hub.dart';
 import '../broadcast/display_manager.dart';
+import '../broadcast/ndi/ndi_frame_capturer.dart';
+import '../broadcast/ndi/ndi_sender_service.dart';
 import '../broadcast/projector_output_window.dart';
 import '../core/theme/studio_theme.dart';
 import '../data/database/app_database.dart';
@@ -60,7 +62,6 @@ class _StudioShellState extends State<StudioShell> {
   int _activeRailIndex = 0; // 0 = Service, 1 = Library, 2 = Media, 3 = Team
   int _selectedLibraryTab = 0; // 0 = Songs, 1 = Scripture, 2 = Media
   int _viewMode = 0; // 0 = Stage, 1 = Slides
-  bool _isBroadcasting = false;
 
   // Search & Content state
   String _searchQuery = '';
@@ -118,6 +119,22 @@ class _StudioShellState extends State<StudioShell> {
       _formattingController.updateActiveSlideAnnotations(initialSlide.annotations);
       widget.hub.projectSlide(initialSlide, nextSlide: nextSlide);
     }
+
+    if (_settingsController.settings.ndiEnabled) {
+      final s = _settingsController.settings;
+      widget.hub.setNdiOutputEnabled(
+        true,
+        sourceName: s.ndiSourceName,
+        config: NdiVideoConfig(
+          width: s.ndiResolutionWidth,
+          height: s.ndiResolutionHeight,
+          frameRateNumerator: s.ndiFrameRate,
+          outputMode: s.ndiOutputMode == 'transparentLowerThird'
+              ? NdiOutputMode.transparentLowerThird
+              : NdiOutputMode.fullScreen,
+        ),
+      );
+    }
   }
 
   /// Calculates upcoming slide preview for Stage Confidence Monitors.
@@ -171,6 +188,26 @@ class _StudioShellState extends State<StudioShell> {
       hub: widget.hub,
       displayManager: _displayManager,
     );
+  }
+
+  Future<void> _toggleNdiStream() async {
+    final next = !widget.hub.ndiOutputEnabled;
+    final settings = _settingsController.settings;
+    final config = NdiVideoConfig(
+      width: settings.ndiResolutionWidth,
+      height: settings.ndiResolutionHeight,
+      frameRateNumerator: settings.ndiFrameRate,
+      outputMode: settings.ndiOutputMode == 'transparentLowerThird'
+          ? NdiOutputMode.transparentLowerThird
+          : NdiOutputMode.fullScreen,
+    );
+    await widget.hub.setNdiOutputEnabled(
+      next,
+      sourceName: settings.ndiSourceName,
+      config: config,
+    );
+    await _settingsController.setNdiConfig(enabled: next);
+    setState(() {});
   }
 
   @override
@@ -402,31 +439,30 @@ class _StudioShellState extends State<StudioShell> {
               final colors = context.studioColors;
               return Scaffold(
                 backgroundColor: colors.background,
-                body: SafeArea(
-                  child: Column(
-                    children: [
-                      // Top Header Bar
-                      TopHeaderBar(
-                        isBroadcasting: _isBroadcasting,
-                        isProjectorLive: _displayManager.isProjectorLive,
-                        projectorDisplayName:
-                            _displayManager.targetProjectorDisplay?.name,
-                        onToggleProjector: _toggleProjector,
-                        onOpenProjectorPreview: _openProjectorPreview,
-                        onToggleBroadcast: () {
-                          setState(() => _isBroadcasting = !_isBroadcasting);
-                          widget.hub.toggleNdiOutput();
-                        },
-                        onImportVpc: _showImportDialog,
-                        onStepPrevious: () => _stepSlide(-1),
-                        onStepNext: () => _stepSlide(1),
-                        onShare: () {},
-                        onMenuSelected: (menu) {
-                          if (menu == 'Tools' || menu == 'Edit') {
-                            _openSettings();
-                          }
-                        },
-                      ),
+                body: Stack(
+                  children: [
+                    SafeArea(
+                      child: Column(
+                        children: [
+                          // Top Header Bar
+                          TopHeaderBar(
+                            isBroadcasting: widget.hub.ndiOutputEnabled,
+                            isProjectorLive: _displayManager.isProjectorLive,
+                            projectorDisplayName:
+                                _displayManager.targetProjectorDisplay?.name,
+                            onToggleProjector: _toggleProjector,
+                            onOpenProjectorPreview: _openProjectorPreview,
+                            onToggleBroadcast: _toggleNdiStream,
+                            onImportVpc: _showImportDialog,
+                            onStepPrevious: () => _stepSlide(-1),
+                            onStepNext: () => _stepSlide(1),
+                            onShare: () {},
+                            onMenuSelected: (menu) {
+                              if (menu == 'Tools' || menu == 'Edit') {
+                                _openSettings();
+                              }
+                            },
+                          ),
 
                       // Studio Workspace Rack
                       Expanded(
@@ -625,6 +661,8 @@ class _StudioShellState extends State<StudioShell> {
                                                   onAddToServicePlan: _standalonePreviewItem != null
                                                       ? _addCurrentPreviewItemToService
                                                       : null,
+                                                  isNdiActive: widget.hub.ndiOutputEnabled,
+                                                  onToggleNdi: _toggleNdiStream,
                                                 ),
 
                                                 // Scrollable Slide Sequence Cards
@@ -659,8 +697,14 @@ class _StudioShellState extends State<StudioShell> {
                           ],
                         ),
                       ),
-                ],
-              ),
+                    ],
+                  ),
+                ),
+                NdiFrameCapturer(
+                  hub: widget.hub,
+                  sender: widget.hub.ndiSender,
+                ),
+              ],
             ),
           );
         },

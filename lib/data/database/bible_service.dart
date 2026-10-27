@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -83,16 +84,67 @@ class BibleService extends ChangeNotifier {
     if (_biblesDir == null || !_biblesDir!.existsSync()) return;
 
     final files = _biblesDir!.listSync().whereType<File>();
+    final manifestFiles = <File>[];
+
     for (final file in files) {
-      if (file.path.endsWith('.json')) {
-        try {
-          final content = await file.readAsString();
-          final version =
-              BibleVersion.fromRawJson(content, filePath: file.path);
-          _installedVersions.add(version);
-          _database?.upsertBibleMetadata(version.metadata);
-        } catch (e) {
-          debugPrint('Error loading Bible file ${file.path}: $e');
+      if (!file.path.endsWith('.json')) continue;
+
+      final baseName = p.basename(file.path).toLowerCase();
+      // Keep manifest and catalog index files separate from actual verse files
+      if (baseName == 'manifest.json' ||
+          baseName == 'catalog.json' ||
+          baseName == 'index.json') {
+        manifestFiles.add(file);
+        continue;
+      }
+
+      try {
+        final content = await file.readAsString();
+        final decoded = jsonDecode(content);
+        if (decoded is Map<String, dynamic> &&
+            (decoded.containsKey('versions') || decoded.containsKey('bibles')) &&
+            !decoded.containsKey('books')) {
+          manifestFiles.add(file);
+          continue;
+        }
+
+        final version =
+            BibleVersion.fromRawJson(content, filePath: file.path);
+        _installedVersions.add(version);
+        _database?.upsertBibleMetadata(version.metadata);
+      } catch (e) {
+        debugPrint('Error loading Bible file ${file.path}: $e');
+      }
+    }
+
+    // Ingest catalog entries from manifest files into the local database catalog
+    for (final mFile in manifestFiles) {
+      try {
+        final content = await mFile.readAsString();
+        final decoded = jsonDecode(content);
+        if (decoded is Map<String, dynamic>) {
+          importCatalogManifest(decoded);
+        }
+      } catch (e) {
+        debugPrint('Error reading manifest file ${mFile.path}: $e');
+      }
+    }
+  }
+
+  /// Ingests a catalog manifest (e.g. from `manifest.json`) into the SQLite database.
+  void importCatalogManifest(Map<String, dynamic> data) {
+    if (_database == null) return;
+    final versionsList = data['versions'] ?? data['bibles'];
+    if (versionsList is List) {
+      for (final item in versionsList) {
+        if (item is Map<String, dynamic>) {
+          try {
+            final meta = BibleMetadata.fromJson(item);
+            final isInstalled = _installedVersions.any((v) => v.id == meta.id);
+            _database?.upsertBibleMetadata(meta.copyWith(
+              isInstalled: isInstalled || meta.isInstalled,
+            ));
+          } catch (_) {}
         }
       }
     }

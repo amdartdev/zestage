@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../broadcast/display_manager.dart';
+import '../../broadcast/ndi/ndi_bindings.dart';
 import '../../core/theme/studio_theme.dart';
 import '../../rendering/shaders/procedural_shader_manager.dart';
 import '../models/app_settings.dart';
@@ -42,21 +43,28 @@ class _SettingsDialogState extends State<SettingsDialog>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   late AppSettings _draft;
+  late final TextEditingController _ndiSourceNameController;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 4, vsync: this);
     _draft = widget.settingsController.settings;
+    _ndiSourceNameController =
+        TextEditingController(text: _draft.ndiSourceName);
   }
 
   @override
   void dispose() {
     _tabController.dispose();
+    _ndiSourceNameController.dispose();
     super.dispose();
   }
 
   void _saveAndClose() {
+    _draft = _draft.copyWith(
+      ndiSourceName: _ndiSourceNameController.text.trim(),
+    );
     widget.settingsController.updateSettings(_draft);
     Navigator.of(context).pop();
     final palette = StudioPalette.of(context);
@@ -197,6 +205,7 @@ class _SettingsDialogState extends State<SettingsDialog>
                   onPressed: () {
                     setState(() {
                       _draft = AppSettings.defaults;
+                      _ndiSourceNameController.text = _draft.ndiSourceName;
                     });
                     widget.settingsController.updateSettings(_draft);
                   },
@@ -484,8 +493,27 @@ class _SettingsDialogState extends State<SettingsDialog>
     final obsUrl = 'http://localhost:$port/overlay';
     final stageUrl = 'http://localhost:$port/stage';
 
+    final ndiAvailable = NdiBindings.instance.isAvailable;
+    final ndiVersion = NdiBindings.instance.getVersion();
+
     return ListView(
       children: [
+        // Section 1: Embedded Web & OBS Browser Hub
+        Row(
+          children: [
+            Icon(Icons.cell_tower_rounded, size: 16, color: palette.lime),
+            const SizedBox(width: 8),
+            Text(
+              'Local Network Broadcast Endpoints',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+                color: palette.textPrimary,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
         _buildUrlCopyCard(
           title: 'OBS Studio Lower-Third URL',
           subtitle: 'Add as Browser Source (1920x1080) with transparent alpha',
@@ -499,8 +527,7 @@ class _SettingsDialogState extends State<SettingsDialog>
           url: stageUrl,
           palette: palette,
         ),
-        const SizedBox(height: 16),
-        Divider(color: palette.border),
+        const SizedBox(height: 12),
         SwitchListTile(
           value: _draft.autoStartBroadcastServer,
           activeTrackColor: palette.lime,
@@ -518,6 +545,303 @@ class _SettingsDialogState extends State<SettingsDialog>
             });
           },
         ),
+
+        const SizedBox(height: 16),
+        Divider(color: palette.border),
+        const SizedBox(height: 12),
+
+        // Section 2: Native NDI Broadcast Stream
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(
+              child: Row(
+                children: [
+                  Icon(Icons.podcasts_rounded, size: 16, color: palette.lime),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'NDI® Network Video Output (Native dart:ffi)',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: palette.textPrimary,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: ndiAvailable
+                    ? palette.lime.withValues(alpha: 0.15)
+                    : Colors.amber.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: ndiAvailable
+                      ? palette.lime.withValues(alpha: 0.4)
+                      : Colors.amber.withValues(alpha: 0.4),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    ndiAvailable
+                        ? Icons.check_circle_rounded
+                        : Icons.info_outline_rounded,
+                    size: 12,
+                    color: ndiAvailable ? palette.lime : Colors.amberAccent,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    ndiAvailable
+                        ? 'NDI Runtime Active ${ndiVersion != null ? "($ndiVersion)" : ""}'
+                        : 'NDI Runtime Not Installed',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                      color: ndiAvailable ? palette.lime : Colors.amberAccent,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Stream 1080p/720p 60fps video directly over Gigabit LAN to vMix, OBS Studio, and hardware broadcast switchers without browser source lag.',
+          style: TextStyle(fontSize: 11, color: palette.textSecondary),
+        ),
+        const SizedBox(height: 12),
+
+        SwitchListTile(
+          value: _draft.ndiEnabled,
+          activeTrackColor: palette.lime,
+          title: Text(
+            'Enable NDI® Video Output',
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              color: palette.textPrimary,
+            ),
+          ),
+          subtitle: Text(
+            _draft.ndiEnabled
+                ? 'Actively broadcasting on local network as "${_draft.ndiSourceName}"'
+                : 'NDI output is currently dormant (0% CPU/GPU overhead)',
+            style: TextStyle(fontSize: 11, color: palette.textSecondary),
+          ),
+          onChanged: (val) {
+            setState(() {
+              _draft = _draft.copyWith(ndiEnabled: val);
+            });
+          },
+        ),
+
+        if (_draft.ndiEnabled) ...[
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: palette.card,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: palette.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // NDI Source Name
+                Text(
+                  'NDI Source Name (Shown in vMix / OBS)',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: palette.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: _ndiSourceNameController,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: palette.textPrimary,
+                    fontFamily: 'monospace',
+                  ),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(6),
+                      borderSide: BorderSide(color: palette.border),
+                    ),
+                    hintText: 'e.g. Zestage Sanctuary Feed',
+                  ),
+                  onChanged: (val) {
+                    _draft = _draft.copyWith(ndiSourceName: val);
+                  },
+                ),
+                const SizedBox(height: 14),
+
+                // Output Mode: Full Screen vs Lower-Third Transparent
+                Text(
+                  'NDI Output Layout & Alpha Keying',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: palette.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(
+                      value: 'fullScreen',
+                      label: Text('Full-Screen Presentation'),
+                      icon: Icon(Icons.fullscreen_rounded, size: 16),
+                    ),
+                    ButtonSegment(
+                      value: 'transparentLowerThird',
+                      label: Text('Transparent Lower-Third (Key+Fill)'),
+                      icon: Icon(Icons.view_stream_rounded, size: 16),
+                    ),
+                  ],
+                  selected: {_draft.ndiOutputMode},
+                  onSelectionChanged: (Set<String> newSelection) {
+                    setState(() {
+                      _draft = _draft.copyWith(
+                        ndiOutputMode: newSelection.first,
+                      );
+                    });
+                  },
+                ),
+                const SizedBox(height: 14),
+
+                // Resolution & Frame Rate
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Stream Resolution',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: palette.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          DropdownButtonFormField<String>(
+                            initialValue: _draft.ndiResolutionWidth == 1280
+                                ? '720p'
+                                : '1080p',
+                            isExpanded: true,
+                            isDense: true,
+                            decoration: InputDecoration(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(6),
+                                borderSide: BorderSide(color: palette.border),
+                              ),
+                            ),
+                            items: const [
+                              DropdownMenuItem(
+                                value: '1080p',
+                                child: Text('1080p (1920 × 1080) — Recommended'),
+                              ),
+                              DropdownMenuItem(
+                                value: '720p',
+                                child: Text('720p (1280 × 720) — Low Bandwidth'),
+                              ),
+                            ],
+                            onChanged: (val) {
+                              if (val == '720p') {
+                                setState(() {
+                                  _draft = _draft.copyWith(
+                                    ndiResolutionWidth: 1280,
+                                    ndiResolutionHeight: 720,
+                                  );
+                                });
+                              } else {
+                                setState(() {
+                                  _draft = _draft.copyWith(
+                                    ndiResolutionWidth: 1920,
+                                    ndiResolutionHeight: 1080,
+                                  );
+                                });
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Frame Rate',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: palette.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          DropdownButtonFormField<int>(
+                            initialValue: _draft.ndiFrameRate == 30 ? 30 : 60,
+                            isExpanded: true,
+                            isDense: true,
+                            decoration: InputDecoration(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(6),
+                                borderSide: BorderSide(color: palette.border),
+                              ),
+                            ),
+                            items: const [
+                              DropdownMenuItem(
+                                value: 60,
+                                child: Text('60 FPS — Broadcast Standard'),
+                              ),
+                              DropdownMenuItem(
+                                value: 30,
+                                child: Text('30 FPS — Legacy / Eco'),
+                              ),
+                            ],
+                            onChanged: (val) {
+                              if (val != null) {
+                                setState(() {
+                                  _draft = _draft.copyWith(ndiFrameRate: val);
+                                });
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }
