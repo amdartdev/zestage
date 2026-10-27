@@ -58,6 +58,8 @@ class BibleCatalogClient {
       final List<dynamic> biblesJson;
       if (data is Map && data.containsKey('bibles')) {
         biblesJson = data['bibles'] as List<dynamic>? ?? [];
+      } else if (data is Map && data.containsKey('versions')) {
+        biblesJson = data['versions'] as List<dynamic>? ?? [];
       } else if (data is List) {
         biblesJson = data;
       } else {

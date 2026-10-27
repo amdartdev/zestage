@@ -244,5 +244,49 @@ void main() {
       expect(File(filePath).existsSync(), isFalse);
       expect(bibleService.installedVersions.any((v) => v.id == 'temp_version'), isFalse);
     });
+
+    test('Gracefully ignores manifest.json in bibles directory and ingests catalog entries', () async {
+      final manifestFile = File('${tempDir.path}/manifest.json');
+      await manifestFile.writeAsString(jsonEncode({
+        'schemaVersion': 2,
+        'totalVersions': 2,
+        'versions': [
+          {
+            'id': 'afrpwl',
+            'abbreviation': 'AFRPWL',
+            'name': 'AFRIKAANS PWL',
+            'language': 'af',
+            'languageName': 'Afrikaans',
+            'verseCount': 31099,
+            'isInstalled': false,
+          },
+          {
+            'id': 'esv_remote',
+            'abbreviation': 'ESV',
+            'name': 'English Standard Version',
+            'language': 'en',
+            'languageName': 'English',
+            'verseCount': 31086,
+            'isInstalled': false,
+          }
+        ]
+      }));
+
+      // Re-initialize BibleService on same directory
+      final service2 = BibleService();
+      await service2.initialize(
+        customDirectory: tempDir,
+        database: database,
+      );
+
+      // Verify that manifest.json was not treated as a corrupted Bible version
+      expect(service2.installedVersions.any((v) => v.id == 'manifest'), isFalse);
+      expect(service2.installedVersions.any((v) => v.id == 'kjv'), isTrue);
+
+      // Verify that catalog entries from manifest were ingested into the SQLite catalog
+      final allBibles = database.getAllBibles();
+      expect(allBibles.any((b) => b.id == 'afrpwl'), isTrue);
+      expect(allBibles.any((b) => b.id == 'esv_remote'), isTrue);
+    });
   });
 }

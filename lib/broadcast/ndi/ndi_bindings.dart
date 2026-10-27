@@ -166,7 +166,7 @@ class RealNdiNativeAdapter implements NdiNativeAdapter {
   void _load({String? customLibraryPath}) {
     final candidatePaths = customLibraryPath != null
         ? [customLibraryPath]
-        : _resolveCandidatePaths();
+        : resolveCandidatePaths();
 
     for (final path in candidatePaths) {
       try {
@@ -186,13 +186,26 @@ class RealNdiNativeAdapter implements NdiNativeAdapter {
     );
   }
 
-  static List<String> _resolveCandidatePaths() {
+  @visibleForTesting
+  static List<String> resolveCandidatePaths() {
     final paths = <String>[];
     if (Platform.isWindows) {
       final redist = Platform.environment['NDILIB_REDIST_FOLDER'];
       if (redist != null && redist.isNotEmpty) {
         paths.add(p.join(redist, 'Processing.NDI.Lib.x64.dll'));
       }
+      // NDI Tools runtime paths (where NDI Tools / NDI Video installer places the runtime DLL)
+      paths.add(
+        r'C:\Program Files\NDI\NDI 6 Tools\Runtime\Processing.NDI.Lib.x64.dll',
+      );
+      paths.add(
+        r'C:\Program Files\NDI\NDI 5 Tools\Runtime\Processing.NDI.Lib.x64.dll',
+      );
+      paths.add(
+        r'C:\Program Files\NDI\NDI Tools\Runtime\Processing.NDI.Lib.x64.dll',
+      );
+
+      // NDI standalone runtime paths
       paths.add(
         r'C:\Program Files\NDI\NDI 6 Runtime\v6\Processing.NDI.Lib.x64.dll',
       );
@@ -202,6 +215,26 @@ class RealNdiNativeAdapter implements NdiNativeAdapter {
       paths.add(
         r'C:\Program Files\NDI\NDI 4 Runtime\v4\Processing.NDI.Lib.x64.dll',
       );
+      paths.add(
+        r'C:\Program Files\NDI\NDI Runtime\Processing.NDI.Lib.x64.dll',
+      );
+
+      // Dynamic discovery: search for Processing.NDI.Lib.x64.dll under C:\Program Files\NDI
+      try {
+        final ndiBase = Directory(r'C:\Program Files\NDI');
+        if (ndiBase.existsSync()) {
+          for (final entity in ndiBase.listSync(recursive: true, followLinks: false)) {
+            if (entity is File &&
+                p.basename(entity.path).toLowerCase() ==
+                    'processing.ndi.lib.x64.dll') {
+              if (!paths.contains(entity.path)) {
+                paths.add(entity.path);
+              }
+            }
+          }
+        }
+      } catch (_) {}
+
       paths.add('Processing.NDI.Lib.x64.dll');
     } else if (Platform.isMacOS) {
       paths.add('/Library/NDI SDK for Apple/lib/macOS/libndi.dylib');

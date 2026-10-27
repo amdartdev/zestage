@@ -1,4 +1,5 @@
 import 'dart:ffi' as ffi;
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
@@ -20,6 +21,21 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('Milestone 5: Native NDI FFI Bindings & C Struct Architecture', () {
+    test('Candidate paths include NDI Tools runtime installations on Windows', () {
+      final paths = RealNdiNativeAdapter.resolveCandidatePaths();
+      expect(paths, isNotEmpty);
+      if (Platform.isWindows) {
+        expect(
+          paths.any((p) => p.contains(r'NDI 6 Tools\Runtime\Processing.NDI.Lib.x64.dll')),
+          isTrue,
+        );
+        expect(
+          paths.any((p) => p.contains(r'NDI 5 Tools\Runtime\Processing.NDI.Lib.x64.dll')),
+          isTrue,
+        );
+      }
+    });
+
     test('NDI FourCC and frame format constants match NDI SDK specification', () {
       expect(NdiFourCC.rgba, equals(0x41424752));
       expect(NdiFourCC.bgra, equals(0x41524742));
