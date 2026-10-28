@@ -1,3 +1,4 @@
+import 'package:bible_json_db/bible_db.dart' hide CanonicalBookInfo;
 import '../../domain/models/bible_models.dart';
 import '../../domain/models/song_models.dart';
 import 'bible_service.dart';
@@ -66,7 +67,11 @@ abstract final class SmartSearchParser {
   static final RegExp _songNumberRegex = RegExp(r'^#?(\d+)$');
 
   /// Parses [rawInput] into a structured [ParsedSearchQuery].
-  static ParsedSearchQuery parse(String rawInput) {
+  /// Optionally accepts [referenceParser] from `bible_json_db` for multilingual parsing.
+  static ParsedSearchQuery parse(
+    String rawInput, {
+    BibleReferenceParser? referenceParser,
+  }) {
     final trimmed = rawInput.trim();
     if (trimmed.isEmpty) {
       return const ParsedSearchQuery._(
@@ -74,6 +79,23 @@ abstract final class SmartSearchParser {
         rawQuery: '',
         ftsQuery: '',
       );
+    }
+
+    // 0. If multilingual reference parser is provided, attempt multilingual parse first
+    if (referenceParser != null) {
+      final ref = referenceParser.parse(trimmed);
+      if (ref != null) {
+        return ParsedSearchQuery._(
+          type: SearchIntentType.scriptureReference,
+          rawQuery: trimmed,
+          bookNumber: ref.bookNumber,
+          bookName: CanonicalBibleBooks.getBookName(ref.bookNumber) ??
+              ref.canonicalBook,
+          chapter: ref.chapter,
+          startVerse: ref.startVerse,
+          endVerse: ref.endVerse,
+        );
+      }
     }
 
     // 1. Try Scripture reference with chapter digits (e.g. 'jn 3 16', '1co13:4-8', 'ps 23', 'ps23')
@@ -145,7 +167,7 @@ abstract final class SmartSearchParser {
     required BibleService bibleService,
     required LibraryRepository repository,
   }) {
-    final parsed = parse(rawQuery);
+    final parsed = parse(rawQuery, referenceParser: bibleService.referenceParser);
 
     switch (parsed.type) {
       case SearchIntentType.scriptureReference:

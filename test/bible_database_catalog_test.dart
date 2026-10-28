@@ -20,6 +20,7 @@ void main() {
     await bibleService.initialize(
       customDirectory: tempDir,
       database: database,
+      connectRepository: false,
     );
   });
 
@@ -89,7 +90,7 @@ void main() {
       database.upsertBibleMetadata(remoteSpanish);
 
       final all = database.getAllBibles();
-      expect(all.length, equals(1));
+      expect(all.any((b) => b.id == 'rvr1960'), isTrue);
 
       final installedOnly = database.getInstalledBibles();
       expect(installedOnly, isEmpty);

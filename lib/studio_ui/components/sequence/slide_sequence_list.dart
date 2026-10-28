@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/theme/studio_theme.dart';
 import '../../../domain/models/projection_slide.dart';
 import '../../controllers/slide_formatting_controller.dart';
@@ -40,7 +41,7 @@ class SlideSequenceList extends StatelessWidget {
       children: List.generate(slides.length, (idx) {
         final slide = slides[idx];
         return Padding(
-          padding: const EdgeInsets.only(bottom: 8.0),
+          padding: const EdgeInsets.only(bottom: 0),
           child: VerseSlideCard(
             slide: slide,
             slideIndex: idx,

@@ -1,26 +1,97 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:bible_json_db/bible_db.dart' hide CanonicalBookInfo;
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../domain/models/bible_models.dart';
 import 'app_database.dart';
+import 'smart_search_parser.dart';
 
-/// Manages physical Bible files on disk, following the VideoPsalm design
-/// where verse contents reside in dedicated files rather than the database.
+/// Hybrid data source that transparently connects VidPsalm's local `bibles/` storage
+/// with the `bible_json_db` dataset (114 translations across 40 locales).
+class VidPsalmBibleDataSource extends HybridBibleDataSource {
+  final String biblesDirectory;
+  final String? localRepoDirectory;
+
+  VidPsalmBibleDataSource({
+    required this.biblesDirectory,
+    this.localRepoDirectory,
+    String? remoteBaseUrl,
+  }) : super(
+         localStorageDirectory: biblesDirectory,
+         remoteBaseUrl:
+             remoteBaseUrl ??
+             (localRepoDirectory == null
+                 ? 'https://raw.githubusercontent.com/artkinx/Bible-json/main'
+                 : null),
+         remoteLoader: localRepoDirectory != null
+             ? (relativePath) async {
+                 final norm = relativePath.replaceAll(
+                   '/',
+                   Platform.pathSeparator,
+                 );
+                 final inRepo = p.join(localRepoDirectory, norm);
+                 final f = File(inRepo);
+                 if (await f.exists()) {
+                   return await f.readAsString();
+                 }
+                 final gz = File('$inRepo.gz');
+                 if (await gz.exists()) {
+                   final bytes = await gz.readAsBytes();
+                   return utf8.decode(gzip.decode(bytes));
+                 }
+                 throw FileSystemException('Bible data file not found', inRepo);
+               }
+             : null,
+       );
+}
+
+/// Manages physical Bible files on disk and bridges with `bible_json_db`,
+/// supporting all 114 translations, multilingual reference parsing, parallel translations,
+/// and offline pinning.
 class BibleService extends ChangeNotifier {
   final List<BibleVersion> _installedVersions = [];
   BibleVersion? _activeVersion;
   Directory? _biblesDir;
   AppDatabase? _database;
+  BibleRepository? _bibleRepo;
+  String? _localRepoPath;
+  HybridBibleDataSource? _dataSource;
 
   List<BibleVersion> get installedVersions =>
       List.unmodifiable(_installedVersions);
   BibleVersion? get activeVersion => _activeVersion;
   Directory? get biblesDir => _biblesDir;
   AppDatabase? get database => _database;
+  BibleRepository? get bibleRepo => _bibleRepo;
+  BibleReferenceParser? get referenceParser => _bibleRepo?.referenceParser;
+
+  /// Returns metadata for all versions in the catalog (114 versions when connected to repo).
+  List<BibleMetadata> get allCatalogVersions {
+    if (_bibleRepo != null) {
+      final offlineMap = {
+        for (final v in _installedVersions) v.id.toLowerCase(): v,
+      };
+      return _bibleRepo!.allVersions.map((info) {
+        final isInstalledLocal = offlineMap.containsKey(info.id.toLowerCase());
+        final localPath = offlineMap[info.id.toLowerCase()]?.filePath;
+        return BibleMetadata.fromVersionInfo(info).copyWith(
+          isInstalled: isInstalledLocal || info.isInstalled,
+          filePath: localPath ?? info.filePath,
+        );
+      }).toList();
+    }
+    if (_database != null) {
+      return _database!.getAllBibles();
+    }
+    return _installedVersions.map((v) => v.metadata).toList();
+  }
+
+  /// Available language / locale codes across the catalog.
+  List<String> get availableLocales => _bibleRepo?.availableLocales ?? ['en'];
 
   /// Sanitizes an identifier to prevent directory traversal and invalid filename characters.
   static String sanitizeFileName(String id) {
@@ -32,10 +103,12 @@ class BibleService extends ChangeNotifier {
     return sanitized.isEmpty ? 'bible' : sanitized;
   }
 
-  /// Initializes the Bible file service and loads all available physical Bible files.
+  /// Initializes the Bible file service and connects with `bible_json_db`.
   Future<void> initialize({
     Directory? customDirectory,
+    Directory? repoDirectory,
     AppDatabase? database,
+    bool connectRepository = true,
   }) async {
     _database = database;
     if (customDirectory != null) {
@@ -56,6 +129,49 @@ class BibleService extends ChangeNotifier {
       _biblesDir!.createSync(recursive: true);
     }
 
+    // Resolve local bible_json_db repository if enabled and available
+    if (connectRepository) {
+      if (repoDirectory != null && repoDirectory.existsSync()) {
+        _localRepoPath = repoDirectory.path;
+      } else if (Directory(r'C:\projects\priv\bible-db\Bible-json-main')
+          .existsSync()) {
+        _localRepoPath = r'C:\projects\priv\bible-db\Bible-json-main';
+      } else if (Directory('../bible-db/Bible-json-main').existsSync()) {
+        _localRepoPath = Directory('../bible-db/Bible-json-main').path;
+      }
+    }
+
+    if (_localRepoPath != null) {
+      try {
+        _dataSource = HybridBibleDataSource(
+          remoteBaseUrl: _biblesDir!.path,
+          localStorageDirectory: _localRepoPath ?? '',
+        );
+        _bibleRepo = BibleRepository(
+          dataSource: _dataSource!,
+          maxCachedVersions: 8,
+        );
+        await _bibleRepo!.initialize();
+
+        // Sync catalog metadata to database (without auto-installing Bibles)
+        if (_database != null) {
+          for (final info in _bibleRepo!.allVersions) {
+            final existing = _database!.getBibleById(info.id);
+            _database!.upsertBibleMetadata(
+              BibleMetadata.fromVersionInfo(
+                info,
+                isInstalled: existing?.isInstalled ?? false,
+              ),
+            );
+          }
+        }
+      } catch (e) {
+        debugPrint(
+          'Warning: Could not initialize BibleRepository from $_localRepoPath: $e',
+        );
+      }
+    }
+
     await _scanAndLoadBibleFiles();
 
     _activeVersion = _installedVersions.isNotEmpty
@@ -64,16 +180,185 @@ class BibleService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Sets the active Bible version by ID or abbreviation.
+  /// If not yet downloaded into memory, lazy-loads it on demand.
   void setActiveVersion(String versionId) {
-    if (_installedVersions.isEmpty) return;
-    final found = _installedVersions.firstWhere(
-      (v) => v.id == versionId,
-      orElse: () => _installedVersions.first,
+    final lower = versionId.toLowerCase();
+    final found = _installedVersions.where(
+      (v) =>
+          v.id.toLowerCase() == lower || v.abbreviation.toLowerCase() == lower,
     );
-    if (_activeVersion?.id != found.id) {
-      _activeVersion = found;
-      notifyListeners();
+    if (found.isNotEmpty) {
+      if (_activeVersion?.id != found.first.id) {
+        _activeVersion = found.first;
+        notifyListeners();
+      }
+      return;
     }
+
+    // Lazy load in background if catalog version exists
+    loadAndActivateVersion(versionId);
+  }
+
+  /// Lazy-loads any translation from the catalog and activates it in VidPsalm.
+  Future<BibleVersion?> loadAndActivateVersion(String versionIdOrAbbr) async {
+    final lower = versionIdOrAbbr.toLowerCase();
+    final existing = _installedVersions.where(
+      (v) =>
+          v.id.toLowerCase() == lower || v.abbreviation.toLowerCase() == lower,
+    );
+    if (existing.isNotEmpty) {
+      _activeVersion = existing.first;
+      notifyListeners();
+      return _activeVersion;
+    }
+
+    if (_bibleRepo != null) {
+      try {
+        final loaded = await _bibleRepo!.loadVersion(versionIdOrAbbr);
+        final version = BibleVersion.fromLoaded(loaded);
+        final saved = await saveBibleVersion(version);
+        _activeVersion = saved;
+        notifyListeners();
+        return saved;
+      } catch (e) {
+        debugPrint('Failed to load version $versionIdOrAbbr: $e');
+      }
+    }
+    return null;
+  }
+
+  /// Pins a Bible translation for offline use with SHA-256 integrity verification.
+  Future<BibleVersion> pinVersionOffline(
+    String versionIdOrAbbr, {
+    bool includeApocrypha = false,
+  }) async {
+    if (_bibleRepo != null) {
+      final info = await _bibleRepo!.downloadVersionForOffline(
+        versionIdOrAbbr,
+        includeApocrypha: includeApocrypha,
+        saveInVidPsalmEnvelopeFormat: true,
+      );
+      final loaded = await _bibleRepo!.loadVersion(
+        versionIdOrAbbr,
+        includeApocrypha: includeApocrypha,
+      );
+      final version = BibleVersion.fromLoaded(
+        loaded,
+        filePath: info.filePath ?? '',
+      );
+      final saved = await saveBibleVersion(version);
+      _database?.markBibleInstalled(
+        saved.id,
+        filePath: saved.filePath,
+        fileHash: saved.fileHash ?? '',
+        fileSize: File(saved.filePath).existsSync()
+            ? File(saved.filePath).lengthSync()
+            : 0,
+        verseCount: saved.totalVerses,
+      );
+      notifyListeners();
+      return saved;
+    }
+    throw UnsupportedError(
+      'Bible repository not available for offline pinning',
+    );
+  }
+
+  /// Removes an offline-pinned translation from local disk and updates the catalog.
+  Future<void> unpinVersionOffline(String versionIdOrAbbr) async {
+    final targetId = versionIdOrAbbr.toLowerCase();
+    if (_bibleRepo != null) {
+      try {
+        await _bibleRepo!.removeOfflineVersion(versionIdOrAbbr);
+      } catch (_) {}
+    }
+    await deleteBibleVersion(targetId);
+  }
+
+  /// Parallel multi-translation verse query for side-by-side or dual-language projection.
+  Future<Map<String, List<BibleVerseItem>>> getParallelVerses(
+    List<String> versionAbbrs,
+    String referenceString,
+  ) async {
+    if (_bibleRepo != null) {
+      final parsed = _bibleRepo!.referenceParser.parse(referenceString);
+      if (parsed != null) {
+        final slices = await _bibleRepo!.getParallelVerses(
+          versionAbbrs,
+          parsed,
+        );
+        final resultMap = <String, List<BibleVerseItem>>{};
+        for (final abbr in versionAbbrs) {
+          resultMap[abbr] = [];
+        }
+        for (final slice in slices) {
+          slice.translations.forEach((abbr, verse) {
+            (resultMap[abbr] ??= []).add(verse.toVerseItem());
+          });
+        }
+        return resultMap;
+      }
+    }
+
+    // Fallback: active version query
+    final parsedSearch = SmartSearchParser.parse(referenceString);
+    if (parsedSearch.bookNumber != null && parsedSearch.chapter != null) {
+      final start = parsedSearch.startVerse ?? 1;
+      final end = parsedSearch.endVerse ?? start;
+      final verses = getVerseRange(
+        parsedSearch.bookNumber!,
+        parsedSearch.chapter!,
+        start,
+        end,
+      );
+      return {_activeVersion?.abbreviation ?? 'KJV': verses};
+    }
+    return {};
+  }
+
+  /// Returns aligned parallel verse slices across translations.
+  Future<List<ParallelVerseSlice>> getParallelVerseSlices(
+    List<String> versionAbbrs,
+    String referenceString,
+  ) async {
+    if (_bibleRepo != null) {
+      final parsed = _bibleRepo!.referenceParser.parse(referenceString);
+      if (parsed != null) {
+        return await _bibleRepo!.getParallelVerses(versionAbbrs, parsed);
+      }
+    }
+    return const [];
+  }
+
+  /// Shorthand reference lookup supporting English and localized book names (e.g. `Jean 3:16`, `Salmo 23`).
+  Future<List<BibleVerseItem>> queryReference(
+    String referenceString, {
+    String? versionAbbr,
+  }) async {
+    final targetAbbr = versionAbbr ?? _activeVersion?.abbreviation ?? 'KJV';
+    if (_bibleRepo != null) {
+      try {
+        final list = await _bibleRepo!.queryReferenceString(
+          targetAbbr,
+          referenceString,
+        );
+        if (list.isNotEmpty) {
+          return list.map((v) => v.toVerseItem()).toList();
+        }
+      } catch (_) {}
+    }
+
+    final parsed = SmartSearchParser.parse(referenceString);
+    if (parsed.bookNumber != null && parsed.chapter != null) {
+      if (parsed.isFullChapter) {
+        return getChapterVerses(parsed.bookNumber!, parsed.chapter!);
+      }
+      final start = parsed.startVerse ?? 1;
+      final end = parsed.endVerse ?? start;
+      return getVerseRange(parsed.bookNumber!, parsed.chapter!, start, end);
+    }
+    return [];
   }
 
   /// Scans the physical `bibles/` directory for `.json` Bible files.
