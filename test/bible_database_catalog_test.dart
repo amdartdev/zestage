@@ -31,10 +31,36 @@ void main() {
   });
 
   group('SQLite Database Bible Catalog & Repository Sync', () {
-    test('Initial seeding registers KJV in database catalog as installed', () {
+    test('Starts clean with 0 Bibles installed when bibles directory is empty', () {
+      expect(bibleService.installedVersions, isEmpty);
+      expect(database.getInstalledBibles(), isEmpty);
+    });
+
+    test('Importing a physical Bible registers it in database catalog as installed', () async {
+      final kjvJson = jsonEncode({
+        'id': 'kjv_custom',
+        'abbreviation': 'KJV',
+        'name': 'King James Version',
+        'language': 'en',
+        'books': [
+          {
+            'bookNumber': 43,
+            'name': 'John',
+            'abbreviation': 'Jhn',
+            'chapters': {
+              '3': {
+                '16': 'For God so loved the world, that he gave his only begotten Son.'
+              }
+            }
+          }
+        ]
+      });
+
+      await bibleService.importBibleJson(kjvJson);
+
       final installed = database.getInstalledBibles();
       expect(installed.length, equals(1));
-      expect(installed.first.id, equals('kjv'));
+      expect(installed.first.id, equals('kjv_custom'));
       expect(installed.first.abbreviation, equals('KJV'));
       expect(installed.first.isInstalled, isTrue);
       expect(installed.first.filePath, isNotNull);
@@ -63,10 +89,10 @@ void main() {
       database.upsertBibleMetadata(remoteSpanish);
 
       final all = database.getAllBibles();
-      expect(all.length, equals(2)); // KJV + RVR
+      expect(all.length, equals(1));
 
       final installedOnly = database.getInstalledBibles();
-      expect(installedOnly.length, equals(1)); // Only KJV is installed
+      expect(installedOnly, isEmpty);
 
       final fetched = database.getBibleById('rvr1960');
       expect(fetched, isNotNull);

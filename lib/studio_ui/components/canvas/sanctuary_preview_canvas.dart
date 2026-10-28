@@ -33,9 +33,14 @@ class SanctuaryPreviewCanvas extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.studioColors;
-    final cleanText = slide != null
+    final hasSlideContent =
+        slide != null && slide!.body.trim().isNotEmpty;
+    final cleanText = hasSlideContent
         ? ChordParser.stripChords(slide!.body)
-        : 'No Slide Selected';
+        : 'Standby';
+    final captionText = hasSlideContent && slide!.header.trim().isNotEmpty
+        ? slide!.header.toUpperCase()
+        : 'NO SLIDE CUED';
     final annotations = slide?.annotations ?? const <VerseAnnotation>[];
     final segments = sliceTextWithAnnotations(cleanText, annotations);
 
@@ -132,8 +137,7 @@ class SanctuaryPreviewCanvas extends StatelessWidget {
                               Column(
                                 children: [
                                   Text(
-                                    (slide?.header ?? 'ZESTAGE WORSHIP')
-                                        .toUpperCase(),
+                                    captionText,
                                     style: TextStyle(
                                       fontSize: 9,
                                       fontWeight: FontWeight.w600,
@@ -332,12 +336,14 @@ class SanctuaryPreviewCanvas extends StatelessWidget {
                   ),
                 ),
 
-                // Bottom Right: Slide Index (e.g. 1 / 4)
+                // Bottom Right: Slide Index (e.g. 1 / 4 or 0 / 0)
                 Positioned(
                   bottom: 12,
                   right: 16,
                   child: Text(
-                    '${currentSlideIndex + 1} / $totalSlideCount',
+                    totalSlideCount > 0
+                        ? '${currentSlideIndex + 1} / $totalSlideCount'
+                        : '0 / 0',
                     style: const TextStyle(
                       fontFamily: 'monospace',
                       fontSize: 11,

@@ -6,6 +6,54 @@ import 'package:zestage/data/database/bible_service.dart';
 import 'package:zestage/data/database/smart_search_parser.dart';
 import 'package:zestage/domain/models/bible_models.dart';
 
+String _buildTestKjvJson() {
+  return jsonEncode({
+    'schemaVersion': 1,
+    'id': 'kjv',
+    'abbreviation': 'KJV',
+    'name': 'King James Version',
+    'language': 'en',
+    'languageName': 'English',
+    'copyright': 'Public Domain',
+    'books': [
+      {
+        'bookNumber': 1,
+        'name': 'Genesis',
+        'abbreviation': 'Gen',
+        'chapters': {
+          '1': {
+            '1': 'In the beginning God created the heaven and the earth.',
+            '2': 'And the earth was without form, and void; and darkness was upon the face of the deep.',
+          }
+        }
+      },
+      {
+        'bookNumber': 19,
+        'name': 'Psalms',
+        'abbreviation': 'Psa',
+        'chapters': {
+          '23': {
+            '1': 'The LORD is my shepherd; I shall not want.',
+            '2': 'He maketh me to lie down in green pastures: he leadeth me beside the still waters.',
+            '3': 'He restoreth my soul: he leadeth me in the paths of righteousness for his name\'s sake.',
+            '4': 'Yea, though I walk through the valley of the shadow of death, I will fear no evil: for thou art with me; thy rod and thy staff they comfort me.',
+          }
+        }
+      },
+      {
+        'bookNumber': 43,
+        'name': 'John',
+        'abbreviation': 'Jhn',
+        'chapters': {
+          '3': {
+            '16': 'For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.',
+          }
+        }
+      }
+    ]
+  });
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -22,6 +70,7 @@ void main() {
       customDirectory: tempDir,
       database: database,
     );
+    await bibleService.importBibleJson(_buildTestKjvJson());
     repository = LibraryRepository(
       database: database,
       bibleService: bibleService,
@@ -36,7 +85,7 @@ void main() {
   });
 
   group('Physical Bible File Engine & Secure JSON Hybrid', () {
-    test('Default KJV physical Bible file is created and seeded in bibles directory', () {
+    test('Imported KJV physical Bible file is persisted in bibles directory', () {
       expect(bibleService.installedVersions.isNotEmpty, isTrue);
       final active = bibleService.activeVersion;
       expect(active, isNotNull);
@@ -281,7 +330,6 @@ void main() {
 
       // Verify that manifest.json was not treated as a corrupted Bible version
       expect(service2.installedVersions.any((v) => v.id == 'manifest'), isFalse);
-      expect(service2.installedVersions.any((v) => v.id == 'kjv'), isTrue);
 
       // Verify that catalog entries from manifest were ingested into the SQLite catalog
       final allBibles = database.getAllBibles();

@@ -31,6 +31,8 @@ class ScriptureExplorerPanel extends StatefulWidget {
   final ValueChanged<String> onSearchQueryChanged;
   final ValueChanged<PlaylistItem> onAddItemToService;
   final ValueChanged<PlaylistItem>? onPreviewItem;
+  final VoidCallback? onImportPressed;
+  final VoidCallback? onManageBiblesPressed;
 
   const ScriptureExplorerPanel({
     super.key,
@@ -41,6 +43,8 @@ class ScriptureExplorerPanel extends StatefulWidget {
     required this.onSearchQueryChanged,
     required this.onAddItemToService,
     this.onPreviewItem,
+    this.onImportPressed,
+    this.onManageBiblesPressed,
   });
 
   @override
@@ -51,7 +55,7 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
   ScriptureNavLevel _navLevel = ScriptureNavLevel.verses;
   CanonicalBookInfo _selectedBook = CanonicalBibleBooks.allBooks[42]; // Default: John (#43)
   int _selectedChapter = 3; // Default: John 3
-  final Set<int> _selectedVerseNumbers = {16}; // Default: John 3:16
+  final Set<int> _selectedVerseNumbers = {};
   BibleTestament? _testamentFilter;
   bool _forceBrowseMode = false;
 
@@ -219,31 +223,141 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
     }
   }
 
+  void _openManageBibles(BuildContext context) {
+    if (widget.onManageBiblesPressed != null) {
+      widget.onManageBiblesPressed!();
+      return;
+    }
+    final bibleService = widget.bibleService;
+    if (bibleService != null) {
+      BibleTranslationsDialog.show(
+        context: context,
+        bibleService: bibleService,
+        repository: widget.repository,
+      ).then((_) {
+        if (mounted) {
+          setState(() {});
+        }
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final query = widget.searchQuery.trim();
     final hasSearchQuery = query.isNotEmpty;
     final showSearchResults = hasSearchQuery && !_forceBrowseMode;
+    final hasInstalledBibles =
+        (widget.bibleService?.installedVersions.isNotEmpty ?? false);
 
     return Column(
       children: [
         // Top Toolbar: Translation Picker & Explorer Mode Switcher
         _buildTopToolbar(context),
 
-        // Autocomplete Suggestion Chips (when user is typing)
-        if (hasSearchQuery && !_forceBrowseMode) _buildSuggestionChips(context),
+        // Autocomplete Suggestion Chips (when user is typing and a Bible is installed)
+        if (hasInstalledBibles && hasSearchQuery && !_forceBrowseMode)
+          _buildSuggestionChips(context),
 
-        // Main Content Area: Search Results OR Hierarchical Explorer
+        // Main Content Area: Empty State OR Search Results OR Hierarchical Explorer
         Expanded(
-          child: showSearchResults
-              ? _buildSearchResultsView(context)
-              : _buildHierarchicalExplorerView(context),
+          child: !hasInstalledBibles
+              ? _buildNoBiblesInstalledState(context)
+              : showSearchResults
+                  ? _buildSearchResultsView(context)
+                  : _buildHierarchicalExplorerView(context),
         ),
 
         // Pinned Bottom Action Bar for Multi-Verse Selection
-        if (_selectedVerseNumbers.isNotEmpty && !showSearchResults)
+        if (hasInstalledBibles &&
+            _selectedVerseNumbers.isNotEmpty &&
+            !showSearchResults)
           _buildMultiVerseActionBar(context),
       ],
+    );
+  }
+
+  Widget _buildNoBiblesInstalledState(BuildContext context) {
+    final colors = context.studioColors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: colors.card,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: colors.borderLight),
+              ),
+              child: Icon(
+                Icons.menu_book_rounded,
+                size: 22,
+                color: colors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'No Bible translations installed',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: colors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Install a local Bible translation (.json) or import a VideoPsalm (.vpc) archive to search and project scripture.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 11.5,
+                height: 1.4,
+                color: colors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton.icon(
+              onPressed: () => _openManageBibles(context),
+              icon: const Icon(Icons.add_rounded, size: 16),
+              label: const Text('Install Bible (.json)'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: colors.lime,
+                foregroundColor: const Color(0xFF0F172A),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                textStyle: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+            ),
+            if (widget.onImportPressed != null) ...[
+              const SizedBox(height: 8),
+              TextButton.icon(
+                onPressed: widget.onImportPressed,
+                icon: const Icon(Icons.file_upload_outlined, size: 14),
+                label: const Text('Import .vpc Archive'),
+                style: TextButton.styleFrom(
+                  foregroundColor: colors.textSecondary,
+                  textStyle: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 
@@ -252,7 +366,9 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
     final bibleService = widget.bibleService;
     final versions = bibleService?.installedVersions ?? [];
     final activeVersion = bibleService?.activeVersion;
-    final activeAbbrev = activeVersion?.abbreviation ?? 'KJV';
+    final activeAbbrev = versions.isNotEmpty
+        ? (activeVersion?.abbreviation ?? versions.first.abbreviation)
+        : 'No Bible';
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -310,43 +426,43 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
               },
             )
           else
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: colors.panel,
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: colors.borderLight),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.auto_stories_rounded, size: 13, color: colors.lime),
-                  const SizedBox(width: 4),
-                  Text(
-                    activeAbbrev,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: colors.textPrimary,
+            InkWell(
+              onTap: () => _openManageBibles(context),
+              borderRadius: BorderRadius.circular(6),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: colors.panel,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: colors.borderLight),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.auto_stories_rounded,
+                      size: 13,
+                      color: versions.isNotEmpty ? colors.lime : colors.textSecondary,
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 4),
+                    Text(
+                      activeAbbrev,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: versions.isNotEmpty
+                            ? colors.textPrimary
+                            : colors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
 
           const SizedBox(width: 4),
           IconButton(
-            onPressed: () {
-              if (bibleService != null) {
-                BibleTranslationsDialog.show(
-                  context: context,
-                  bibleService: bibleService,
-                  repository: widget.repository,
-                ).then((_) {
-                  setState(() {});
-                });
-              }
-            },
+            onPressed: () => _openManageBibles(context),
             icon: Icon(Icons.tune_rounded, size: 14, color: colors.textSecondary),
             style: IconButton.styleFrom(
               padding: EdgeInsets.zero,
@@ -358,24 +474,34 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
 
           const SizedBox(width: 8),
 
-          // Breadcrumb Trail (when in explorer mode)
+          // Breadcrumb Trail (when in explorer mode and a Bible is installed)
           Expanded(
-            child: widget.searchQuery.trim().isNotEmpty && !_forceBrowseMode
+            child: versions.isEmpty
                 ? Text(
-                    'Search: "${widget.searchQuery.trim()}"',
+                    '0 translations installed',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 11,
-                      fontWeight: FontWeight.w600,
                       color: colors.textSecondary,
                     ),
                   )
-                : _buildBreadcrumbs(context),
+                : widget.searchQuery.trim().isNotEmpty && !_forceBrowseMode
+                    ? Text(
+                        'Search: "${widget.searchQuery.trim()}"',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: colors.textSecondary,
+                        ),
+                      )
+                    : _buildBreadcrumbs(context),
           ),
 
           // Toggle Browse / Search
-          if (widget.searchQuery.trim().isNotEmpty)
+          if (versions.isNotEmpty && widget.searchQuery.trim().isNotEmpty)
             InkWell(
               onTap: () {
                 setState(() => _forceBrowseMode = !_forceBrowseMode);

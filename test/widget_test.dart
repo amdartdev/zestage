@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zestage/broadcast/broadcast_hub.dart';
@@ -76,17 +77,32 @@ void main() {
   });
 
   group('Milestone 2: Physical Bible File Engine & Canonical Resolver', () {
-    test('CanonicalBibleBooks resolves abbreviations and aliases correctly', () {
-      expect(CanonicalBibleBooks.resolveBookNumber('jn'), equals(43)); // John
-      expect(CanonicalBibleBooks.resolveBookNumber('john'), equals(43));
-      expect(CanonicalBibleBooks.resolveBookNumber('1 cor'), equals(46)); // 1 Corinthians
-      expect(CanonicalBibleBooks.resolveBookNumber('1cor'), equals(46));
-      expect(CanonicalBibleBooks.resolveBookNumber('ps'), equals(19)); // Psalms
-      expect(CanonicalBibleBooks.resolveBookNumber('psa'), equals(19));
-      expect(CanonicalBibleBooks.resolveBookNumber('rev'), equals(66)); // Revelation
-      expect(CanonicalBibleBooks.resolveBookNumber('gen'), equals(1)); // Genesis
-      expect(CanonicalBibleBooks.getBookName(43), equals('John'));
-    });
+    test(
+      'CanonicalBibleBooks resolves abbreviations and aliases correctly',
+      () {
+        expect(CanonicalBibleBooks.resolveBookNumber('jn'), equals(43)); // John
+        expect(CanonicalBibleBooks.resolveBookNumber('john'), equals(43));
+        expect(
+          CanonicalBibleBooks.resolveBookNumber('1 cor'),
+          equals(46),
+        ); // 1 Corinthians
+        expect(CanonicalBibleBooks.resolveBookNumber('1cor'), equals(46));
+        expect(
+          CanonicalBibleBooks.resolveBookNumber('ps'),
+          equals(19),
+        ); // Psalms
+        expect(CanonicalBibleBooks.resolveBookNumber('psa'), equals(19));
+        expect(
+          CanonicalBibleBooks.resolveBookNumber('rev'),
+          equals(66),
+        ); // Revelation
+        expect(
+          CanonicalBibleBooks.resolveBookNumber('gen'),
+          equals(1),
+        ); // Genesis
+        expect(CanonicalBibleBooks.getBookName(43), equals('John'));
+      },
+    );
 
     test('BibleVersion physical file serialization & verse lookup', () {
       final sampleBible = BibleVersion(
@@ -135,24 +151,49 @@ void main() {
       expect(reloaded.getVerse(43, 3, 17)?.text, contains('For God sent not'));
     });
 
-    test('BibleService initializes and loads physical files in isolation', () async {
-      final tempDir = Directory.systemTemp.createTempSync('bible_svc_test_');
-      addTearDown(() => tempDir.deleteSync(recursive: true));
+    test(
+      'BibleService initializes clean and imports physical files in isolation',
+      () async {
+        final tempDir = Directory.systemTemp.createTempSync('bible_svc_test_');
+        addTearDown(() => tempDir.deleteSync(recursive: true));
 
-      final service = BibleService();
-      await service.initialize(customDirectory: tempDir);
+        final service = BibleService();
+        await service.initialize(customDirectory: tempDir);
 
-      expect(service.installedVersions.isNotEmpty, isTrue);
-      expect(service.activeVersion?.abbreviation, equals('KJV'));
+        // Clean first-run state: 0 Bibles installed initially
+        expect(service.installedVersions, isEmpty);
+        expect(service.activeVersion, isNull);
 
-      // Check that a physical .json file was written to disk
-      final files = tempDir.listSync().whereType<File>().toList();
-      expect(files.any((f) => f.path.endsWith('.json')), isTrue);
+        final sampleBible = BibleVersion(
+          id: 'kjv',
+          abbreviation: 'KJV',
+          name: 'King James Version',
+          books: const [
+            BibleBookData(
+              bookNumber: 19,
+              name: 'Psalms',
+              abbreviation: 'Psa',
+              chapters: {
+                23: {1: 'The LORD is my shepherd; I shall not want.'},
+              },
+            ),
+          ],
+        );
 
-      final ps23 = service.getVerse(19, 23, 1);
-      expect(ps23, isNotNull);
-      expect(ps23!.text, contains('The LORD is my shepherd'));
-    });
+        await service.importBibleJson(sampleBible.toRawJson());
+
+        expect(service.installedVersions.isNotEmpty, isTrue);
+        expect(service.activeVersion?.abbreviation, equals('KJV'));
+
+        // Check that a physical .json file was written to disk
+        final files = tempDir.listSync().whereType<File>().toList();
+        expect(files.any((f) => f.path.endsWith('.json')), isTrue);
+
+        final ps23 = service.getVerse(19, 23, 1);
+        expect(ps23, isNotNull);
+        expect(ps23!.text, contains('The LORD is my shepherd'));
+      },
+    );
   });
 
   group('Milestone 2: SQLite3 FTS5 Instant Search Database', () {
@@ -167,23 +208,63 @@ void main() {
 
       db = AppDatabase.inMemory();
       repo = LibraryRepository(database: db, bibleService: bibleSvc);
-      expect(repo.database.songCount, greaterThan(0));
     });
 
     tearDown(() {
       db.close();
     });
 
-    test('Seeds default songs and indexes with FTS5', () {
-      expect(db.songCount, greaterThan(0));
+    test('Starts with zero songs on clean initialization', () {
+      expect(repo.database.songCount, equals(0));
+      expect(db.searchSongs(''), isEmpty);
+    });
+
+    test('Indexes imported songs with FTS5 and supports song number lookup (#1 or 2)', () {
+      db.insertSongBook(
+        id: 'sb_hymns',
+        abbreviation: 'HYM',
+        title: 'Classic Hymns',
+        songs: const [
+          SongItem(
+            id: 'song_1',
+            number: 1,
+            title: 'Amazing Grace',
+            author: 'John Newton',
+            copyright: "",
+            verses: [
+              SongVerseItem(
+                id: 'ag_v1',
+                tag: 'V1',
+                label: 'Verse 1',
+                rawLyrics: 'Amazing grace! How sweet the sound\nThat saved a wretch like me!',
+              ),
+            ],
+          ),
+          SongItem(
+            id: 'song_2',
+            number: 2,
+            title: 'Be Thou My Vision',
+            author: 'Ancient Irish Hymn',
+            copyright: "",
+            verses: [
+              SongVerseItem(
+                id: 'bt_v1',
+                tag: 'V1',
+                label: 'Verse 1',
+                rawLyrics: 'Be Thou my Vision, O Lord of my heart;',
+              ),
+            ],
+          ),
+        ],
+      );
+
+      expect(db.songCount, equals(2));
 
       // FTS5 lyric search
       final results = db.searchSongs('wretch');
       expect(results.isNotEmpty, isTrue);
       expect(results.first.title, equals('Amazing Grace'));
-    });
 
-    test('Song number query (#1 or 2) jumps directly to song', () {
       final byHash = db.searchSongs('#1');
       expect(byHash.isNotEmpty, isTrue);
       expect(byHash.first.number, equals(1));
@@ -193,38 +274,44 @@ void main() {
       expect(byDigits.first.title, equals('Be Thou My Vision'));
     });
 
-    test('Atomic transaction batch-inserts songbook and updates FTS5 index', () {
-      final customSongs = [
-        const SongItem(
-          id: 'test_1',
-          number: 101,
-          title: 'A Mighty Fortress Is Our God',
-          author: 'Martin Luther',
-          copyright: 'Public Domain',
-          musicalKey: 'C',
-          verses: [
-            SongVerseItem(
-              id: 'mf_v1',
-              tag: 'V1',
-              label: 'Verse 1',
-              rawLyrics: '[C]A mighty [G]fortress is our [C]God,\na [F]bulwark never [C]failing;',
-            ),
-          ],
-        ),
-      ];
+    test(
+      'Atomic transaction batch-inserts songbook and updates FTS5 index',
+      () {
+        final customSongs = [
+          const SongItem(
+            id: 'test_1',
+            number: 101,
+            title: 'A Mighty Fortress Is Our God',
+            author: 'Martin Luther',
+            copyright: 'Public Domain',
+            musicalKey: 'C',
+            verses: [
+              SongVerseItem(
+                id: 'mf_v1',
+                tag: 'V1',
+                label: 'Verse 1',
+                rawLyrics: '[C]A mighty [G]fortress is our [C]God,\na [F]bulwark never [C]failing;',
+              ),
+            ],
+          ),
+        ];
 
-      db.insertSongBook(
-        id: 'sb_reformation',
-        abbreviation: 'REF',
-        title: 'Reformation Hymnal',
-        songs: customSongs,
-      );
+        db.insertSongBook(
+          id: 'sb_reformation',
+          abbreviation: 'REF',
+          title: 'Reformation Hymnal',
+          songs: customSongs,
+        );
 
-      // Search via FTS5
-      final searchResult = db.searchSongs('bulwark failing');
-      expect(searchResult.isNotEmpty, isTrue);
-      expect(searchResult.first.title, equals('A Mighty Fortress Is Our God'));
-    });
+        // Search via FTS5
+        final searchResult = db.searchSongs('bulwark failing');
+        expect(searchResult.isNotEmpty, isTrue);
+        expect(
+          searchResult.first.title,
+          equals('A Mighty Fortress Is Our God'),
+        );
+      },
+    );
   });
 
   group('Milestone 2: Smart Search Bar Parser', () {
@@ -264,7 +351,8 @@ void main() {
 
   group('Milestone 2: Legacy VideoPsalm (.vpc / .json) Importer', () {
     test('Normalizes relaxed VideoPsalmJSon (unquoted keys) to RFC 8259', () {
-      const relaxed = '{Text: "Hymns", Abbreviation: "HYM", Items: [{Title: "Holy Holy", ID: 1}]}';
+      const relaxed =
+          '{Text: "Hymns", Abbreviation: "HYM", Items: [{Title: "Holy Holy", ID: 1}]}';
       final strict = VpcImporter.normalizeVideoPsalmJson(relaxed);
       expect(strict, contains('"Text": "Hymns"'));
       expect(strict, contains('"Abbreviation": "HYM"'));
@@ -341,79 +429,81 @@ void main() {
     });
   });
 
-  testWidgets('ZestageStudioApp renders with physical Bible service, FTS5 DB, and service tab',
-      (tester) async {
-    tester.view.physicalSize = const Size(1600, 900);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
+  testWidgets(
+    'ZestageStudioApp renders with physical Bible service, FTS5 DB, and service tab',
+    (tester) async {
+      tester.view.physicalSize = const Size(1600, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
 
-    final tempDir = Directory.systemTemp.createTempSync('widget_test_bible_');
-    addTearDown(() {
-      try {
-        if (tempDir.existsSync()) {
-          tempDir.deleteSync(recursive: true);
-        }
-      } catch (_) {}
-    });
+      final tempDir = Directory.systemTemp.createTempSync('widget_test_bible_');
+      addTearDown(() {
+        try {
+          if (tempDir.existsSync()) {
+            tempDir.deleteSync(recursive: true);
+          }
+        } catch (_) {}
+      });
 
-    final bibleSvc = BibleService();
-    await tester.runAsync(() async {
-      await bibleSvc.initialize(customDirectory: tempDir);
-    });
+      final bibleSvc = BibleService();
+      await tester.runAsync(() async {
+        await bibleSvc.initialize(customDirectory: tempDir);
+      });
 
-    final db = AppDatabase.inMemory();
-    addTearDown(db.close);
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
 
-    final repo = LibraryRepository(database: db, bibleService: bibleSvc);
-    final playlist = ServicePlaylist();
+      final repo = LibraryRepository(database: db, bibleService: bibleSvc);
+      final playlist = ServicePlaylist();
 
-    final initialVerses = repo.searchVerses('Psalm');
-    final firstVerse = initialVerses.isNotEmpty
-        ? initialVerses.first
-        : (bibleSvc.getVerse(19, 23, 1) ??
-            const BibleVerseItem(
-              id: 'ps23_1',
-              translationId: 'kjv',
-              translationAbbrev: 'KJV',
-              bookNumber: 19,
-              chapter: 23,
-              verse: 1,
-              bookName: 'Psalm',
-              text: 'The LORD is my shepherd; I shall not want.',
-            ));
-    final hub = BroadcastHub(
-      initialSlide: ProjectionSlide(
-        id: firstVerse.id,
-        category: SlideCategory.bible,
-        header: firstVerse.fullHeader,
-        body: firstVerse.text,
-        footer: 'KJV',
-      ),
-    );
+      final initialVerses = repo.searchVerses('Psalm');
+      final firstVerse = initialVerses.isNotEmpty
+          ? initialVerses.first
+          : (bibleSvc.getVerse(19, 23, 1) ??
+                const BibleVerseItem(
+                  id: 'ps23_1',
+                  translationId: 'kjv',
+                  translationAbbrev: 'KJV',
+                  bookNumber: 19,
+                  chapter: 23,
+                  verse: 1,
+                  bookName: 'Psalm',
+                  text: 'The LORD is my shepherd; I shall not want.',
+                ));
+      final hub = BroadcastHub(
+        initialSlide: ProjectionSlide(
+          id: firstVerse.id,
+          category: SlideCategory.bible,
+          header: firstVerse.fullHeader,
+          body: firstVerse.text,
+          footer: 'KJV',
+        ),
+      );
 
-    await tester.pumpWidget(
-      ZestageStudioApp(
-        hub: hub,
-        repository: repo,
-        bibleService: bibleSvc,
-        playlist: playlist,
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpWidget(
+        ZestageStudioApp(
+          hub: hub,
+          repository: repo,
+          bibleService: bibleSvc,
+          playlist: playlist,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
 
-    expect(find.text(AppBranding.displayName), findsAtLeastNWidgets(1));
-    expect(find.text('B'), findsOneWidget);
-    expect(find.text('I'), findsOneWidget);
-    expect(find.text('S'), findsOneWidget);
-    expect(find.text('Reset'), findsOneWidget);
-    expect(find.text('PREVIEW'), findsOneWidget);
+      expect(find.text(AppBranding.displayName), findsAtLeastNWidgets(1));
+      expect(find.text('B'), findsOneWidget);
+      expect(find.text('I'), findsOneWidget);
+      expect(find.text('S'), findsOneWidget);
+      expect(find.text('Reset'), findsOneWidget);
+      expect(find.text('PREVIEW'), findsOneWidget);
 
-    // Verify verse rows have SelectableText for selection in container
-    expect(find.byType(SelectableText), findsWidgets);
+      // Verify verse rows have SelectableText for selection in container
+      expect(find.byType(SelectableText), findsWidgets);
 
-    // Unmount widget cleanly to dispose controllers and listeners
-    await tester.pumpWidget(const SizedBox());
-  });
+      // Unmount widget cleanly to dispose controllers and listeners
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   test('sliceTextWithAnnotations applies strikethrough, underline, and color to selections', () {
     const raw = 'Holy, Holy, Holy is the Lord';
@@ -487,7 +577,12 @@ void main() {
 
     playlist.updateSlide(0, 0, updatedSlide);
     expect(playlist.items[0].slides[0].annotations.length, equals(1));
-    expect(playlist.items[0].slides[0].annotations.first.types.contains(EmphasisType.bold), isTrue);
+    expect(
+      playlist.items[0].slides[0].annotations.first.types.contains(
+        EmphasisType.bold,
+      ),
+      isTrue,
+    );
   });
 
   group('SlideFormattingController tests', () {
@@ -541,7 +636,9 @@ void main() {
   });
 
   group('Modular Component Rendering', () {
-    testWidgets('LeftNavigationRail renders destinations and branding', (tester) async {
+    testWidgets('LeftNavigationRail renders destinations and branding', (
+      tester,
+    ) async {
       int selected = 0;
       await tester.pumpWidget(
         MaterialApp(
@@ -561,15 +658,13 @@ void main() {
       expect(find.text('Team'), findsOneWidget);
     });
 
-    testWidgets('SlideFormattingToolbar renders formatting actions', (tester) async {
+    testWidgets('SlideFormattingToolbar renders formatting actions', (
+      tester,
+    ) async {
       final controller = SlideFormattingController();
       await tester.pumpWidget(
         MaterialApp(
-          home: Scaffold(
-            body: SlideFormattingToolbar(
-              controller: controller,
-            ),
-          ),
+          home: Scaffold(body: SlideFormattingToolbar(controller: controller)),
         ),
       );
 
@@ -631,7 +726,10 @@ void main() {
         toggleType: EmphasisType.italic,
       );
       expect(annotations.length, equals(1));
-      expect(annotations.first.types, equals({EmphasisType.bold, EmphasisType.italic}));
+      expect(
+        annotations.first.types,
+        equals({EmphasisType.bold, EmphasisType.italic}),
+      );
 
       // 3. Thread underline onto the same selection
       annotations = threadFormattingOnRange(
@@ -643,7 +741,11 @@ void main() {
       expect(annotations.length, equals(1));
       expect(
         annotations.first.types,
-        equals({EmphasisType.bold, EmphasisType.italic, EmphasisType.underline}),
+        equals({
+          EmphasisType.bold,
+          EmphasisType.italic,
+          EmphasisType.underline,
+        }),
       );
 
       // 4. Thread gold marker highlight
@@ -715,53 +817,59 @@ void main() {
       expect(annotations.isEmpty, isTrue);
     });
 
-    test('threadFormattingOnRange handles overlapping and sub-range splits', () {
-      // Create initial bold range spanning 0..20
-      var annotations = [
-        VerseAnnotation(
-          id: 'ann_bold',
-          startOffset: 0,
-          endOffset: 20,
-          types: const {EmphasisType.bold},
-          createdAt: DateTime(2026),
-        ),
-      ];
+    test(
+      'threadFormattingOnRange handles overlapping and sub-range splits',
+      () {
+        // Create initial bold range spanning 0..20
+        var annotations = [
+          VerseAnnotation(
+            id: 'ann_bold',
+            startOffset: 0,
+            endOffset: 20,
+            types: const {EmphasisType.bold},
+            createdAt: DateTime(2026),
+          ),
+        ];
 
-      // Thread italic onto sub-range 5..10
-      annotations = threadFormattingOnRange(
-        annotations: annotations,
-        startOffset: 5,
-        endOffset: 10,
-        toggleType: EmphasisType.italic,
-      );
+        // Thread italic onto sub-range 5..10
+        annotations = threadFormattingOnRange(
+          annotations: annotations,
+          startOffset: 5,
+          endOffset: 10,
+          toggleType: EmphasisType.italic,
+        );
 
-      // Should split into: 0..5 (bold), 5..10 (bold+italic), 10..20 (bold)
-      expect(annotations.length, equals(3));
-      expect(annotations[0].startOffset, equals(0));
-      expect(annotations[0].endOffset, equals(5));
-      expect(annotations[0].types, equals({EmphasisType.bold}));
+        // Should split into: 0..5 (bold), 5..10 (bold+italic), 10..20 (bold)
+        expect(annotations.length, equals(3));
+        expect(annotations[0].startOffset, equals(0));
+        expect(annotations[0].endOffset, equals(5));
+        expect(annotations[0].types, equals({EmphasisType.bold}));
 
-      expect(annotations[1].startOffset, equals(5));
-      expect(annotations[1].endOffset, equals(10));
-      expect(annotations[1].types, equals({EmphasisType.bold, EmphasisType.italic}));
+        expect(annotations[1].startOffset, equals(5));
+        expect(annotations[1].endOffset, equals(10));
+        expect(
+          annotations[1].types,
+          equals({EmphasisType.bold, EmphasisType.italic}),
+        );
 
-      expect(annotations[2].startOffset, equals(10));
-      expect(annotations[2].endOffset, equals(20));
-      expect(annotations[2].types, equals({EmphasisType.bold}));
+        expect(annotations[2].startOffset, equals(10));
+        expect(annotations[2].endOffset, equals(20));
+        expect(annotations[2].types, equals({EmphasisType.bold}));
 
-      // Clear formatting only on 5..10
-      annotations = threadFormattingOnRange(
-        annotations: annotations,
-        startOffset: 5,
-        endOffset: 10,
-        clearAll: true,
-      );
-      expect(annotations.length, equals(2));
-      expect(annotations[0].startOffset, equals(0));
-      expect(annotations[0].endOffset, equals(5));
-      expect(annotations[1].startOffset, equals(10));
-      expect(annotations[1].endOffset, equals(20));
-    });
+        // Clear formatting only on 5..10
+        annotations = threadFormattingOnRange(
+          annotations: annotations,
+          startOffset: 5,
+          endOffset: 10,
+          clearAll: true,
+        );
+        expect(annotations.length, equals(2));
+        expect(annotations[0].startOffset, equals(0));
+        expect(annotations[0].endOffset, equals(5));
+        expect(annotations[1].startOffset, equals(10));
+        expect(annotations[1].endOffset, equals(20));
+      },
+    );
 
     test('SlideFormattingController threads formatting and reflects state in getters', () {
       final controller = SlideFormattingController();
@@ -823,7 +931,9 @@ void main() {
       expect(controller.isSelectionUnderline, isFalse);
     });
 
-    testWidgets('SlideFormattingToolbar threads selection formatting on tap', (tester) async {
+    testWidgets('SlideFormattingToolbar threads selection formatting on tap', (
+      tester,
+    ) async {
       final controller = SlideFormattingController();
       controller.setSelection(
         selection: const TextSelection(baseOffset: 0, extentOffset: 5),
@@ -834,11 +944,7 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          home: Scaffold(
-            body: SlideFormattingToolbar(
-              controller: controller,
-            ),
-          ),
+          home: Scaffold(body: SlideFormattingToolbar(controller: controller)),
         ),
       );
 
@@ -858,11 +964,14 @@ void main() {
       await tester.tap(find.text('U'));
       await tester.pump();
       expect(controller.isSelectionUnderline, isTrue);
-      expect(controller.activeSelectionEmphasisTypes, equals({
-        EmphasisType.bold,
-        EmphasisType.italic,
-        EmphasisType.underline,
-      }));
+      expect(
+        controller.activeSelectionEmphasisTypes,
+        equals({
+          EmphasisType.bold,
+          EmphasisType.italic,
+          EmphasisType.underline,
+        }),
+      );
 
       // Tap 'B' again -> un-bolds, keeps italic and underline
       await tester.tap(find.text('B'));
@@ -877,138 +986,252 @@ void main() {
       expect(controller.activeSelectionEmphasisTypes.isEmpty, isTrue);
     });
 
-    testWidgets('SanctuaryPreviewCanvas renders without layout overflow on constrained 16:9 canvas', (tester) async {
-      tester.view.physicalSize = const Size(800, 600);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+    testWidgets(
+      'SanctuaryPreviewCanvas renders without layout overflow on constrained 16:9 canvas',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 600);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
-      final controller = SlideFormattingController();
-      const longVerseSlide = ProjectionSlide(
-        id: 'psalm_long',
-        category: SlideCategory.bible,
-        header: 'Psalm 119:1-5',
-        body: 'Blessed are the undefiled in the way, who walk in the law of the LORD.\n'
-            'Blessed are they that keep his testimonies, and that seek him with the whole heart.\n'
-            'They also do no iniquity: they walk in his ways.\n'
-            'Thou hast commanded us to keep thy precepts diligently.\n'
-            'O that my ways were directed to keep thy statutes!',
-        footer: 'King James Version',
-      );
+        final controller = SlideFormattingController();
+        const longVerseSlide = ProjectionSlide(
+          id: 'psalm_long',
+          category: SlideCategory.bible,
+          header: 'Psalm 119:1-5',
+          body:
+              'Blessed are the undefiled in the way, who walk in the law of the LORD.\n'
+              'Blessed are they that keep his testimonies, and that seek him with the whole heart.\n'
+              'They also do no iniquity: they walk in his ways.\n'
+              'Thou hast commanded us to keep thy precepts diligently.\n'
+              'O that my ways were directed to keep thy statutes!',
+          footer: 'King James Version',
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SizedBox(
-              width: 480,
-              child: SanctuaryPreviewCanvas(
-                slide: longVerseSlide,
-                currentSlideIndex: 0,
-                totalSlideCount: 1,
-                controller: controller,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 480,
+                child: SanctuaryPreviewCanvas(
+                  slide: longVerseSlide,
+                  currentSlideIndex: 0,
+                  totalSlideCount: 1,
+                  controller: controller,
+                ),
               ),
             ),
           ),
+        );
+
+        expect(find.text('PREVIEW'), findsOneWidget);
+        expect(find.text('1 / 1'), findsOneWidget);
+        expect(find.text('PSALM 119:1-5'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
+
+  testWidgets(
+    'First-time launch renders clean empty states across library, service plan, preview monitor, and workspace setup',
+    (tester) async {
+      tester.view.physicalSize = const Size(1600, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final tempDir = Directory.systemTemp.createTempSync(
+        'widget_test_first_run_',
+      );
+      addTearDown(() {
+        try {
+          if (tempDir.existsSync()) {
+            tempDir.deleteSync(recursive: true);
+          }
+        } catch (_) {}
+      });
+
+      final bibleSvc = BibleService();
+      await tester.runAsync(() async {
+        await bibleSvc.initialize(customDirectory: tempDir);
+      });
+
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
+
+      final repo = LibraryRepository(database: db, bibleService: bibleSvc);
+      final playlist = ServicePlaylist();
+      final hub = BroadcastHub(
+        initialSlide: const ProjectionSlide(
+          id: 'standby',
+          category: SlideCategory.custom,
+          header: '',
+          body: '',
+          footer: '',
         ),
       );
 
-      expect(find.text('PREVIEW'), findsOneWidget);
-      expect(find.text('1 / 1'), findsOneWidget);
-      expect(find.text('PSALM 119:1-5'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
-  });
+      await tester.pumpWidget(
+        ZestageStudioApp(
+          hub: hub,
+          repository: repo,
+          bibleService: bibleSvc,
+          playlist: playlist,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
 
-  testWidgets('Library direct preview flow: tap library item previews without adding to service plan, tap slide card takes it live, and add button adds to service plan',
-      (tester) async {
-    tester.view.physicalSize = const Size(1600, 900);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
+      // Verify 0 songs, 0 Bibles, and 0 playlist items
+      expect(repo.database.songCount, equals(0));
+      expect(bibleSvc.installedVersions, isEmpty);
+      expect(playlist.items, isEmpty);
 
-    final tempDir = Directory.systemTemp.createTempSync('widget_test_preview_flow_');
-    addTearDown(() {
-      try {
-        if (tempDir.existsSync()) {
-          tempDir.deleteSync(recursive: true);
-        }
-      } catch (_) {}
-    });
+      // Library empty state & honest status footer
+      expect(find.text('No songbooks installed'), findsOneWidget);
+      expect(find.text('0 songs • 0 Bibles installed'), findsOneWidget);
 
-    final bibleSvc = BibleService();
-    await tester.runAsync(() async {
-      await bibleSvc.initialize(customDirectory: tempDir);
-    });
+      // Service plan empty state & honest header
+      expect(find.text('Service plan is empty'), findsOneWidget);
+      expect(find.text('0 items'), findsOneWidget);
+      expect(find.text('0 slides'), findsOneWidget);
 
-    final db = AppDatabase.inMemory();
-    addTearDown(db.close);
+      // Preview canvas & transport controls standby state
+      expect(find.text('Standby'), findsOneWidget);
+      expect(find.text('NO SLIDE CUED'), findsOneWidget);
+      expect(find.text('0 / 0'), findsOneWidget);
+      expect(find.text('No slides cued'), findsOneWidget);
+      expect(find.text('No upcoming slide'), findsOneWidget);
 
-    final repo = LibraryRepository(database: db, bibleService: bibleSvc);
-    final playlist = ServicePlaylist();
+      // Central workspace First-Time Studio Setup state
+      expect(find.text('FIRST-TIME STUDIO SETUP'), findsOneWidget);
+      expect(find.text('Set up your projection library'), findsOneWidget);
+      expect(find.text('Import Songbook'), findsOneWidget);
+      expect(find.text('Manage Bibles'), findsOneWidget);
+      expect(find.text('New Custom Slide'), findsOneWidget);
 
-    final hub = BroadcastHub(
-      initialSlide: const ProjectionSlide(
-        id: 'initial',
-        category: SlideCategory.custom,
-        header: 'Welcome',
-        body: 'Welcome to church',
-        footer: '',
-      ),
-    );
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
-    await tester.pumpWidget(
-      ZestageStudioApp(
-        hub: hub,
-        repository: repo,
-        bibleService: bibleSvc,
-        playlist: playlist,
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 100));
+  testWidgets(
+    'Library direct preview flow: tap library item previews without adding to service plan, tap slide card takes it live, and add button adds to service plan',
+    (tester) async {
+      tester.view.physicalSize = const Size(1600, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
 
-    final initialPlaylistCount = playlist.items.length;
-    expect(initialPlaylistCount, greaterThan(0));
+      final tempDir = Directory.systemTemp.createTempSync(
+        'widget_test_preview_flow_',
+      );
+      addTearDown(() {
+        try {
+          if (tempDir.existsSync()) {
+            tempDir.deleteSync(recursive: true);
+          }
+        } catch (_) {}
+      });
 
-    // Find and tap a song in the library (e.g. "Amazing Grace" in songs list)
-    final songTile = find.text('Amazing Grace');
-    expect(songTile, findsOneWidget);
+      final bibleSvc = BibleService();
+      await tester.runAsync(() async {
+        await bibleSvc.initialize(customDirectory: tempDir);
+      });
 
-    // Tap the song tile directly
-    await tester.tap(songTile);
-    await tester.pump(const Duration(milliseconds: 100));
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
 
-    // 1. Verify item did NOT get added to the service plan
-    expect(playlist.items.length, equals(initialPlaylistCount));
+      // Insert a test songbook so we can test library preview -> live -> service plan
+      db.insertSongBook(
+        id: 'sb_test',
+        abbreviation: 'TST',
+        title: 'Test Songbook',
+        songs: const [
+          SongItem(
+            id: 'song_amazing_grace',
+            number: 1,
+            title: 'Amazing Grace',
+            author: 'John Newton',
+            copyright: "",
+            verses: [
+              SongVerseItem(
+                id: 'ag_v1',
+                tag: 'V1',
+                label: 'Verse 1',
+                rawLyrics: '[G]Amazing grace! [C]How sweet the [G]sound\nThat saved a [D]wretch like [G]me!',
+              ),
+            ],
+          ),
+        ],
+      );
 
-    // 2. Verify workspace header shows the previewed item and LIBRARY PREVIEW badge
-    expect(find.text('LIBRARY PREVIEW'), findsOneWidget);
-    expect(find.text('Add to Service'), findsOneWidget);
+      final repo = LibraryRepository(database: db, bibleService: bibleSvc);
+      final playlist = ServicePlaylist();
 
-    // 3. Output display (hub.liveSlide) has NOT changed yet (still initial or previous slide)
-    expect(hub.liveSlide.id, isNot(contains('amazing_grace')));
+      final hub = BroadcastHub(
+        initialSlide: const ProjectionSlide(
+          id: 'initial',
+          category: SlideCategory.custom,
+          header: 'Welcome',
+          body: 'Welcome to church',
+          footer: '',
+        ),
+      );
 
-    // 4. Now tap a verse slide card in the sequence list to take it live
-    final firstVerseFinder = find.textContaining('How sweet the sound');
-    expect(firstVerseFinder, findsWidgets);
-    await tester.tap(find.text('01').first);
-    await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpWidget(
+        ZestageStudioApp(
+          hub: hub,
+          repository: repo,
+          bibleService: bibleSvc,
+          playlist: playlist,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
 
-    // Verify the slide is now taken LIVE on the output screen
-    expect(ChordParser.stripChords(hub.liveSlide.body), contains('How sweet the sound'));
+      final initialPlaylistCount = playlist.items.length;
+      expect(initialPlaylistCount, equals(0));
 
-    // 5. Click "Add to Service" button in the WorkspaceHeader
-    final addToServiceBtn = find.text('Add to Service');
-    expect(addToServiceBtn, findsOneWidget);
-    await tester.tap(addToServiceBtn);
-    await tester.pump(const Duration(milliseconds: 100));
+      // Find and tap a song in the library (e.g. "Amazing Grace" in songs list)
+      final songTile = find.text('Amazing Grace');
+      expect(songTile, findsOneWidget);
 
-    // Verify it was added to the Service Plan
-    expect(playlist.items.length, equals(initialPlaylistCount + 1));
-    expect(playlist.items.last.title, equals('Amazing Grace'));
-    // And badge is no longer in standalone preview
-    expect(find.text('LIBRARY PREVIEW'), findsNothing);
+      // Tap the song tile directly
+      await tester.tap(songTile);
+      await tester.pump(const Duration(milliseconds: 100));
 
-    // Clean unmount
-    await tester.pumpWidget(const SizedBox());
-  });
+      // 1. Verify item did NOT get added to the service plan
+      expect(playlist.items.length, equals(initialPlaylistCount));
+
+      // 2. Verify workspace header shows the previewed item and LIBRARY PREVIEW badge
+      expect(find.text('LIBRARY PREVIEW'), findsOneWidget);
+      expect(find.text('Add to Service'), findsOneWidget);
+
+      // 3. Output display (hub.liveSlide) has NOT changed yet (still initial or previous slide)
+      expect(hub.liveSlide.id, isNot(contains('amazing_grace')));
+
+      // 4. Now tap a verse slide card in the sequence list to take it live
+      final firstVerseFinder = find.textContaining('How sweet the sound');
+      expect(firstVerseFinder, findsWidgets);
+      await tester.tap(find.text('01').first);
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // Verify the slide is now taken LIVE on the output screen
+      expect(
+        ChordParser.stripChords(hub.liveSlide.body),
+        contains('How sweet the sound'),
+      );
+
+      // 5. Click "Add to Service" button in the WorkspaceHeader
+      final addToServiceBtn = find.text('Add to Service');
+      expect(addToServiceBtn, findsOneWidget);
+      await tester.tap(addToServiceBtn);
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // Verify it was added to the Service Plan
+      expect(playlist.items.length, equals(initialPlaylistCount + 1));
+      expect(playlist.items.last.title, equals('Amazing Grace'));
+      // And badge is no longer in standalone preview
+      expect(find.text('LIBRARY PREVIEW'), findsNothing);
+
+      // Clean unmount
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 }
-

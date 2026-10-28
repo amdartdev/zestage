@@ -50,8 +50,9 @@ class _SettingsDialogState extends State<SettingsDialog>
     super.initState();
     _tabController = TabController(length: 4, vsync: this);
     _draft = widget.settingsController.settings;
-    _ndiSourceNameController =
-        TextEditingController(text: _draft.ndiSourceName);
+    _ndiSourceNameController = TextEditingController(
+      text: _draft.ndiSourceName,
+    );
   }
 
   @override
@@ -111,11 +112,7 @@ class _SettingsDialogState extends State<SettingsDialog>
                 Expanded(
                   child: Row(
                     children: [
-                      Icon(
-                        Icons.tune_rounded,
-                        color: palette.lime,
-                        size: 24,
-                      ),
+                      Icon(Icons.tune_rounded, color: palette.lime, size: 24),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Column(
@@ -147,10 +144,7 @@ class _SettingsDialogState extends State<SettingsDialog>
                 ),
                 IconButton(
                   onPressed: () => Navigator.of(context).pop(),
-                  icon: Icon(
-                    Icons.close_rounded,
-                    color: palette.textSecondary,
-                  ),
+                  icon: Icon(Icons.close_rounded, color: palette.textSecondary),
                 ),
               ],
             ),
@@ -173,7 +167,10 @@ class _SettingsDialogState extends State<SettingsDialog>
                 ),
                 tabs: const [
                   Tab(icon: Icon(Icons.bolt_rounded), text: 'Performance'),
-                  Tab(icon: Icon(Icons.display_settings_rounded), text: 'Projection'),
+                  Tab(
+                    icon: Icon(Icons.display_settings_rounded),
+                    text: 'Projection',
+                  ),
                   Tab(icon: Icon(Icons.cell_tower_rounded), text: 'Broadcast'),
                   Tab(icon: Icon(Icons.palette_outlined), text: 'Appearance'),
                 ],
@@ -274,10 +271,7 @@ class _SettingsDialogState extends State<SettingsDialog>
           ),
           subtitle: Text(
             'Throttles in-app operator preview repaints (~20fps) to eliminate CPU/GPU drain on older worship laptops, whilst preserving native 60fps/120fps output on Sanctuary Projector.',
-            style: TextStyle(
-              fontSize: 11.5,
-              color: palette.textSecondary,
-            ),
+            style: TextStyle(fontSize: 11.5, color: palette.textSecondary),
           ),
           onChanged: (val) {
             setState(() {
@@ -296,13 +290,21 @@ class _SettingsDialogState extends State<SettingsDialog>
             dropdownColor: palette.panel,
             style: TextStyle(color: palette.textPrimary),
             items: const [
-              DropdownMenuItem(value: 15, child: Text('15 FPS (Maximum Battery)')),
-              DropdownMenuItem(value: 20, child: Text('20 FPS (Recommended Eco)')),
+              DropdownMenuItem(
+                value: 15,
+                child: Text('15 FPS (Maximum Battery)'),
+              ),
+              DropdownMenuItem(
+                value: 20,
+                child: Text('20 FPS (Recommended Eco)'),
+              ),
               DropdownMenuItem(value: 30, child: Text('30 FPS (Balanced)')),
             ],
             onChanged: (fps) {
               if (fps != null) {
-                setState(() => _draft = _draft.copyWith(previewThrottleFps: fps));
+                setState(
+                  () => _draft = _draft.copyWith(previewThrottleFps: fps),
+                );
               }
             },
           ),
@@ -334,7 +336,8 @@ class _SettingsDialogState extends State<SettingsDialog>
 
   Widget _buildProjectionTab(StudioPalette palette) {
     final displays = widget.displayManager.displays;
-    final currentTargetId = _draft.targetProjectorDisplayId ??
+    final currentTargetId =
+        _draft.targetProjectorDisplayId ??
         widget.displayManager.targetProjectorDisplay?.id;
 
     return ListView(
@@ -420,8 +423,9 @@ class _SettingsDialogState extends State<SettingsDialog>
                 label: 'Right',
                 value: _draft.overscanRight,
                 palette: palette,
-                onChanged: (val) =>
-                    setState(() => _draft = _draft.copyWith(overscanRight: val)),
+                onChanged: (val) => setState(
+                  () => _draft = _draft.copyWith(overscanRight: val),
+                ),
               ),
             ),
             const SizedBox(width: 8),
@@ -430,8 +434,9 @@ class _SettingsDialogState extends State<SettingsDialog>
                 label: 'Bottom',
                 value: _draft.overscanBottom,
                 palette: palette,
-                onChanged: (val) =>
-                    setState(() => _draft = _draft.copyWith(overscanBottom: val)),
+                onChanged: (val) => setState(
+                  () => _draft = _draft.copyWith(overscanBottom: val),
+                ),
               ),
             ),
           ],
@@ -759,11 +764,15 @@ class _SettingsDialogState extends State<SettingsDialog>
                             items: const [
                               DropdownMenuItem(
                                 value: '1080p',
-                                child: Text('1080p (1920 × 1080) — Recommended'),
+                                child: Text(
+                                  '1080p (1920 × 1080) - Recommended',
+                                ),
                               ),
                               DropdownMenuItem(
                                 value: '720p',
-                                child: Text('720p (1280 × 720) — Low Bandwidth'),
+                                child: Text(
+                                  '720p (1280 × 720) - Low Bandwidth',
+                                ),
                               ),
                             ],
                             onChanged: (val) {
@@ -878,7 +887,10 @@ class _SettingsDialogState extends State<SettingsDialog>
             children: [
               Expanded(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
                   decoration: BoxDecoration(
                     color: palette.subPanel,
                     borderRadius: BorderRadius.circular(6),
@@ -936,10 +948,7 @@ class _SettingsDialogState extends State<SettingsDialog>
               const SizedBox(height: 4),
               Text(
                 'Choose your operating console color scheme from the Sanctuary Design System.',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: palette.textMuted,
-                ),
+                style: TextStyle(fontSize: 11, color: palette.textMuted),
               ),
             ],
           ),
@@ -1030,7 +1039,11 @@ class _SettingsDialogState extends State<SettingsDialog>
           contentPadding: EdgeInsets.zero,
           title: Text(
             'Default Typography Font Family',
-            style: TextStyle(color: palette.textPrimary, fontSize: 13, fontWeight: FontWeight.w600),
+            style: TextStyle(
+              color: palette.textPrimary,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
           ),
           subtitle: Text(
             'Font applied to newly created lyric & scripture projection slides',
@@ -1056,7 +1069,9 @@ class _SettingsDialogState extends State<SettingsDialog>
             ],
             onChanged: (font) {
               if (font != null) {
-                setState(() => _draft = _draft.copyWith(defaultFontFamily: font));
+                setState(
+                  () => _draft = _draft.copyWith(defaultFontFamily: font),
+                );
               }
             },
           ),
@@ -1068,7 +1083,11 @@ class _SettingsDialogState extends State<SettingsDialog>
           contentPadding: EdgeInsets.zero,
           title: Text(
             'Default Procedural Shader Preset',
-            style: TextStyle(color: palette.textPrimary, fontSize: 13, fontWeight: FontWeight.w600),
+            style: TextStyle(
+              color: palette.textPrimary,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
           ),
           subtitle: Text(
             'Live dynamic background shader assigned when no media is chosen',
@@ -1110,9 +1129,7 @@ class _SettingsDialogState extends State<SettingsDialog>
     final isSelected = _draft.themeMode == mode;
     return Expanded(
       child: Material(
-        color: isSelected
-            ? palette.lime.withValues(alpha: 0.08)
-            : palette.card,
+        color: isSelected ? palette.lime.withValues(alpha: 0.08) : palette.card,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(10),
           side: BorderSide(
@@ -1181,10 +1198,7 @@ class _SettingsDialogState extends State<SettingsDialog>
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
-                  style: TextStyle(
-                    fontSize: 10,
-                    color: palette.textMuted,
-                  ),
+                  style: TextStyle(fontSize: 10, color: palette.textMuted),
                 ),
               ],
             ),

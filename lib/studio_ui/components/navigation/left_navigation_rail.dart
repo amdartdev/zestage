@@ -14,7 +14,7 @@ class LeftNavigationRail extends StatelessWidget {
     required this.selectedIndex,
     required this.onDestinationSelected,
     this.onSettingsPressed,
-    this.userInitials = 'JD',
+    this.userInitials = 'OP',
   });
 
   @override
@@ -55,9 +55,9 @@ class LeftNavigationRail extends StatelessWidget {
                       ),
                       child: Center(
                         child: Icon(
-                          Icons.auto_awesome_rounded,
+                          Icons.tv_rounded,
                           color: colors.limeDark,
-                          size: 22,
+                          size: 20,
                         ),
                       ),
                     ),
@@ -141,22 +141,33 @@ class LeftNavigationRail extends StatelessWidget {
                 tooltip: 'Settings',
               ),
               const SizedBox(height: 12),
-              // User Avatar
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: colors.isDark ? colors.card : const Color(0xFF13241C),
-                  border: Border.all(color: colors.isDark ? colors.borderLight : const Color(0xFF1E3A2B)),
-                ),
-                child: Center(
-                  child: Text(
-                    userInitials,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: colors.lime,
+              // Operator Console Badge Button
+              Tooltip(
+                message: 'Operator Console Preferences',
+                child: InkWell(
+                  onTap: onSettingsPressed,
+                  customBorder: const CircleBorder(),
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: colors.isDark ? colors.card : const Color(0xFF13241C),
+                      border: Border.all(
+                        color: colors.isDark
+                            ? colors.borderLight
+                            : const Color(0xFF1E3A2B),
+                      ),
+                    ),
+                    child: Center(
+                      child: Text(
+                        userInitials,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.bold,
+                          color: colors.lime,
+                        ),
+                      ),
                     ),
                   ),
                 ),

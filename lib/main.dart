@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'broadcast/broadcast_hub.dart';
 import 'broadcast/display_manager.dart';
 import 'core/config/app_branding.dart';
@@ -46,19 +47,22 @@ Future<void> main(List<String> args) async {
           category: SlideCategory.bible,
           header: firstVerse.fullHeader,
           body: firstVerse.text,
-          footer: '${bibleService.activeVersion?.name ?? 'Bible'} • Public Domain',
+          footer:
+              '${bibleService.activeVersion?.name ?? 'Bible'} • Public Domain',
           verseNumber: firstVerse.verse,
         )
       : const ProjectionSlide(
-          id: 'welcome',
+          id: 'standby',
           category: SlideCategory.custom,
-          header: 'Welcome to Worship',
-          body: 'Let everything that hath breath praise the LORD.',
-          footer: 'Zestage • Presentation Studio',
+          header: '',
+          body: '',
+          footer: '',
         );
 
   final broadcastHub = BroadcastHub(initialSlide: initialSlide);
-  await broadcastHub.startServer(port: settingsController.settings.broadcastPort);
+  await broadcastHub.startServer(
+    port: settingsController.settings.broadcastPort,
+  );
 
   final displayManager = DisplayManager();
   await displayManager.refreshDisplays();

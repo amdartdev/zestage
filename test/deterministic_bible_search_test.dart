@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zestage/core/theme/studio_theme.dart';
@@ -10,6 +12,59 @@ import 'package:zestage/domain/models/projection_slide.dart';
 import 'package:zestage/domain/models/service_playlist.dart';
 import 'package:zestage/studio_ui/components/library/content_library_panel.dart';
 import 'package:zestage/studio_ui/components/library/scripture_explorer_panel.dart';
+
+String _buildTestKjvJson() {
+  return jsonEncode({
+    'schemaVersion': 1,
+    'id': 'kjv',
+    'abbreviation': 'KJV',
+    'name': 'King James Version',
+    'language': 'en',
+    'languageName': 'English',
+    'copyright': 'Public Domain',
+    'books': [
+      {
+        'bookNumber': 1,
+        'name': 'Genesis',
+        'abbreviation': 'Gen',
+        'chapters': {
+          '1': {
+            '1': 'In the beginning God created the heaven and the earth.',
+            '2': 'And the earth was without form, and void; and darkness was upon the face of the deep.',
+          },
+        },
+      },
+      {
+        'bookNumber': 19,
+        'name': 'Psalms',
+        'abbreviation': 'Psa',
+        'chapters': {
+          '23': {
+            '1': 'The LORD is my shepherd; I shall not want.',
+            '2': 'He maketh me to lie down in green pastures: he leadeth me beside the still waters.',
+            '3': 'He restoreth my soul: he leadeth me in the paths of righteousness for his name\'s sake.',
+            '4': 'Yea, though I walk through the valley of the shadow of death, I will fear no evil: for thou art with me; thy rod and thy staff they comfort me.',
+            '5': 'Thou preparest a table before me in the presence of mine enemies: thou anointest my head with oil; my cup runneth over.',
+            '6': 'Surely goodness and mercy shall follow me all the days of my life: and I will dwell in the house of the LORD for ever.',
+          },
+        },
+      },
+      {
+        'bookNumber': 43,
+        'name': 'John',
+        'abbreviation': 'Jhn',
+        'chapters': {
+          '3': {
+            '1': 'There was a man of the Pharisees, named Nicodemus, a ruler of the Jews:',
+            '16': 'For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.',
+            '17': 'For God sent not his Son into the world to condemn the world; but that the world through him might be saved.',
+            '18': 'He that believeth on him is not condemned: but he that believeth not is condemned already.',
+          },
+        },
+      },
+    ],
+  });
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -24,6 +79,7 @@ void main() {
     database = AppDatabase.inMemory();
     bibleService = BibleService();
     await bibleService.initialize(customDirectory: tempDir);
+    await bibleService.importBibleJson(_buildTestKjvJson());
     repository = LibraryRepository(
       database: database,
       bibleService: bibleService,
@@ -56,7 +112,10 @@ void main() {
       expect(CanonicalBibleBooks.resolveBookNumber('JHN'), equals(43));
       expect(CanonicalBibleBooks.resolveBookNumber('1co'), equals(46));
       expect(CanonicalBibleBooks.resolveBookNumber('1 cor'), equals(46));
-      expect(CanonicalBibleBooks.resolveBookNumber('1 corinthians'), equals(46));
+      expect(
+        CanonicalBibleBooks.resolveBookNumber('1 corinthians'),
+        equals(46),
+      );
       expect(CanonicalBibleBooks.resolveBookNumber('ps'), equals(19));
       expect(CanonicalBibleBooks.resolveBookNumber('psa'), equals(19));
       expect(CanonicalBibleBooks.resolveBookNumber('psalms'), equals(19));
@@ -111,17 +170,20 @@ void main() {
       expect(fts.type, equals(SearchIntentType.fullTextSearch));
     });
 
-    test('SmartSearchParser candidate book suggestions for autocomplete chips', () {
-      final jSuggestions = SmartSearchParser.suggestBooks('j');
-      final names = jSuggestions.map((b) => b.name).toList();
-      expect(names, contains('John'));
-      expect(names, contains('James'));
-      expect(names, contains('Joshua'));
-      expect(names, contains('Jonah'));
+    test(
+      'SmartSearchParser candidate book suggestions for autocomplete chips',
+      () {
+        final jSuggestions = SmartSearchParser.suggestBooks('j');
+        final names = jSuggestions.map((b) => b.name).toList();
+        expect(names, contains('John'));
+        expect(names, contains('James'));
+        expect(names, contains('Joshua'));
+        expect(names, contains('Jonah'));
 
-      final corSuggestions = SmartSearchParser.suggestBooks('1co');
-      expect(corSuggestions.first.name, equals('1 Corinthians'));
-    });
+        final corSuggestions = SmartSearchParser.suggestBooks('1co');
+        expect(corSuggestions.first.name, equals('1 Corinthians'));
+      },
+    );
 
     test('BibleService physical file multi-verse and chapter retrieval', () {
       // Verse lookup
@@ -144,18 +206,26 @@ void main() {
 
       // Full-text search across physical Bible
       final shepherdMatches = bibleService.searchVerses('shepherd');
-      expect(shepherdMatches.any((v) => v.bookNumber == 19 && v.chapter == 23), isTrue);
+      expect(
+        shepherdMatches.any((v) => v.bookNumber == 19 && v.chapter == 23),
+        isTrue,
+      );
     });
   });
 
   group('ScriptureExplorerPanel UI & Multi-Verse Playlist Generation', () {
-    testWidgets('Renders deterministic navigator with breadcrumbs and translation badge', (tester) async {
-      tester.view.physicalSize = const Size(1280, 800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() => tester.view.resetPhysicalSize());
+    testWidgets('Renders empty state when no Bible translation is installed', (
+      tester,
+    ) async {
+      final emptyDir = Directory.systemTemp.createTempSync(
+        'zestage_empty_bible_test_',
+      );
+      addTearDown(() {
+        if (emptyDir.existsSync()) emptyDir.deleteSync(recursive: true);
+      });
 
-      final searchController = TextEditingController();
-      PlaylistItem? addedItem;
+      final emptyBibleSvc = BibleService();
+      await emptyBibleSvc.initialize(customDirectory: emptyDir);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -165,117 +235,10 @@ void main() {
               width: 320,
               height: 700,
               child: ScriptureExplorerPanel(
-                bibleService: bibleService,
+                bibleService: emptyBibleSvc,
                 repository: repository,
                 searchQuery: '',
-                searchController: searchController,
-                onSearchQueryChanged: (_) {},
-                onAddItemToService: (item) => addedItem = item,
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // Breadcrumbs & Translation Pill
-      expect(find.text('KJV'), findsWidgets);
-      expect(find.text('John'), findsWidgets);
-      expect(find.text('Ch. 3'), findsWidgets);
-      expect(find.text('Verses'), findsWidgets);
-
-      // Verse 1 is at the top of the visible list
-      expect(find.text('1'), findsWidgets);
-      expect(find.textContaining('There was a man of the Pharisees'), findsOneWidget);
-
-      // Multi-verse action bar is visible with 1 verse selected (default: 16)
-      expect(find.textContaining('Add 1 Verse to Service (John 3:16)'), findsOneWidget);
-
-      // Tap verse 1 to select multiple verses
-      await tester.tap(find.text('1').first);
-      await tester.pumpAndSettle();
-
-      // Action bar updates to 2 Verses (John 3:1-16)
-      expect(find.textContaining('Add 2 Verses to Service (John 3:1-16)'), findsOneWidget);
-
-      // Click "Add 2 Verses to Service"
-      await tester.tap(find.textContaining('Add 2 Verses to Service'));
-      await tester.pumpAndSettle();
-
-      // Verify a single multi-slide PlaylistItem was created
-      expect(addedItem, isNotNull);
-      expect(addedItem!.category, equals(SlideCategory.bible));
-      expect(addedItem!.title, equals('John 3:1-16 (KJV)'));
-      expect(addedItem!.slides.length, equals(2));
-      expect(addedItem!.slides[0].header, equals('John 3:1 (KJV)'));
-      expect(addedItem!.slides[0].body, contains('There was a man of the Pharisees'));
-      expect(addedItem!.slides[1].header, equals('John 3:16 (KJV)'));
-      expect(addedItem!.slides[1].body, contains('God so loved the world'));
-    });
-
-    testWidgets('ContentLibraryPanel switches tabs and presents smart search results for jn 3 16', (tester) async {
-      tester.view.physicalSize = const Size(1280, 800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() => tester.view.resetPhysicalSize());
-
-      final searchController = TextEditingController(text: 'jn 3 16');
-      PlaylistItem? addedItem;
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: StudioTheme.darkTheme,
-          home: Scaffold(
-            body: ContentLibraryPanel(
-              repository: repository,
-              bibleService: bibleService,
-              selectedTabIndex: 1, // Scripture tab
-              searchQuery: 'jn 3 16',
-              searchController: searchController,
-              onTabSelected: (_) {},
-              onSearchQueryChanged: (_) {},
-              onClearSearch: () {},
-              onAddItemToService: (item) => addedItem = item,
-              onImportPressed: () {},
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // Smart Reference recognition banner
-      expect(find.text('John 3:16 (KJV)'), findsWidgets);
-      expect(find.textContaining('God so loved the world'), findsOneWidget);
-
-      // Add to service via individual + button
-      final addIcon = find.byIcon(Icons.add_circle_outline_rounded);
-      expect(addIcon, findsOneWidget);
-      await tester.tap(addIcon);
-      await tester.pumpAndSettle();
-
-      expect(addedItem, isNotNull);
-      expect(addedItem!.title, equals('John 3:16 (KJV)'));
-      expect(addedItem!.slides.first.body, contains('God so loved the world'));
-    });
-
-    testWidgets('Hierarchical drill-down: All Books -> Select Genesis -> Select Ch 1 -> Shows verses', (tester) async {
-      tester.view.physicalSize = const Size(1280, 800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() => tester.view.resetPhysicalSize());
-
-      final searchController = TextEditingController();
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: StudioTheme.darkTheme,
-          home: Scaffold(
-            body: SizedBox(
-              width: 320,
-              height: 700,
-              child: ScriptureExplorerPanel(
-                bibleService: bibleService,
-                repository: repository,
-                searchQuery: '',
-                searchController: searchController,
+                searchController: TextEditingController(),
                 onSearchQueryChanged: (_) {},
                 onAddItemToService: (_) {},
               ),
@@ -285,31 +248,201 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Tap 'John' breadcrumb to navigate to Book Selector
-      await tester.tap(find.text('John'));
-      await tester.pumpAndSettle();
-
-      // Filter tabs are visible
-      expect(find.text('All (66)'), findsOneWidget);
-      expect(find.text('OT (39)'), findsOneWidget);
-      expect(find.text('NT (27)'), findsOneWidget);
-
-      // Tap 'Genesis'
-      await tester.tap(find.text('Genesis'));
-      await tester.pumpAndSettle();
-
-      // Now on Chapter Selector for Genesis (50 ch)
-      expect(find.text('Genesis (50 ch)'), findsOneWidget);
-      expect(find.text('1'), findsWidgets);
-      expect(find.text('50'), findsOneWidget);
-
-      // Tap Chapter 1
-      await tester.tap(find.text('1').first);
-      await tester.pumpAndSettle();
-
-      // Verses for Genesis 1 are displayed
-      expect(find.text('Genesis 1'), findsOneWidget);
-      expect(find.textContaining('In the beginning God created'), findsOneWidget);
+      expect(find.text('No Bible'), findsOneWidget);
+      expect(find.text('No Bible translations installed'), findsOneWidget);
+      expect(find.text('Install Bible (.json)'), findsOneWidget);
     });
+
+    testWidgets(
+      'Renders deterministic navigator with breadcrumbs and translation badge',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        final searchController = TextEditingController();
+        PlaylistItem? addedItem;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: StudioTheme.darkTheme,
+            home: Scaffold(
+              body: SizedBox(
+                width: 320,
+                height: 700,
+                child: ScriptureExplorerPanel(
+                  bibleService: bibleService,
+                  repository: repository,
+                  searchQuery: '',
+                  searchController: searchController,
+                  onSearchQueryChanged: (_) {},
+                  onAddItemToService: (item) => addedItem = item,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Breadcrumbs & Translation Pill
+        expect(find.text('KJV'), findsWidgets);
+        expect(find.text('John'), findsWidgets);
+        expect(find.text('Ch. 3'), findsWidgets);
+        expect(find.text('Verses'), findsWidgets);
+
+        // Verse 1 and 16 are in the visible list
+        expect(find.text('1'), findsWidgets);
+        expect(
+          find.textContaining('There was a man of the Pharisees'),
+          findsOneWidget,
+        );
+
+        // Select verse 16 first
+        await tester.tap(find.text('16').first);
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('Add 1 Verse to Service (John 3:16)'),
+          findsOneWidget,
+        );
+
+        // Tap verse 1 to select multiple verses
+        await tester.tap(find.text('1').first);
+        await tester.pumpAndSettle();
+
+        // Action bar updates to 2 Verses (John 3:1-16)
+        expect(
+          find.textContaining('Add 2 Verses to Service (John 3:1-16)'),
+          findsOneWidget,
+        );
+
+        // Click "Add 2 Verses to Service"
+        await tester.tap(find.textContaining('Add 2 Verses to Service'));
+        await tester.pumpAndSettle();
+
+        // Verify a single multi-slide PlaylistItem was created
+        expect(addedItem, isNotNull);
+        expect(addedItem!.category, equals(SlideCategory.bible));
+        expect(addedItem!.title, equals('John 3:1-16 (KJV)'));
+        expect(addedItem!.slides.length, equals(2));
+        expect(addedItem!.slides[0].header, equals('John 3:1 (KJV)'));
+        expect(
+          addedItem!.slides[0].body,
+          contains('There was a man of the Pharisees'),
+        );
+        expect(addedItem!.slides[1].header, equals('John 3:16 (KJV)'));
+        expect(addedItem!.slides[1].body, contains('God so loved the world'));
+      },
+    );
+
+    testWidgets(
+      'ContentLibraryPanel switches tabs and presents smart search results for jn 3 16',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        final searchController = TextEditingController(text: 'jn 3 16');
+        PlaylistItem? addedItem;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: StudioTheme.darkTheme,
+            home: Scaffold(
+              body: ContentLibraryPanel(
+                repository: repository,
+                bibleService: bibleService,
+                selectedTabIndex: 1, // Scripture tab
+                searchQuery: 'jn 3 16',
+                searchController: searchController,
+                onTabSelected: (_) {},
+                onSearchQueryChanged: (_) {},
+                onClearSearch: () {},
+                onAddItemToService: (item) => addedItem = item,
+                onImportPressed: () {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Smart Reference recognition banner
+        expect(find.text('John 3:16 (KJV)'), findsWidgets);
+        expect(find.textContaining('God so loved the world'), findsOneWidget);
+
+        // Add to service via individual + button
+        final addIcon = find.byIcon(Icons.add_circle_outline_rounded);
+        expect(addIcon, findsOneWidget);
+        await tester.tap(addIcon);
+        await tester.pumpAndSettle();
+
+        expect(addedItem, isNotNull);
+        expect(addedItem!.title, equals('John 3:16 (KJV)'));
+        expect(
+          addedItem!.slides.first.body,
+          contains('God so loved the world'),
+        );
+      },
+    );
+
+    testWidgets(
+      'Hierarchical drill-down: All Books -> Select Genesis -> Select Ch 1 -> Shows verses',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        final searchController = TextEditingController();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: StudioTheme.darkTheme,
+            home: Scaffold(
+              body: SizedBox(
+                width: 320,
+                height: 700,
+                child: ScriptureExplorerPanel(
+                  bibleService: bibleService,
+                  repository: repository,
+                  searchQuery: '',
+                  searchController: searchController,
+                  onSearchQueryChanged: (_) {},
+                  onAddItemToService: (_) {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Tap 'John' breadcrumb to navigate to Book Selector
+        await tester.tap(find.text('John'));
+        await tester.pumpAndSettle();
+
+        // Filter tabs are visible
+        expect(find.text('All (66)'), findsOneWidget);
+        expect(find.text('OT (39)'), findsOneWidget);
+        expect(find.text('NT (27)'), findsOneWidget);
+
+        // Tap 'Genesis'
+        await tester.tap(find.text('Genesis'));
+        await tester.pumpAndSettle();
+
+        // Now on Chapter Selector for Genesis (50 ch)
+        expect(find.text('Genesis (50 ch)'), findsOneWidget);
+        expect(find.text('1'), findsWidgets);
+        expect(find.text('50'), findsOneWidget);
+
+        // Tap Chapter 1
+        await tester.tap(find.text('1').first);
+        await tester.pumpAndSettle();
+
+        // Verses for Genesis 1 are displayed
+        expect(find.text('Genesis 1'), findsOneWidget);
+        expect(
+          find.textContaining('In the beginning God created'),
+          findsOneWidget,
+        );
+      },
+    );
   });
 }
