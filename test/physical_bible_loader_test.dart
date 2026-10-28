@@ -327,6 +327,7 @@ void main() {
       await service2.initialize(
         customDirectory: tempDir,
         database: database,
+        connectRepository: false,
       );
 
       // Verify that manifest.json was not treated as a corrupted Bible version

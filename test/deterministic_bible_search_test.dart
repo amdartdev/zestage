@@ -225,7 +225,12 @@ void main() {
       });
 
       final emptyBibleSvc = BibleService();
-      await emptyBibleSvc.initialize(customDirectory: emptyDir);
+      await tester.runAsync(() async {
+        await emptyBibleSvc.initialize(
+          customDirectory: emptyDir,
+          connectRepository: false,
+        );
+      });
 
       await tester.pumpWidget(
         MaterialApp(

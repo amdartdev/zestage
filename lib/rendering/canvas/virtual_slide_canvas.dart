@@ -1,21 +1,26 @@
 import 'package:flutter/material.dart';
+import '../../broadcast/broadcast_hub.dart';
 import '../../core/config/app_branding.dart';
 import '../../core/theme/studio_theme.dart';
 import '../../domain/models/projection_slide.dart';
 import '../../domain/models/slide_style.dart';
+import '../../domain/models/song_models.dart';
+import '../../domain/models/verse_annotation.dart';
 import '../layers/background_layer.dart';
-import 'outlined_text_painter.dart';
 
-/// Hardware-accelerated `10000 x 10000` virtual slide compositor.
+/// Hardware-accelerated 16:9 slide compositor shared across the Operator Preview,
+/// Sanctuary Projector, and Native NDI Video Output.
 ///
 /// Isolates the Background Layer and the Text Overlay Layer inside separate
 /// [RepaintBoundary] widgets so static slides consume 0% CPU/GPU and
 /// background animations never force text re-layout.
 class VirtualSlideCanvas extends StatelessWidget {
-  final ProjectionSlide slide;
+  final ProjectionSlide? slide;
   final SlideStyle style;
   final ScreenDisplayState displayState;
   final bool isEcoMode;
+  final BroadcastTypographySpec typography;
+  final BackgroundSpec? backgroundOverride;
 
   const VirtualSlideCanvas({
     super.key,
@@ -23,21 +28,35 @@ class VirtualSlideCanvas extends StatelessWidget {
     this.style = SlideStyle.fullScreenDefault,
     this.displayState = ScreenDisplayState.displayed,
     this.isEcoMode = false,
+    this.typography = const BroadcastTypographySpec(),
+    this.backgroundOverride,
   });
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.studioColors;
+    final effectiveBackground = backgroundOverride ??
+        slide?.background ??
+        BackgroundSpec.shaderAurora;
+
+    final hasSlideContent = slide != null && slide!.body.trim().isNotEmpty;
+    final cleanText = hasSlideContent
+        ? ChordParser.stripChords(slide!.body)
+        : 'Standby';
+    final captionText = hasSlideContent && slide!.header.trim().isNotEmpty
+        ? slide!.header.toUpperCase()
+        : 'NO SLIDE CUED';
+    final annotations = slide?.annotations ?? const <VerseAnnotation>[];
+    final segments = sliceTextWithAnnotations(cleanText, annotations);
+
     return AspectRatio(
       aspectRatio: 16 / 9,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final canvasSize =
-              Size(constraints.maxWidth, constraints.maxHeight);
-          final scaleY = canvasSize.height / VirtualRect.virtualSpan;
-
-          final headerRect = style.headerRect.toScreenRect(canvasSize);
-          final bodyRect = style.bodyRect.toScreenRect(canvasSize);
-          final footerRect = style.footerRect.toScreenRect(canvasSize);
+          final canvasSize = Size(constraints.maxWidth, constraints.maxHeight);
+          // Normalize relative to the standard 360px preview height so 1080p/720p NDI
+          // and full-screen projector scale with identical visual proportions.
+          final scaleFactor = (canvasSize.height / 204.0).clamp(0.65, 5.5);
 
           final isBlackout = displayState == ScreenDisplayState.blackScreen;
           final isLogoScreen = displayState == ScreenDisplayState.logoScreen;
@@ -45,119 +64,133 @@ class VirtualSlideCanvas extends StatelessWidget {
               isLogoScreen ||
               displayState == ScreenDisplayState.textCleared;
 
-          final annotationAnimKey = slide.annotations.isEmpty
-              ? 'no_ann'
-              : slide.annotations.last.id;
+          final List<TextSpan> textSpans = segments.map((seg) {
+            final isBold = seg.isBold || typography.isBold;
+            final isItalic = seg.isItalic || typography.isItalic;
+            final isStrikethrough =
+                seg.isStrikethrough || typography.isStrikethrough;
+            final isUnderlined = seg.isUnderlined;
+            final isDimmed = seg.isDimmedBySpotlight;
+            final baseColor = seg.foregroundColor ??
+                typography.customTextColor ??
+                Colors.white;
+            final effectiveColor =
+                isDimmed ? baseColor.withValues(alpha: 0.35) : baseColor;
+
+            return TextSpan(
+              text: seg.text,
+              style: TextStyle(
+                fontFamily: typography.fontFamily,
+                fontSize: typography.fontSize * scaleFactor,
+                fontWeight: isBold ? FontWeight.bold : FontWeight.w400,
+                fontStyle: isItalic ? FontStyle.italic : FontStyle.normal,
+                decoration: TextDecoration.combine([
+                  if (isUnderlined) TextDecoration.underline,
+                  if (isStrikethrough) TextDecoration.lineThrough,
+                ]),
+                color: effectiveColor,
+                backgroundColor: seg.isHighlighted
+                    ? (seg.highlightColor ??
+                            const Color(StudioColors.highlightGoldArgb))
+                        .withValues(alpha: 0.4)
+                    : null,
+                height: 1.25,
+                shadows: [
+                  Shadow(
+                    color: Colors.black87,
+                    blurRadius: 10 * scaleFactor,
+                    offset: Offset(0, 2 * scaleFactor),
+                  ),
+                ],
+              ),
+            );
+          }).toList();
+
+          final isLowerThird =
+              style.templateMode == OutputTemplateMode.lowerThirdOverlay;
 
           return ClipRect(
             child: Stack(
               fit: StackFit.expand,
               children: [
-                // Layer 0: Isolated Background RepaintBoundary
+                // Layer 0: Isolated Background RepaintBoundary (Procedural GLSL Shaders / Media)
                 RepaintBoundary(
                   child: BackgroundLayer(
-                    background: slide.background,
+                    background: effectiveBackground,
                     templateMode: style.templateMode,
                     isEcoMode: isEcoMode,
                   ),
                 ),
 
-                // Layer 1: Isolated Text & Live Highlight RepaintBoundary
+                // Layer 1: Isolated Presentation Text & Caption RepaintBoundary
                 RepaintBoundary(
                   child: AnimatedOpacity(
                     duration: const Duration(milliseconds: 220),
                     opacity: isTextHidden ? 0.0 : 1.0,
-                    child: Stack(
-                      children: [
-                        // Header Region
-                        Positioned.fromRect(
-                          rect: headerRect,
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              slide.header,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.92),
-                                fontSize: (260 * scaleY).clamp(11.0, 28.0),
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.4,
-                                shadows: const [
-                                  Shadow(
-                                    color: Colors.black87,
-                                    blurRadius: 6,
-                                    offset: Offset(0, 1.5),
-                                  ),
-                                ],
-                              ),
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        top: (isLowerThird ? 110 : 40) * scaleFactor,
+                        bottom: (isLowerThird ? 16 : 30) * scaleFactor,
+                        left: 32 * scaleFactor,
+                        right: 32 * scaleFactor,
+                      ),
+                      child: Align(
+                        alignment: isLowerThird
+                            ? Alignment.bottomCenter
+                            : Alignment.center,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: 800 * scaleFactor,
                             ),
-                          ),
-                        ),
-
-                        // Body Region (Auto-Fit + Animated Live Scripture Highlights)
-                        Positioned.fromRect(
-                          rect: bodyRect,
-                          child: TweenAnimationBuilder<double>(
-                            key: ValueKey(annotationAnimKey),
-                            tween: Tween<double>(
-                              begin: slide.annotations.isEmpty ? 1.0 : 0.0,
-                              end: 1.0,
-                            ),
-                            duration: const Duration(milliseconds: 240),
-                            curve: Curves.easeOutCubic,
-                            builder: (context, animProgress, _) {
-                              return CustomPaint(
-                                size: bodyRect.size,
-                                painter: SlideFormattedTextPainter(
-                                  rawText: slide.body,
-                                  verseNumber: slide.verseNumber,
-                                  showChords: slide.showChords,
-                                  chordTransposeSemitones:
-                                      slide.chordTransposeSemitones,
-                                  annotations: slide.annotations,
-                                  maxFontSize:
-                                      (style.maxBodyFontSize * scaleY * 10)
-                                          .clamp(18.0, 68.0),
-                                  minFontSize:
-                                      (style.minBodyFontSize * scaleY * 10)
-                                          .clamp(11.0, 22.0),
-                                  outlineStrokeWidth:
-                                      (style.outlineStrokeWidth * scaleY * 10)
-                                          .clamp(1.2, 3.5),
-                                  textAlign: style.bodyAlignment,
-                                  highlightAnimationProgress: animProgress,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text.rich(
+                                  TextSpan(children: textSpans),
+                                  textAlign: typography.textAlign,
                                 ),
-                              );
-                            },
-                          ),
-                        ),
-
-                        // Footer Region
-                        Positioned.fromRect(
-                          rect: footerRect,
-                          child: Align(
-                            alignment: Alignment.centerRight,
-                            child: Text(
-                              slide.footer,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.65),
-                                fontSize: (190 * scaleY).clamp(9.5, 18.0),
-                                fontWeight: FontWeight.w500,
-                                shadows: const [
-                                  Shadow(
-                                    color: Colors.black87,
-                                    blurRadius: 4,
-                                    offset: Offset(0, 1),
-                                  ),
-                                ],
-                              ),
+                                SizedBox(height: 12 * scaleFactor),
+                                // Caption with Lime Accent Underline
+                                Column(
+                                  children: [
+                                    Text(
+                                      captionText,
+                                      style: TextStyle(
+                                        fontSize: 9 * scaleFactor,
+                                        fontWeight: FontWeight.w600,
+                                        letterSpacing: 2.5 * scaleFactor,
+                                        color: const Color(0xFF6EE7B7)
+                                            .withValues(alpha: 0.8),
+                                      ),
+                                    ),
+                                    SizedBox(height: 4 * scaleFactor),
+                                    Container(
+                                      width: 24 * scaleFactor,
+                                      height: 2 * scaleFactor,
+                                      decoration: BoxDecoration(
+                                        color: colors.lime,
+                                        borderRadius: BorderRadius.circular(
+                                          2 * scaleFactor,
+                                        ),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: colors.lime.withValues(
+                                              alpha: 0.6,
+                                            ),
+                                            blurRadius: 6 * scaleFactor,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ),
                           ),
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -173,14 +206,14 @@ class VirtualSlideCanvas extends StatelessWidget {
                         children: [
                           Icon(
                             Icons.auto_awesome_rounded,
-                            size: (1100 * scaleY).clamp(28.0, 72.0),
+                            size: (24 * scaleFactor).clamp(28.0, 96.0),
                             color: StudioColors.accentAmber,
                           ),
-                          SizedBox(height: 120 * scaleY),
+                          SizedBox(height: 6 * scaleFactor),
                           Text(
                             AppBranding.displayName.toUpperCase(),
                             style: TextStyle(
-                              fontSize: (520 * scaleY).clamp(16.0, 42.0),
+                              fontSize: (14 * scaleFactor).clamp(16.0, 52.0),
                               fontWeight: FontWeight.w800,
                               letterSpacing: 4.0,
                               color: Colors.white,
@@ -208,4 +241,3 @@ class VirtualSlideCanvas extends StatelessWidget {
     );
   }
 }
-

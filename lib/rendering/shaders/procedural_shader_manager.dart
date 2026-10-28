@@ -55,6 +55,13 @@ class ProceduralShaderManager {
   /// Synchronously returns a cached program if available.
   FragmentProgram? getCachedProgram(String assetPath) => _cache[assetPath];
 
+  /// Pre-warms all 5 bundled procedural fragment shaders into GPU memory.
+  Future<void> prewarmAll() async {
+    for (final preset in ShaderPreset.values) {
+      await loadProgram(preset.assetPath);
+    }
+  }
+
   /// Clears cache (useful for hot-reloads and testing).
   void clear() {
     _cache.clear();

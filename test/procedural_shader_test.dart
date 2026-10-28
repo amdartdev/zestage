@@ -16,24 +16,48 @@ void main() {
       expect(ShaderPreset.fromId('particles'), equals(ShaderPreset.particles));
 
       // Unknown fallback
-      expect(ShaderPreset.fromId('non_existent_preset'), equals(ShaderPreset.aurora));
+      expect(
+        ShaderPreset.fromId('non_existent_preset'),
+        equals(ShaderPreset.aurora),
+      );
     });
 
     test('BackgroundSpec bundles official shader presets', () {
-      expect(BackgroundSpec.shaderAurora.type, equals(BackgroundType.shaderPreset));
+      expect(
+        BackgroundSpec.shaderAurora.type,
+        equals(BackgroundType.shaderPreset),
+      );
       expect(BackgroundSpec.shaderAurora.presetIdOrPath, equals('aurora'));
 
-      expect(BackgroundSpec.shaderWarmBokeh.type, equals(BackgroundType.shaderPreset));
+      expect(
+        BackgroundSpec.shaderWarmBokeh.type,
+        equals(BackgroundType.shaderPreset),
+      );
       expect(BackgroundSpec.shaderWarmBokeh.presetIdOrPath, equals('bokeh'));
 
-      expect(BackgroundSpec.shaderLightRays.type, equals(BackgroundType.shaderPreset));
-      expect(BackgroundSpec.shaderLightRays.presetIdOrPath, equals('light_rays'));
+      expect(
+        BackgroundSpec.shaderLightRays.type,
+        equals(BackgroundType.shaderPreset),
+      );
+      expect(
+        BackgroundSpec.shaderLightRays.presetIdOrPath,
+        equals('light_rays'),
+      );
 
-      expect(BackgroundSpec.shaderDeepOcean.type, equals(BackgroundType.shaderPreset));
+      expect(
+        BackgroundSpec.shaderDeepOcean.type,
+        equals(BackgroundType.shaderPreset),
+      );
       expect(BackgroundSpec.shaderDeepOcean.presetIdOrPath, equals('ocean'));
 
-      expect(BackgroundSpec.shaderParticles.type, equals(BackgroundType.shaderPreset));
-      expect(BackgroundSpec.shaderParticles.presetIdOrPath, equals('particles'));
+      expect(
+        BackgroundSpec.shaderParticles.type,
+        equals(BackgroundType.shaderPreset),
+      );
+      expect(
+        BackgroundSpec.shaderParticles.presetIdOrPath,
+        equals('particles'),
+      );
     });
 
     test('ProceduralShaderManager cache lifecycle handles hot reloads', () {
@@ -44,7 +68,9 @@ void main() {
   });
 
   group('ProceduralShaderBackground Widget Tests', () {
-    testWidgets('renders fallback gradient smoothly in headless test runtime', (tester) async {
+    testWidgets('renders fallback gradient smoothly in headless test runtime', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(
@@ -67,34 +93,38 @@ void main() {
       expect(find.byType(DecoratedBox), findsWidgets);
     });
 
-    testWidgets('VirtualSlideCanvas renders slide with shaderPreset background seamlessly', (tester) async {
-      const slide = ProjectionSlide(
-        id: 'shader_slide_test',
-        category: SlideCategory.song,
-        header: 'Holy, Holy, Holy',
-        body: 'Early in the morning our song shall rise to Thee',
-        footer: 'Traditional Hymn',
-        background: BackgroundSpec.shaderAurora,
-      );
+    testWidgets(
+      'VirtualSlideCanvas renders slide with shaderPreset background seamlessly',
+      (tester) async {
+        const slide = ProjectionSlide(
+          id: 'shader_slide_test',
+          category: SlideCategory.song,
+          header: 'Holy, Holy, Holy',
+          body: 'Early in the morning our song shall rise to Thee',
+          footer: 'Traditional Hymn',
+          background: BackgroundSpec.shaderAurora,
+        );
 
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: SizedBox(
-              width: 1280,
-              height: 720,
-              child: VirtualSlideCanvas(
-                slide: slide,
-                isEcoMode: true,
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 1280,
+                height: 720,
+                child: VirtualSlideCanvas(slide: slide, isEcoMode: true),
               ),
             ),
           ),
-        ),
-      );
+        );
 
-      expect(find.byType(VirtualSlideCanvas), findsOneWidget);
-      expect(find.text('Holy, Holy, Holy'), findsOneWidget);
-      expect(find.byType(ProceduralShaderBackground), findsOneWidget);
-    });
+        expect(find.byType(VirtualSlideCanvas), findsOneWidget);
+        expect(find.text('HOLY, HOLY, HOLY'), findsOneWidget);
+        expect(
+          find.text('Early in the morning our song shall rise to Thee'),
+          findsOneWidget,
+        );
+        expect(find.byType(ProceduralShaderBackground), findsOneWidget);
+      },
+    );
   });
 }

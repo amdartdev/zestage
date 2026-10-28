@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/theme/studio_theme.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/database/bible_service.dart';
@@ -6,6 +7,7 @@ import '../../../data/database/smart_search_parser.dart';
 import '../../../domain/models/projection_slide.dart';
 import '../../../domain/models/service_playlist.dart';
 import '../../../domain/models/song_models.dart';
+import '../../../rendering/layers/background_layer.dart';
 import '../common/search_input_field.dart';
 import 'content_filter_tab_bar.dart';
 import 'library_item_tile.dart';
@@ -24,6 +26,8 @@ class ContentLibraryPanel extends StatelessWidget {
   final VoidCallback onClearSearch;
   final ValueChanged<PlaylistItem> onAddItemToService;
   final ValueChanged<PlaylistItem>? onPreviewItem;
+  final BackgroundSpec? activeBackground;
+  final ValueChanged<BackgroundSpec>? onSelectBackground;
   final VoidCallback onImportPressed;
   final VoidCallback? onManageBiblesPressed;
 
@@ -39,6 +43,8 @@ class ContentLibraryPanel extends StatelessWidget {
     required this.onClearSearch,
     required this.onAddItemToService,
     this.onPreviewItem,
+    this.activeBackground,
+    this.onSelectBackground,
     required this.onImportPressed,
     this.onManageBiblesPressed,
   });
@@ -133,11 +139,7 @@ class ContentLibraryPanel extends StatelessWidget {
                 const SizedBox(width: 8),
                 IconButton(
                   onPressed: onImportPressed,
-                  icon: Icon(
-                    Icons.add_rounded,
-                    color: colors.lime,
-                    size: 18,
-                  ),
+                  icon: Icon(Icons.add_rounded, color: colors.lime, size: 18),
                   style: IconButton.styleFrom(
                     backgroundColor: colors.card,
                     shape: RoundedRectangleBorder(
@@ -172,9 +174,7 @@ class ContentLibraryPanel extends StatelessWidget {
           ),
 
           // Content List based on selected tab
-          Expanded(
-            child: _buildTabList(context, songs, totalSongCount),
-          ),
+          Expanded(child: _buildTabList(context, songs, totalSongCount)),
 
           // Pinned Footer
           SyncStatusFooter(
@@ -295,7 +295,10 @@ class ContentLibraryPanel extends StatelessWidget {
                   style: TextButton.styleFrom(foregroundColor: colors.lime),
                   child: const Text(
                     'Clear Search',
-                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ],
@@ -309,22 +312,22 @@ class ContentLibraryPanel extends StatelessWidget {
         itemBuilder: (context, idx) {
           final song = songs[idx];
           PlaylistItem songToPlaylistItem() => PlaylistItem(
-                id: 'pl_${song.id}_${DateTime.now().millisecondsSinceEpoch}',
-                category: SlideCategory.song,
-                title: song.title,
-                subtitle: song.author,
-                slides: song.verses
-                    .map(
-                      (v) => ProjectionSlide(
-                        id: '${song.id}_${v.id}',
-                        category: SlideCategory.song,
-                        header: '${song.title} - ${v.label}',
-                        body: v.rawLyrics,
-                        footer: song.author,
-                      ),
-                    )
-                    .toList(),
-              );
+            id: 'pl_${song.id}_${DateTime.now().millisecondsSinceEpoch}',
+            category: SlideCategory.song,
+            title: song.title,
+            subtitle: song.author,
+            slides: song.verses
+                .map(
+                  (v) => ProjectionSlide(
+                    id: '${song.id}_${v.id}',
+                    category: SlideCategory.song,
+                    header: '${song.title} - ${v.label}',
+                    body: v.rawLyrics,
+                    footer: song.author,
+                  ),
+                )
+                .toList(),
+          );
 
           return LibraryItemTile(
             title: song.title,
@@ -388,24 +391,38 @@ class ContentLibraryPanel extends StatelessWidget {
       final presets = [
         (
           id: 'aurora',
-          title: 'Dynamic Stage Aurora',
-          description: '1080p Stage Loop • 60fps',
-          color: const Color(0xFF0D3B24),
+          title: 'Northern Lights Aurora',
+          description: 'GLSL Procedural Shader • 60fps',
+          color: const Color(0xFF0A2540),
           background: BackgroundSpec.shaderAurora,
         ),
         (
+          id: 'bokeh',
+          title: 'Warm Floating Bokeh',
+          description: 'GLSL Procedural Shader • 60fps',
+          color: const Color(0xFF381507),
+          background: BackgroundSpec.shaderWarmBokeh,
+        ),
+        (
+          id: 'light_rays',
+          title: 'Heavenly God Rays',
+          description: 'GLSL Procedural Shader • 60fps',
+          color: const Color(0xFF1E293B),
+          background: BackgroundSpec.shaderLightRays,
+        ),
+        (
           id: 'ocean',
-          title: 'Deep Obsidian Glow',
-          description: 'Dark Ambient Motion',
-          color: const Color(0xFF14243B),
+          title: 'Deep Ocean Waves',
+          description: 'GLSL Procedural Shader • 60fps',
+          color: const Color(0xFF0A192F),
           background: BackgroundSpec.shaderDeepOcean,
         ),
         (
-          id: 'bokeh',
-          title: 'Eucharist Crimson Mist',
-          description: 'Communion Still Frame',
-          color: const Color(0xFF381418),
-          background: BackgroundSpec.shaderWarmBokeh,
+          id: 'particles',
+          title: 'Starlight Particles',
+          description: 'GLSL Procedural Shader • 60fps',
+          color: const Color(0xFF1A1B2E),
+          background: BackgroundSpec.shaderParticles,
         ),
       ];
 
@@ -413,7 +430,8 @@ class ContentLibraryPanel extends StatelessWidget {
       final filteredPresets = presets.where((p) {
         if (query.isEmpty) return true;
         return p.title.toLowerCase().contains(query) ||
-            p.description.toLowerCase().contains(query);
+            p.description.toLowerCase().contains(query) ||
+            p.id.toLowerCase().contains(query);
       }).toList();
 
       if (filteredPresets.isEmpty) {
@@ -431,24 +449,35 @@ class ContentLibraryPanel extends StatelessWidget {
         separatorBuilder: (_, _) => const SizedBox(height: 8),
         itemBuilder: (context, idx) {
           final preset = filteredPresets[idx];
+          final isSelected =
+              activeBackground?.presetIdOrPath ==
+              preset.background.presetIdOrPath;
           return _MediaPresetCard(
             title: preset.title,
             description: preset.description,
-            color: preset.color,
+            background: preset.background,
+            isSelected: isSelected,
             onTap: () {
-              final item = buildMediaPresetItem(
-                idSuffix: preset.id,
-                title: preset.title,
-                description: preset.description,
-                background: preset.background,
-              );
-              if (onPreviewItem != null) {
-                onPreviewItem!(item);
+              if (onSelectBackground != null) {
+                onSelectBackground!(preset.background);
               } else {
-                onAddItemToService(item);
+                final item = buildMediaPresetItem(
+                  idSuffix: preset.id,
+                  title: preset.title,
+                  description: preset.description,
+                  background: preset.background,
+                );
+                if (onPreviewItem != null) {
+                  onPreviewItem!(item);
+                } else {
+                  onAddItemToService(item);
+                }
               }
             },
             onAdd: () {
+              if (onSelectBackground != null) {
+                onSelectBackground!(preset.background);
+              }
               final item = buildMediaPresetItem(
                 idSuffix: preset.id,
                 title: preset.title,
@@ -467,14 +496,16 @@ class ContentLibraryPanel extends StatelessWidget {
 class _MediaPresetCard extends StatelessWidget {
   final String title;
   final String description;
-  final Color color;
+  final BackgroundSpec background;
+  final bool isSelected;
   final VoidCallback onTap;
   final VoidCallback onAdd;
 
   const _MediaPresetCard({
     required this.title,
     required this.description,
-    required this.color,
+    required this.background,
+    this.isSelected = false,
     required this.onTap,
     required this.onAdd,
   });
@@ -484,7 +515,7 @@ class _MediaPresetCard extends StatelessWidget {
     final colors = context.studioColors;
 
     return Material(
-      color: colors.card,
+      color: isSelected ? colors.selectedItemBg : colors.card,
       borderRadius: BorderRadius.circular(8),
       child: InkWell(
         onTap: onTap,
@@ -493,22 +524,37 @@ class _MediaPresetCard extends StatelessWidget {
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: colors.borderLight),
+            border: Border.all(
+              color: isSelected ? colors.lime : colors.borderLight,
+              width: isSelected ? 1.5 : 1.0,
+            ),
           ),
           child: Row(
             children: [
               Container(
-                width: 36,
-                height: 36,
+                width: 48,
+                height: 32,
                 decoration: BoxDecoration(
-                  color: color,
                   borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: colors.borderActive),
+                  border: Border.all(
+                    color: isSelected ? colors.lime : colors.borderActive,
+                  ),
                 ),
-                child: Icon(
-                  Icons.movie_creation_outlined,
-                  size: 18,
-                  color: colors.lime,
+                clipBehavior: Clip.antiAlias,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    BackgroundLayer(background: background, isEcoMode: true),
+                    Center(
+                      child: Icon(
+                        isSelected
+                            ? Icons.check_circle_rounded
+                            : Icons.auto_awesome_motion_rounded,
+                        size: 14,
+                        color: isSelected ? colors.lime : Colors.white70,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(width: 10),
@@ -516,13 +562,44 @@ class _MediaPresetCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: colors.textPrimary,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: isSelected
+                                  ? colors.lime
+                                  : colors.textPrimary,
+                            ),
+                          ),
+                        ),
+                        if (isSelected)
+                          Container(
+                            margin: const EdgeInsets.only(left: 4),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 5,
+                              vertical: 1.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.lime.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              'ACTIVE',
+                              style: TextStyle(
+                                fontSize: 8.5,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.5,
+                                color: colors.lime,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                     Text(
                       description,
@@ -536,7 +613,7 @@ class _MediaPresetCard extends StatelessWidget {
               ),
               IconButton(
                 onPressed: onAdd,
-                tooltip: 'Add background to service',
+                tooltip: 'Add shader slide to Service Plan',
                 icon: Icon(
                   Icons.add_circle_outline_rounded,
                   color: colors.lime,

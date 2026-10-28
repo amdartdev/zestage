@@ -47,9 +47,24 @@ void main() {
 
     test('manual selection overrides default target projector', () {
       final manager = DisplayManager();
-      const mon1 = DisplayInfo(id: 'm1', name: 'Mon 1', size: Size(1920, 1080), isPrimary: true);
-      const mon2 = DisplayInfo(id: 'm2', name: 'Mon 2', size: Size(1920, 1080), isPrimary: false);
-      const mon3 = DisplayInfo(id: 'm3', name: 'Mon 3 Stage', size: Size(1280, 720), isPrimary: false);
+      const mon1 = DisplayInfo(
+        id: 'm1',
+        name: 'Mon 1',
+        size: Size(1920, 1080),
+        isPrimary: true,
+      );
+      const mon2 = DisplayInfo(
+        id: 'm2',
+        name: 'Mon 2',
+        size: Size(1920, 1080),
+        isPrimary: false,
+      );
+      const mon3 = DisplayInfo(
+        id: 'm3',
+        name: 'Mon 3 Stage',
+        size: Size(1280, 720),
+        isPrimary: false,
+      );
 
       manager.setMockDisplays([mon1, mon2, mon3]);
       expect(manager.targetProjectorDisplay?.id, equals('m2'));
@@ -72,7 +87,9 @@ void main() {
   });
 
   group('ProjectorOutputView Widget Tests', () {
-    testWidgets('renders slide canvas and reflects freeze state', (tester) async {
+    testWidgets('renders slide canvas and reflects freeze state', (
+      tester,
+    ) async {
       const slide = ProjectionSlide(
         id: 'proj_slide_1',
         category: SlideCategory.bible,
@@ -90,16 +107,13 @@ void main() {
             body: SizedBox(
               width: 1280,
               height: 720,
-              child: ProjectorOutputView(
-                hub: hub,
-                displayManager: manager,
-              ),
+              child: ProjectorOutputView(hub: hub, displayManager: manager),
             ),
           ),
         ),
       );
 
-      expect(find.text('Matthew 5:14'), findsOneWidget);
+      expect(find.text('MATTHEW 5:14'), findsOneWidget);
       expect(find.text('FROZEN ON STAGE'), findsNothing);
 
       // Freeze output
@@ -108,7 +122,9 @@ void main() {
       expect(find.text('FROZEN ON STAGE'), findsOneWidget);
     });
 
-    testWidgets('ProjectorWindowLauncher shows preview modal on demand', (tester) async {
+    testWidgets('ProjectorWindowLauncher shows preview modal on demand', (
+      tester,
+    ) async {
       const slide = ProjectionSlide(
         id: 'proj_slide_2',
         category: SlideCategory.song,
@@ -140,14 +156,14 @@ void main() {
       );
 
       await tester.tap(find.text('Launch Preview'));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.textContaining('PROJECTOR OUTPUT MONITOR'), findsOneWidget);
-      expect(find.text('Great Are You Lord'), findsOneWidget);
+      expect(find.text('GREAT ARE YOU LORD'), findsOneWidget);
 
       // Dismiss dialog
       await tester.tap(find.byIcon(Icons.close_rounded));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 300));
       expect(find.textContaining('PROJECTOR OUTPUT MONITOR'), findsNothing);
     });
   });

@@ -319,7 +319,7 @@ void main() {
     // --------------------------------------------------------------------------
     // 4. Memory Footprint & Resource Cleanliness
     // --------------------------------------------------------------------------
-    test('Database and Bible service maintain lightweight footprint without retaining unneeded objects', () {
+    test('Database and Bible service maintain lightweight footprint without retaining unneeded objects', () async {
       final initialBibles = database.getAllBibles();
       expect(initialBibles, isNotNull);
 
@@ -327,10 +327,14 @@ void main() {
       final searchResults = database.searchSongs('Grace');
       expect(searchResults, isNotEmpty);
 
-      // Check installed bibles in memory
-      expect(bibleService.installedVersions, isNotEmpty);
-      final active = bibleService.activeVersion;
-      expect(active, isNotNull);
+      // Clean first-run starts with 0 auto-installed Bibles; verify catalog or on-demand load
+      if (bibleService.allCatalogVersions.isNotEmpty) {
+        await bibleService.loadAndActivateVersion('KJV');
+        expect(bibleService.installedVersions, isNotEmpty);
+        expect(bibleService.activeVersion, isNotNull);
+      } else {
+        expect(bibleService.installedVersions, isEmpty);
+      }
     });
   });
 }

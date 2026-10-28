@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zestage/data/database/app_database.dart';
 import 'package:zestage/data/database/bible_catalog_client.dart';
@@ -32,10 +33,13 @@ void main() {
   });
 
   group('SQLite Database Bible Catalog & Repository Sync', () {
-    test('Starts clean with 0 Bibles installed when bibles directory is empty', () {
-      expect(bibleService.installedVersions, isEmpty);
-      expect(database.getInstalledBibles(), isEmpty);
-    });
+    test(
+      'Starts clean with 0 Bibles installed when bibles directory is empty',
+      () {
+        expect(bibleService.installedVersions, isEmpty);
+        expect(database.getInstalledBibles(), isEmpty);
+      },
+    );
 
     test('Importing a physical Bible registers it in database catalog as installed', () async {
       final kjvJson = jsonEncode({
@@ -50,11 +54,11 @@ void main() {
             'abbreviation': 'Jhn',
             'chapters': {
               '3': {
-                '16': 'For God so loved the world, that he gave his only begotten Son.'
-              }
-            }
-          }
-        ]
+                '16': 'For God so loved the world, that he gave his only begotten Son.',
+              },
+            },
+          },
+        ],
       });
 
       await bibleService.importBibleJson(kjvJson);
@@ -77,8 +81,7 @@ void main() {
         languageName: 'Español',
         copyright: 'Sociedades Bíblicas Unidas',
         publisher: 'SBU',
-        downloadUrl:
-            'https://raw.githubusercontent.com/org/bibles/es/rvr1960/rvr1960.json',
+        downloadUrl: 'https://raw.githubusercontent.com/org/bibles/es/rvr1960/rvr1960.json',
         fileHash:
             'abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890',
         fileSize: 4600000,
@@ -151,7 +154,8 @@ void main() {
             'fileHash': '123456',
             'fileSize': 4400000,
             'verseCount': 31102,
-            'downloadUrl': 'https://raw.githubusercontent.com/org/bibles/en/asv/asv.json',
+            'downloadUrl':
+                'https://raw.githubusercontent.com/org/bibles/en/asv/asv.json',
           },
           {
             'id': 'lsg',
@@ -163,9 +167,10 @@ void main() {
             'fileHash': '789012',
             'fileSize': 4500000,
             'verseCount': 31102,
-            'downloadUrl': 'https://raw.githubusercontent.com/org/bibles/fr/lsg/lsg.json',
-          }
-        ]
+            'downloadUrl':
+                'https://raw.githubusercontent.com/org/bibles/fr/lsg/lsg.json',
+          },
+        ],
       });
 
       // Create a local mock HTTP server
@@ -182,7 +187,8 @@ void main() {
           database: database,
           bibleService: bibleService,
         );
-        final catalogUrl = 'http://${server.address.host}:${server.port}/index.json';
+        final catalogUrl =
+            'http://${server.address.host}:${server.port}/index.json';
         final catalog = await client.fetchRemoteCatalog(catalogUrl);
 
         expect(catalog.length, equals(2));

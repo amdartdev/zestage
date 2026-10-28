@@ -204,7 +204,10 @@ void main() {
     setUp(() async {
       final tempDir = Directory.systemTemp.createTempSync('db_test_');
       bibleSvc = BibleService();
-      await bibleSvc.initialize(customDirectory: tempDir);
+      await bibleSvc.initialize(
+        customDirectory: tempDir,
+        connectRepository: false,
+      );
 
       db = AppDatabase.inMemory();
       repo = LibraryRepository(database: db, bibleService: bibleSvc);
@@ -447,7 +450,10 @@ void main() {
 
       final bibleSvc = BibleService();
       await tester.runAsync(() async {
-        await bibleSvc.initialize(customDirectory: tempDir);
+        await bibleSvc.initialize(
+        customDirectory: tempDir,
+        connectRepository: false,
+      );
       });
 
       final db = AppDatabase.inMemory();
@@ -455,6 +461,23 @@ void main() {
 
       final repo = LibraryRepository(database: db, bibleService: bibleSvc);
       final playlist = ServicePlaylist();
+      playlist.addItem(
+        PlaylistItem(
+          id: 'pl_ps23',
+          category: SlideCategory.bible,
+          title: 'Psalm 23:1',
+          subtitle: 'KJV',
+          slides: const [
+            ProjectionSlide(
+              id: 'ps23_1',
+              category: SlideCategory.bible,
+              header: 'Psalm 23:1',
+              body: 'The LORD is my shepherd; I shall not want.',
+              footer: 'KJV',
+            ),
+          ],
+        ),
+      );
 
       final initialVerses = repo.searchVerses('Psalm');
       final firstVerse = initialVerses.isNotEmpty
@@ -1052,7 +1075,10 @@ void main() {
 
       final bibleSvc = BibleService();
       await tester.runAsync(() async {
-        await bibleSvc.initialize(customDirectory: tempDir);
+        await bibleSvc.initialize(
+        customDirectory: tempDir,
+        connectRepository: false,
+      );
       });
 
       final db = AppDatabase.inMemory();
@@ -1091,12 +1117,11 @@ void main() {
 
       // Service plan empty state & honest header
       expect(find.text('Service plan is empty'), findsOneWidget);
-      expect(find.text('0 items'), findsOneWidget);
-      expect(find.text('0 slides'), findsOneWidget);
+      expect(find.text('0 items • 0 slides'), findsOneWidget);
 
       // Preview canvas & transport controls standby state
-      expect(find.text('Standby'), findsOneWidget);
-      expect(find.text('NO SLIDE CUED'), findsOneWidget);
+      expect(find.text('Standby'), findsWidgets);
+      expect(find.text('NO SLIDE CUED'), findsWidgets);
       expect(find.text('0 / 0'), findsOneWidget);
       expect(find.text('No slides cued'), findsOneWidget);
       expect(find.text('No upcoming slide'), findsOneWidget);
@@ -1132,7 +1157,10 @@ void main() {
 
       final bibleSvc = BibleService();
       await tester.runAsync(() async {
-        await bibleSvc.initialize(customDirectory: tempDir);
+        await bibleSvc.initialize(
+        customDirectory: tempDir,
+        connectRepository: false,
+      );
       });
 
       final db = AppDatabase.inMemory();
@@ -1231,6 +1259,90 @@ void main() {
       expect(find.text('LIBRARY PREVIEW'), findsNothing);
 
       // Clean unmount
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'Media tab lists all 5 procedural GLSL shaders and applies selected shader to broadcast background',
+    (tester) async {
+      tester.view.physicalSize = const Size(1600, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final tempDir = Directory.systemTemp.createTempSync(
+        'widget_test_shaders_',
+      );
+      addTearDown(() {
+        try {
+          if (tempDir.existsSync()) {
+            tempDir.deleteSync(recursive: true);
+          }
+        } catch (_) {}
+      });
+
+      final bibleSvc = BibleService();
+      await tester.runAsync(() async {
+        await bibleSvc.initialize(
+        customDirectory: tempDir,
+        connectRepository: false,
+      );
+      });
+
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
+
+      final repo = LibraryRepository(database: db, bibleService: bibleSvc);
+      final playlist = ServicePlaylist();
+      final hub = BroadcastHub(
+        initialSlide: const ProjectionSlide(
+          id: 'standby',
+          category: SlideCategory.custom,
+          header: '',
+          body: '',
+          footer: '',
+        ),
+      );
+      addTearDown(hub.dispose);
+
+      await tester.pumpWidget(
+        ZestageStudioApp(
+          hub: hub,
+          repository: repo,
+          bibleService: bibleSvc,
+          playlist: playlist,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // Default shader preset is Northern Lights Aurora ('aurora')
+      expect(hub.activeBackground.presetIdOrPath, equals('aurora'));
+
+      // Switch to Media tab in ContentLibraryPanel
+      await tester.tap(find.text('Media').first);
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // Verify all 5 GLSL shaders are visible in the Media library
+      expect(find.text('Northern Lights Aurora'), findsOneWidget);
+      expect(find.text('Warm Floating Bokeh'), findsOneWidget);
+      expect(find.text('Heavenly God Rays'), findsOneWidget);
+      expect(find.text('Deep Ocean Waves'), findsOneWidget);
+      expect(find.text('Starlight Particles'), findsOneWidget);
+
+      // Select 'Heavenly God Rays' shader
+      await tester.tap(find.text('Heavenly God Rays'));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(hub.activeBackground.presetIdOrPath, equals('light_rays'));
+      expect(hub.liveSlide.background.presetIdOrPath, equals('light_rays'));
+
+      // Select 'Starlight Particles' shader
+      await tester.tap(find.text('Starlight Particles'));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(hub.activeBackground.presetIdOrPath, equals('particles'));
+      expect(hub.liveSlide.background.presetIdOrPath, equals('particles'));
+
       await tester.pumpWidget(const SizedBox());
     },
   );

@@ -45,8 +45,14 @@ class ProjectorOutputView extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  // Layer 1: Core 10,000 x 10,000 VirtualSlideCanvas
-                  VirtualSlideCanvas(slide: slide, displayState: state),
+                  // Layer 1: Core 16:9 VirtualSlideCanvas shared with Preview & NDI
+                  VirtualSlideCanvas(
+                    slide: slide,
+                    backgroundOverride: hub.activeBackground,
+                    typography: hub.typography,
+                    displayState: state,
+                    isEcoMode: hub.lowSpecEcoMode,
+                  ),
 
                   // Layer 2: Freeze Snapshot Watermark
                   if (state == ScreenDisplayState.frozen)

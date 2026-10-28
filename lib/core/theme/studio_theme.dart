@@ -171,6 +171,7 @@ class StudioPalette extends ThemeExtension<StudioPalette> {
   final Color accentAmber;
   final Color accentCyan;
   final Color accentBlue;
+  final Color selectedItemBg;
 
   const StudioPalette({
     required this.brightness,
@@ -205,6 +206,7 @@ class StudioPalette extends ThemeExtension<StudioPalette> {
     required this.accentAmber,
     required this.accentCyan,
     required this.accentBlue,
+    required this.selectedItemBg,
   });
 
   bool get isDark => brightness == Brightness.dark;
@@ -254,6 +256,7 @@ class StudioPalette extends ThemeExtension<StudioPalette> {
     accentAmber: StudioColors.accentAmber,
     accentCyan: StudioColors.accentCyan,
     accentBlue: StudioColors.accentBlue,
+    selectedItemBg: StudioColors.previewGreen,
   );
 
   static const StudioPalette light = StudioPalette(
@@ -289,6 +292,7 @@ class StudioPalette extends ThemeExtension<StudioPalette> {
     accentAmber: StudioLightColors.accentAmber,
     accentCyan: StudioLightColors.accentCyan,
     accentBlue: StudioLightColors.accentBlue,
+    selectedItemBg: StudioLightColors.bannerGreen,
   );
 
   static StudioPalette of(BuildContext context) {
@@ -331,6 +335,7 @@ class StudioPalette extends ThemeExtension<StudioPalette> {
     Color? accentAmber,
     Color? accentCyan,
     Color? accentBlue,
+    Color? selectedItemBg,
   }) {
     return StudioPalette(
       brightness: brightness ?? this.brightness,
@@ -365,6 +370,7 @@ class StudioPalette extends ThemeExtension<StudioPalette> {
       accentAmber: accentAmber ?? this.accentAmber,
       accentCyan: accentCyan ?? this.accentCyan,
       accentBlue: accentBlue ?? this.accentBlue,
+      selectedItemBg: selectedItemBg ?? this.selectedItemBg,
     );
   }
 
@@ -419,6 +425,8 @@ class StudioPalette extends ThemeExtension<StudioPalette> {
       accentAmber: Color.lerp(accentAmber, other.accentAmber, t) ?? accentAmber,
       accentCyan: Color.lerp(accentCyan, other.accentCyan, t) ?? accentCyan,
       accentBlue: Color.lerp(accentBlue, other.accentBlue, t) ?? accentBlue,
+      selectedItemBg:
+          Color.lerp(selectedItemBg, other.selectedItemBg, t) ?? selectedItemBg,
     );
   }
 }

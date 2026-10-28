@@ -34,35 +34,32 @@ class ServiceMetaHeader extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.format_list_numbered_rounded,
-                  size: 14,
-                  color: colors.textSecondary,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  '$itemCount ${itemCount == 1 ? 'item' : 'items'}',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: colors.textPrimary,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text('•', style: TextStyle(color: colors.textMuted)),
-                const SizedBox(width: 8),
-                Text(
-                  '$totalSlideCount ${totalSlideCount == 1 ? 'slide' : 'slides'}',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
+            Flexible(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.format_list_numbered_rounded,
+                    size: 13,
                     color: colors.textSecondary,
                   ),
-                ),
-              ],
+                  const SizedBox(width: 5),
+                  Flexible(
+                    child: Text(
+                      '$itemCount ${itemCount == 1 ? 'item' : 'items'} • $totalSlideCount ${totalSlideCount == 1 ? 'slide' : 'slides'}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
+            const SizedBox(width: 6),
             StudioStatusBadge(
               label: resolvedStatus,
               status: hasItems

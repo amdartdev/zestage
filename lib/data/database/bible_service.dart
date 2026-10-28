@@ -143,9 +143,9 @@ class BibleService extends ChangeNotifier {
 
     if (_localRepoPath != null) {
       try {
-        _dataSource = HybridBibleDataSource(
-          remoteBaseUrl: _biblesDir!.path,
-          localStorageDirectory: _localRepoPath ?? '',
+        _dataSource = VidPsalmBibleDataSource(
+          biblesDirectory: _biblesDir!.path,
+          localRepoDirectory: _localRepoPath,
         );
         _bibleRepo = BibleRepository(
           dataSource: _dataSource!,
