@@ -17,3 +17,6 @@
 4. **Main Branch Protection**:
    - The `main`/`master` branch can **ONLY** be updated via Pull Request from the `dev` branch.
    - Never merge feature branches directly into `main`/`master`.
+
+## For Unfamiliar Features
+1. Don't write from scratch, first search Github for open-source projects, compare approaches before getting started.

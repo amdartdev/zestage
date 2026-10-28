@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+
 import '../../domain/models/bible_models.dart';
 import 'app_database.dart';
 
@@ -44,8 +46,9 @@ class BibleService extends ChangeNotifier {
         _biblesDir = Directory(p.join(docDir.path, 'bibles'));
       } catch (_) {
         // Fallback for tests or environments without path_provider
-        _biblesDir =
-            Directory(p.join(Directory.current.path, '.zestage_bibles'));
+        _biblesDir = Directory(
+          p.join(Directory.current.path, '.zestage_bibles'),
+        );
       }
     }
 
@@ -55,19 +58,14 @@ class BibleService extends ChangeNotifier {
 
     await _scanAndLoadBibleFiles();
 
-    // If no physical Bibles exist yet, seed the default KJV physical file
-    if (_installedVersions.isEmpty) {
-      final seededKjv = _createSeedKjvBible();
-      await saveBibleVersion(seededKjv);
-    }
-
-    if (_installedVersions.isNotEmpty) {
-      _activeVersion = _installedVersions.first;
-    }
+    _activeVersion = _installedVersions.isNotEmpty
+        ? _installedVersions.first
+        : null;
     notifyListeners();
   }
 
   void setActiveVersion(String versionId) {
+    if (_installedVersions.isEmpty) return;
     final found = _installedVersions.firstWhere(
       (v) => v.id == versionId,
       orElse: () => _installedVersions.first,
@@ -102,14 +100,26 @@ class BibleService extends ChangeNotifier {
         final content = await file.readAsString();
         final decoded = jsonDecode(content);
         if (decoded is Map<String, dynamic> &&
-            (decoded.containsKey('versions') || decoded.containsKey('bibles')) &&
+            (decoded.containsKey('versions') ||
+                decoded.containsKey('bibles')) &&
             !decoded.containsKey('books')) {
           manifestFiles.add(file);
           continue;
         }
 
-        final version =
-            BibleVersion.fromRawJson(content, filePath: file.path);
+        final version = BibleVersion.fromRawJson(content, filePath: file.path);
+
+        // Clean up legacy auto-seeded dummy KJV (8 partial books / 116 verses)
+        if (version.id == 'kjv' &&
+            version.books.length == 8 &&
+            version.totalVerses <= 200) {
+          try {
+            file.deleteSync();
+          } catch (_) {}
+          _database?.deleteBible('kjv');
+          continue;
+        }
+
         _installedVersions.add(version);
         _database?.upsertBibleMetadata(version.metadata);
       } catch (e) {
@@ -141,9 +151,9 @@ class BibleService extends ChangeNotifier {
           try {
             final meta = BibleMetadata.fromJson(item);
             final isInstalled = _installedVersions.any((v) => v.id == meta.id);
-            _database?.upsertBibleMetadata(meta.copyWith(
-              isInstalled: isInstalled || meta.isInstalled,
-            ));
+            _database?.upsertBibleMetadata(
+              meta.copyWith(isInstalled: isInstalled || meta.isInstalled),
+            );
           } catch (_) {}
         }
       }
@@ -183,9 +193,9 @@ class BibleService extends ChangeNotifier {
       _activeVersion = updatedVersion;
     }
 
-    _database?.upsertBibleMetadata(updatedVersion.metadata.copyWith(
-      fileSize: await targetFile.length(),
-    ));
+    _database?.upsertBibleMetadata(
+      updatedVersion.metadata.copyWith(fileSize: await targetFile.length()),
+    );
 
     notifyListeners();
     return updatedVersion;
@@ -241,8 +251,9 @@ class BibleService extends ChangeNotifier {
       _database?.markBibleUninstalled(versionId);
 
       if (_activeVersion?.id == versionId) {
-        _activeVersion =
-            _installedVersions.isNotEmpty ? _installedVersions.first : null;
+        _activeVersion = _installedVersions.isNotEmpty
+            ? _installedVersions.first
+            : null;
       }
       notifyListeners();
       return true;
@@ -253,21 +264,7 @@ class BibleService extends ChangeNotifier {
   /// Fast instant verse lookup from the active physical Bible file.
   BibleVerseItem? getVerse(int bookNumber, int chapter, int verse) {
     if (_activeVersion == null) return null;
-    final item = _activeVersion!.getVerse(bookNumber, chapter, verse);
-    if (item != null) return item;
-
-    final bookName = CanonicalBibleBooks.getBookName(bookNumber);
-    if (bookName == null) return null;
-    return BibleVerseItem(
-      id: '${_activeVersion!.id}_${bookNumber}_${chapter}_$verse',
-      translationId: _activeVersion!.id,
-      translationAbbrev: _activeVersion!.abbreviation,
-      bookNumber: bookNumber,
-      bookName: bookName,
-      chapter: chapter,
-      verse: verse,
-      text: '$bookName $chapter:$verse (${_activeVersion!.abbreviation})',
-    );
+    return _activeVersion!.getVerse(bookNumber, chapter, verse);
   }
 
   /// Multi-verse range lookup (e.g. John 3:16-18) from the physical Bible file.
@@ -278,55 +275,18 @@ class BibleService extends ChangeNotifier {
     int endVerse,
   ) {
     if (_activeVersion == null) return [];
-    final existing = _activeVersion!.getVerseRange(bookNumber, chapter, startVerse, endVerse);
-    if (existing.length == (endVerse - startVerse + 1)) return existing;
-
-    final existingMap = {for (final v in existing) v.verse: v};
-    final bookName = CanonicalBibleBooks.getBookName(bookNumber) ?? 'Book';
-    final result = <BibleVerseItem>[];
-
-    for (var v = startVerse; v <= endVerse; v++) {
-      if (existingMap.containsKey(v)) {
-        result.add(existingMap[v]!);
-      } else {
-        result.add(
-          BibleVerseItem(
-            id: '${_activeVersion!.id}_${bookNumber}_${chapter}_$v',
-            translationId: _activeVersion!.id,
-            translationAbbrev: _activeVersion!.abbreviation,
-            bookNumber: bookNumber,
-            bookName: bookName,
-            chapter: chapter,
-            verse: v,
-            text: '$bookName $chapter:$v (${_activeVersion!.abbreviation})',
-          ),
-        );
-      }
-    }
-    return result;
+    return _activeVersion!.getVerseRange(
+      bookNumber,
+      chapter,
+      startVerse,
+      endVerse,
+    );
   }
 
   /// Returns all verses in [chapter] for [bookNumber].
   List<BibleVerseItem> getChapterVerses(int bookNumber, int chapter) {
     if (_activeVersion == null) return [];
-    final verses = _activeVersion!.getChapterVerses(bookNumber, chapter);
-    if (verses.isNotEmpty) return verses;
-
-    final bookName = CanonicalBibleBooks.getBookName(bookNumber) ?? 'Book';
-    final count = getVerseCount(bookNumber, chapter);
-    return List.generate(count, (idx) {
-      final v = idx + 1;
-      return BibleVerseItem(
-        id: '${_activeVersion!.id}_${bookNumber}_${chapter}_$v',
-        translationId: _activeVersion!.id,
-        translationAbbrev: _activeVersion!.abbreviation,
-        bookNumber: bookNumber,
-        bookName: bookName,
-        chapter: chapter,
-        verse: v,
-        text: '$bookName $chapter:$v (${_activeVersion!.abbreviation})',
-      );
-    });
+    return _activeVersion!.getChapterVerses(bookNumber, chapter);
   }
 
   /// Returns available chapter numbers for [bookNumber] based on canon.
@@ -337,276 +297,12 @@ class BibleService extends ChangeNotifier {
 
   /// Returns verse count for [chapter] in [bookNumber].
   int getVerseCount(int bookNumber, int chapter) {
-    final count = _activeVersion?.getVerseCount(bookNumber, chapter) ?? 0;
-    return count > 0 ? count : 25;
+    return _activeVersion?.getVerseCount(bookNumber, chapter) ?? 0;
   }
 
   /// Searches verses in the active Bible version file.
   List<BibleVerseItem> searchVerses(String query, {int limit = 50}) {
     if (_activeVersion == null) return [];
     return _activeVersion!.searchVerses(query, limit: limit);
-  }
-
-  /// Creates a seed KJV Bible containing complete celebrated chapters and key scriptures.
-  BibleVersion _createSeedKjvBible() {
-    return BibleVersion(
-      id: 'kjv',
-      abbreviation: 'KJV',
-      name: 'King James Version',
-      language: 'en',
-      copyright: 'Public Domain',
-      books: [
-        BibleBookData(
-          bookNumber: 1,
-          name: 'Genesis',
-          abbreviation: 'Gen',
-          chapters: {
-            1: {
-              1: 'In the beginning God created the heaven and the earth.',
-              2: 'And the earth was without form, and void; and darkness was upon the face of the deep. And the Spirit of God moved upon the face of the waters.',
-              3: 'And God said, Let there be light: and there was light.',
-              4: 'And God saw the light, that it was good: and God divided the light from the darkness.',
-              5: 'And God called the light Day, and the darkness he called Night. And the evening and the morning were the first day.',
-              6: 'And God said, Let there be a firmament in the midst of the waters, and let it divide the waters from the waters.',
-              7: 'And God made the firmament, and divided the waters which were under the firmament from the waters which were above the firmament: and it was so.',
-              8: 'And God called the firmament Heaven. And the evening and the morning were the second day.',
-              9: 'And God said, Let the waters under the heaven be gathered together unto one place, and let the dry land appear: and it was so.',
-              10: 'And God called the dry land Earth; and the gathering together of the waters called he Seas: and God saw that it was good.',
-              11: 'And God said, Let the earth bring forth grass, the herb yielding seed, and the fruit tree yielding fruit after his kind, whose seed is in itself, upon the earth: and it was so.',
-              12: 'And the earth brought forth grass, and herb yielding seed after his kind, and the tree yielding fruit, whose seed was in itself, after his kind: and God saw that it was good.',
-              13: 'And the evening and the morning were the third day.',
-              14: 'And God said, Let there be lights in the firmament of the heaven to divide the day from the night; and let them be for signs, and for seasons, and for days, and years:',
-              15: 'And let them be for lights in the firmament of the heaven to give light upon the earth: and it was so.',
-              16: 'And God made two great lights; the greater light to rule the day, and the lesser light to rule the night: he made the stars also.',
-              17: 'And God set them in the firmament of the heaven to give light upon the earth,',
-              18: 'And to rule over the day and over the night, and to divide the light from the darkness: and God saw that it was good.',
-              19: 'And the evening and the morning were the fourth day.',
-              20: 'And God said, Let the waters bring forth abundantly the moving creature that hath life, and fowl that may fly above the earth in the open firmament of heaven.',
-              21: 'And God created great whales, and every living creature that moveth, which the waters brought forth abundantly, after their kind, and every winged fowl after his kind: and God saw that it was good.',
-              22: 'And God blessed them, saying, Be fruitful, and multiply, and fill the waters in the seas, and let fowl multiply in the earth.',
-              23: 'And the evening and the morning were the fifth day.',
-              24: 'And God said, Let the earth bring forth the living creature after his kind, cattle, and creeping thing, and beast of the earth after his kind: and it was so.',
-              25: 'And God made the beast of the earth after his kind, and cattle after their kind, and every thing that creepeth upon the earth after his kind: and God saw that it was good.',
-              26: 'And God said, Let us make man in our image, after our likeness: and let them have dominion over the fish of the sea, and over the fowl of the air, and over the cattle, and over all the earth, and over every creeping thing that creepeth upon the earth.',
-              27: 'So God created man in his own image, in the image of God created he him; male and female created he them.',
-              28: 'And God blessed them, and God said unto them, Be fruitful, and multiply, and replenish the earth, and subdue it: and have dominion over the fish of the sea, and over the fowl of the air, and over every living thing that moveth upon the earth.',
-              29: 'And God said, Behold, I have given you every herb bearing seed, which is upon the face of all the earth, and every tree, in the which is the fruit of a tree yielding seed; to you it shall be for meat.',
-              30: 'And to every beast of the earth, and to every fowl of the air, and to every thing that creepeth upon the earth, wherein there is life, I have given every green herb for meat: and it was so.',
-              31: 'And God saw every thing that he had made, and, behold, it was very good. And the evening and the morning were the sixth day.',
-            },
-          },
-        ),
-        BibleBookData(
-          bookNumber: 19,
-          name: 'Psalms',
-          abbreviation: 'Psa',
-          chapters: {
-            23: {
-              1: 'The LORD is my shepherd; I shall not want.',
-              2: 'He maketh me to lie down in green pastures: he leadeth me beside the still waters.',
-              3: 'He restoreth my soul: he leadeth me in the paths of righteousness for his name\'s sake.',
-              4: 'Yea, though I walk through the valley of the shadow of death, I will fear no evil: for thou art with me; thy rod and thy staff they comfort me.',
-              5: 'Thou preparest a table before me in the presence of mine enemies: thou anointest my head with oil; my cup runneth over.',
-              6: 'Surely goodness and mercy shall follow me all the days of my life: and I will dwell in the house of the LORD for ever.',
-            },
-            91: {
-              1: 'He that dwelleth in the secret place of the most High shall abide under the shadow of the Almighty.',
-              2: 'I will say of the LORD, He is my refuge and my fortress: my God; in him will I trust.',
-              3: 'Surely he shall deliver thee from the snare of the fowler, and from the noisome pestilence.',
-              4: 'He shall cover thee with his feathers, and under his wings shalt thou trust: his truth shall be thy shield and buckler.',
-              5: 'Thou shalt not be afraid for the terror by night; nor for the arrow that flieth by day;',
-              6: 'Nor for the pestilence that walketh in darkness; nor for the destruction that wasteth at noonday.',
-              7: 'A thousand shall fall at thy side, and ten thousand at thy right hand; but it shall not come nigh thee.',
-              8: 'Only with thine eyes shalt thou behold and see the reward of the wicked.',
-              9: 'Because thou hast made the LORD, which is my refuge, even the most High, thy habitation;',
-              10: 'There shall no evil befall thee, neither shall any plague come nigh thy dwelling.',
-              11: 'For he shall give his angels charge over thee, to keep thee in all thy ways.',
-              12: 'They shall bear thee up in their hands, lest thou dash thy foot against a stone.',
-              13: 'Thou shalt tread upon the lion and adder: the young lion and the dragon shalt thou trample under feet.',
-              14: 'Because he hath set his love upon me, therefore will I deliver him: I will set him on high, because he hath known my name.',
-              15: 'He shall call upon me, and I will answer him: I will be with him in trouble; I will deliver him, and honour him.',
-              16: 'With long life will I satisfy him, and shew him my salvation.',
-            },
-            100: {
-              1: 'Make a joyful noise unto the LORD, all ye lands.',
-              2: 'Serve the LORD with gladness: come before his presence with singing.',
-              3: 'Know ye that the LORD he is God: it is he that hath made us, and not we ourselves; we are his people, and the sheep of his pasture.',
-              4: 'Enter into his gates with thanksgiving, and into his courts with praise: be thankful unto him, and bless his name.',
-              5: 'For the LORD is good; his mercy is everlasting; and his truth endureth to all generations.',
-            },
-            121: {
-              1: 'I will lift up mine eyes unto the hills, from whence cometh my help.',
-              2: 'My help cometh from the LORD, which made heaven and earth.',
-              3: 'He will not suffer thy foot to be moved: he that keepeth thee will not slumber.',
-              4: 'Behold, he that keepeth Israel shall neither slumber nor sleep.',
-              5: 'The LORD is thy keeper: the LORD is thy shade upon thy right hand.',
-              6: 'The sun shall not smite thee by day, nor the moon by night.',
-              7: 'The LORD shall preserve thee from all evil: he shall preserve thy soul.',
-              8: 'The LORD shall preserve thy going out and thy coming in from this time forth, and even for evermore.',
-            },
-          },
-        ),
-        BibleBookData(
-          bookNumber: 20,
-          name: 'Proverbs',
-          abbreviation: 'Pro',
-          chapters: {
-            3: {
-              5: 'Trust in the LORD with all thine heart; and lean not unto thine own understanding.',
-              6: 'In all thy ways acknowledge him, and he shall direct thy paths.',
-            },
-          },
-        ),
-        BibleBookData(
-          bookNumber: 23,
-          name: 'Isaiah',
-          abbreviation: 'Isa',
-          chapters: {
-            40: {
-              28: 'Hast thou not known? hast thou not heard, that the everlasting God, the LORD, the Creator of the ends of the earth, fainteth not, neither is weary? there is no searching of his understanding.',
-              29: 'He giveth power to the faint; and to them that have no might he increaseth strength.',
-              30: 'Even the youths shall faint and be weary, and the young men shall utterly fall:',
-              31: 'But they that wait upon the LORD shall renew their strength; they shall mount up with wings as eagles; they shall run, and not be weary; and they shall walk, and not faint.',
-            },
-          },
-        ),
-        BibleBookData(
-          bookNumber: 40,
-          name: 'Matthew',
-          abbreviation: 'Mat',
-          chapters: {
-            5: {
-              1: 'And seeing the multitudes, he went up into a mountain: and when he was set, his disciples came unto him:',
-              2: 'And he opened his mouth, and taught them, saying,',
-              3: 'Blessed are the poor in spirit: for theirs is the kingdom of heaven.',
-              4: 'Blessed are they that mourn: for they shall be comforted.',
-              5: 'Blessed are the meek: for they shall inherit the earth.',
-              6: 'Blessed are they which do hunger and thirst after righteousness: for they shall be filled.',
-              7: 'Blessed are the merciful: for they shall obtain mercy.',
-              8: 'Blessed are the pure in heart: for they shall see God.',
-              9: 'Blessed are the peacemakers: for they shall be called the children of God.',
-              10: 'Blessed are they which are persecuted for righteousness\' sake: for theirs is the kingdom of heaven.',
-              11: 'Blessed are ye, when men shall revile you, and persecute you, and shall say all manner of evil against you falsely, for my sake.',
-              12: 'Rejoice, and be exceeding glad: for great is your reward in heaven: for so persecuted they the prophets which were before you.',
-              13: 'Ye are the salt of the earth: but if the salt have lost his savour, wherewith shall it be salted? it is thenceforth good for nothing, but to be cast out, and to be trodden under foot of men.',
-              14: 'Ye are the light of the world. A city that is set on an hill cannot be hid.',
-              15: 'Neither do men light a candle, and put it under a bushel, but on a candlestick; and it giveth light unto all that are in the house.',
-              16: 'Let your light so shine before men, that they may see your good works, and glorify your Father which is in heaven.',
-            },
-            6: {
-              9: 'After this manner therefore pray ye: Our Father which art in heaven, Hallowed be thy name.',
-              10: 'Thy kingdom come, Thy will be done in earth, as it is in heaven.',
-              11: 'Give us this day our daily bread.',
-              12: 'And forgive us our debts, as we forgive our debtors.',
-              13: 'And lead us not into temptation, but deliver us from evil: For thine is the kingdom, and the power, and the glory, for ever. Amen.',
-              33: 'But seek ye first the kingdom of God, and his righteousness; and all these things shall be added unto you.',
-            },
-            28: {
-              18: 'And Jesus came and spake unto them, saying, All power is given unto me in heaven and in earth.',
-              19: 'Go ye therefore, and teach all nations, baptizing them in the name of the Father, and of the Son, and of the Holy Ghost:',
-              20: 'Teaching them to observe all things whatsoever I have commanded you: and, lo, I am with you alway, even unto the end of the world. Amen.',
-            },
-          },
-        ),
-        BibleBookData(
-          bookNumber: 43,
-          name: 'John',
-          abbreviation: 'Jhn',
-          chapters: {
-            1: {
-              1: 'In the beginning was the Word, and the Word was with God, and the Word was God.',
-              2: 'The same was in the beginning with God.',
-              3: 'All things were made by him; and without him was not any thing made that was made.',
-              4: 'In him was life; and the life was the light of men.',
-              5: 'And the light shineth in darkness; and the darkness comprehended it not.',
-              14: 'And the Word was made flesh, and dwelt among us, (and we beheld his glory, the glory as of the only begotten of the Father,) full of grace and truth.',
-            },
-            3: {
-              1: 'There was a man of the Pharisees, named Nicodemus, a ruler of the Jews:',
-              2: 'The same came to Jesus by night, and said unto him, Rabbi, we know that thou art a teacher come from God: for no man can do these miracles that thou doest, except God be with him.',
-              3: 'Jesus answered and said unto him, Verily, verily, I say unto thee, Except a man be born again, he cannot see the kingdom of God.',
-              4: 'Nicodemus saith unto him, How can a man be born when he is old? can he enter the second time into his mother\'s womb, and be born?',
-              5: 'Jesus answered, Verily, verily, I say unto thee, Except a man be born of water and of the Spirit, he cannot enter into the kingdom of God.',
-              6: 'That which is born of the flesh is flesh; and that which is born of the Spirit is spirit.',
-              7: 'Marvel not that I said unto thee, Ye must be born again.',
-              8: 'The wind bloweth where it listeth, and thou hearest the sound thereof, but canst not tell whence it cometh, and whither it goeth: so is every one that is born of the Spirit.',
-              9: 'Nicodemus answered and said unto him, How can these things be?',
-              10: 'Jesus answered and said unto him, Art thou a master of Israel, and knowest not these things?',
-              11: 'Verily, verily, I say unto thee, We speak that we do know, and testify that we have seen; and ye receive not our witness.',
-              12: 'If I have told you earthly things, and ye believe not, how shall ye believe, if I tell you of heavenly things?',
-              13: 'And no man hath ascended up to heaven, but he that came down from heaven, even the Son of man which is in heaven.',
-              14: 'And as Moses lifted up the serpent in the wilderness, even so must the Son of man be lifted up:',
-              15: 'That whosoever believeth in him should not perish, but have eternal life.',
-              16: 'For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.',
-              17: 'For God sent not his Son into the world to condemn the world; but that the world through him might be saved.',
-              18: 'He that believeth on him is not condemned: but he that believeth not is condemned already, because he hath not believed in the name of the only begotten Son of God.',
-              19: 'And this is the condemnation, that light is come into the world, and men loved darkness rather than light, because their deeds were evil.',
-              20: 'For every one that doeth evil hateth the light, neither cometh to the light, lest his deeds should be reproved.',
-              21: 'But he that doeth truth cometh to the light, that his deeds may be made manifest, that they are wrought in God.',
-            },
-            14: {
-              1: 'Let not your heart be troubled: ye believe in God, believe also in me.',
-              2: 'In my Father\'s house are many mansions: if it were not so, I would have told you. I go to prepare a place for you.',
-              3: 'And if I go and prepare a place for you, I will come again, and receive you unto myself; that where I am, there ye may be also.',
-              6: 'Jesus saith unto him, I am the way, the truth, and the life: no man cometh unto the Father, but by me.',
-              27: 'Peace I leave with you, my peace I give unto you: not as the world giveth, give I unto you. Let not your heart be troubled, neither let it be afraid.',
-            },
-          },
-        ),
-        BibleBookData(
-          bookNumber: 45,
-          name: 'Romans',
-          abbreviation: 'Rom',
-          chapters: {
-            8: {
-              1: 'There is therefore now no condemnation to them which are in Christ Jesus, who walk not after the flesh, but after the Spirit.',
-              28: 'And we know that all things work together for good to them that love God, to them who are the called according to his purpose.',
-              31: 'What shall we then say to these things? If God be for us, who can be against us?',
-              37: 'Nay, in all these things we are more than conquerors through him that loved us.',
-              38: 'For I am persuaded, that neither death, nor life, nor angels, nor principalities, nor powers, nor things present, nor things to come,',
-              39: 'Nor height, nor depth, nor any other creature, shall be able to separate us from the love of God, which is in Christ Jesus our Lord.',
-            },
-          },
-        ),
-        BibleBookData(
-          bookNumber: 46,
-          name: '1 Corinthians',
-          abbreviation: '1Co',
-          chapters: {
-            13: {
-              1: 'Though I speak with the tongues of men and of angels, and have not charity, I am become as sounding brass, or a tinkling cymbal.',
-              2: 'And though I have the gift of prophecy, and understand all mysteries, and all knowledge; and though I have all faith, so that I could remove mountains, and have not charity, I am nothing.',
-              3: 'And though I bestow all my goods to feed the poor, and though I give my body to be burned, and have not charity, it profiteth me nothing.',
-              4: 'Charity suffereth long, and is kind; charity envieth not; charity vaunteth not itself, is not puffed up,',
-              5: 'Doth not behave itself unseemly, seeketh not her own, is not easily provoked, thinketh no evil;',
-              6: 'Rejoiceth not in iniquity, but rejoiceth in the truth;',
-              7: 'Beareth all things, believeth all things, hopeth all things, endureth all things.',
-              8: 'Charity never faileth: but whether there be prophecies, they shall fail; whether there be tongues, they shall cease; whether there be knowledge, it shall vanish away.',
-              9: 'For we know in part, and we prophesy in part.',
-              10: 'But when that which is perfect is come, then that which is in part shall be done away.',
-              11: 'When I was a child, I spake as a child, I understood as a child, I thought as a child: but when I became a man, I put away childish things.',
-              12: 'For now we see through a glass, darkly; but then face to face: now I know in part; but then shall I know even as also I am known.',
-              13: 'And now abideth faith, hope, charity, these three; but the greatest of these is charity.',
-            },
-          },
-        ),
-        BibleBookData(
-          bookNumber: 66,
-          name: 'Revelation',
-          abbreviation: 'Rev',
-          chapters: {
-            21: {
-              1: 'And I saw a new heaven and a new earth: for the first heaven and the first earth were passed away; and there was no more sea.',
-              2: 'And I John saw the holy city, new Jerusalem, coming down from God out of heaven, prepared as a bride adorned for her husband.',
-              3: 'And I heard a great voice out of heaven saying, Behold, the tabernacle of God is with men, and he will dwell with them, and they shall be his people, and God himself shall be with them, and be their God.',
-              4: 'And God shall wipe away all tears from their eyes; and there shall be no more death, neither sorrow, nor crying, neither shall there be any more pain: for the former things are passed away.',
-              5: 'And he that sat upon the throne said, Behold, I make all things new. And he said unto me, Write: for these words are true and faithful.',
-              6: 'And he said unto me, It is done. I am Alpha and Omega, the beginning and the end. I will give unto him that is athirst of the fountain of the water of life freely.',
-              7: 'He that overcometh shall inherit all things; and I will be his God, and he shall be my son.',
-            },
-          },
-        ),
-      ],
-    );
   }
 }

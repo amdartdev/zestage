@@ -221,6 +221,16 @@ class AppDatabase {
       if (!colNames.contains('download_url')) {
         _db.execute('ALTER TABLE bibles ADD COLUMN download_url TEXT;');
       }
+
+      // Clean up any legacy auto-seeded dummy songbook ('sb_default') and partial KJV seed
+      _db.execute(
+        "DELETE FROM song_verses WHERE song_id IN (SELECT id FROM songs WHERE songbook_id = 'sb_default');",
+      );
+      _db.execute("DELETE FROM songs WHERE songbook_id = 'sb_default';");
+      _db.execute("DELETE FROM songbooks WHERE id = 'sb_default';");
+      _db.execute(
+        "DELETE FROM bibles WHERE id = 'kjv' AND verse_count > 0 AND verse_count <= 200;",
+      );
     } catch (e) {
       debugPrint('Error migrating bibles table: $e');
     }
@@ -606,22 +616,7 @@ class LibraryRepository {
   LibraryRepository({
     required this.database,
     required this.bibleService,
-  }) {
-    _seedDefaultSongbookIfEmpty();
-  }
-
-  void _seedDefaultSongbookIfEmpty() {
-    if (database.songCount == 0) {
-      database.insertSongBook(
-        id: 'sb_default',
-        abbreviation: 'Worship',
-        title: 'Classic Hymns & Modern Worship',
-        author: 'Public Domain & Community',
-        copyright: 'Public Domain',
-        songs: _sampleSongs,
-      );
-    }
-  }
+  });
 
   List<SongItem> searchSongs(String query) {
     return database.searchSongs(query);
@@ -630,89 +625,4 @@ class LibraryRepository {
   List<BibleVerseItem> searchVerses(String query) {
     return bibleService.searchVerses(query);
   }
-
-  static final List<SongItem> _sampleSongs = [
-    const SongItem(
-      id: 'song_amazing_grace',
-      number: 1,
-      title: 'Amazing Grace',
-      author: 'John Newton (1779)',
-      copyright: 'Public Domain',
-      ccliNumber: '22025',
-      musicalKey: 'G',
-      verses: [
-        SongVerseItem(
-          id: 'ag_v1',
-          tag: 'V1',
-          label: 'Verse 1',
-          rawLyrics:
-              '[G]Amazing [G7]grace! How [C]sweet the [G]sound\nThat saved a wretch like [D]me!\nI [G]once was [G7]lost, but [C]now am [G]found;\nWas [Em]blind, but [D]now I [G]see.',
-        ),
-        SongVerseItem(
-          id: 'ag_v2',
-          tag: 'V2',
-          label: 'Verse 2',
-          rawLyrics:
-              '\'Twas [G]grace that [G7]taught my [C]heart to [G]fear,\nAnd grace my fears re[D]lieved;\nHow [G]precious [G7]did that [C]grace ap[G]pear\nThe [Em]hour I [D]first be[G]lieved!',
-        ),
-        SongVerseItem(
-          id: 'ag_v3',
-          tag: 'V3',
-          label: 'Verse 3',
-          rawLyrics:
-              'When [G]we\'ve been [G7]there ten [C]thousand [G]years,\nBright shining as the [D]sun,\nWe\'ve [G]no less [G7]days to [C]sing God\'s [G]praise\nThan [Em]when we\'d [D]first be[G]gun.',
-        ),
-      ],
-    ),
-    const SongItem(
-      id: 'song_be_thou_my_vision',
-      number: 2,
-      title: 'Be Thou My Vision',
-      author: 'Ancient Irish Hymn / Mary E. Byrne',
-      copyright: 'Public Domain',
-      ccliNumber: '30639',
-      musicalKey: 'D',
-      verses: [
-        SongVerseItem(
-          id: 'btmv_v1',
-          tag: 'V1',
-          label: 'Verse 1',
-          rawLyrics:
-              '[D]Be Thou my [Bm]Vision, O [G]Lord of my [D]heart;\n[A]Naught be all [Bm]else to me, [G]save that Thou [A]art;\n[Bm]Thou my best [G]thought, by [D]day or by [G]night,\n[D]Waking or [Bm]sleeping, Thy [G]presence my [D]light.',
-        ),
-        SongVerseItem(
-          id: 'btmv_v2',
-          tag: 'V2',
-          label: 'Verse 2',
-          rawLyrics:
-              '[D]Riches I [Bm]heed not, nor [G]man\'s empty [D]praise,\n[A]Thou mine in[Bm]heritance, [G]now and al[A]ways:\n[Bm]Thou and Thou [G]only, [D]first in my [G]heart,\n[D]High King of [Bm]Heaven, my [G]Treasure Thou [D]art.',
-        ),
-      ],
-    ),
-    const SongItem(
-      id: 'song_it_is_well',
-      number: 3,
-      title: 'It Is Well With My Soul',
-      author: 'Horatio Spafford (1873)',
-      copyright: 'Public Domain',
-      ccliNumber: '25376',
-      musicalKey: 'C',
-      verses: [
-        SongVerseItem(
-          id: 'iiw_v1',
-          tag: 'V1',
-          label: 'Verse 1',
-          rawLyrics:
-              'When [C]peace like a [G]river at[F]tendeth my [C]way,\nWhen [Am]sorrows like [D]sea billows [G]roll;\nWhat[C]ever my [F]lot, Thou hast [D]taught me to [G]say,\nIt is [C]well, it is [F]well with my [C]soul.',
-        ),
-        SongVerseItem(
-          id: 'iiw_c',
-          tag: 'C',
-          label: 'Chorus',
-          rawLyrics:
-              'It is [C]well with my [G]soul,\nIt is [F]well, it is [G]well with my [C]soul.',
-        ),
-      ],
-    ),
-  ];
 }

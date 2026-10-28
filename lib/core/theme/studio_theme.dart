@@ -20,8 +20,8 @@ abstract final class StudioColors {
 
   // Typography
   static const Color textPrimary = Color(0xFFFFFFFF);
-  static const Color textSecondary = Color(0xFF94A3B8);
-  static const Color textMuted = Color(0xFF64748B);
+  static const Color textSecondary = Color(0xFFCBD5E1);
+  static const Color textMuted = Color(0xFF94A3B8);
   static const Color textDark = Color(0xFF003915);
 
   // Signal / Chromatic System (Electric Lime On-Air & Cue Highlights)
@@ -90,8 +90,8 @@ abstract final class StudioLightColors {
 
   // Typography
   static const Color textPrimary = Color(0xFF0F172A);
-  static const Color textSecondary = Color(0xFF64748B);
-  static const Color textMuted = Color(0xFF94A3B8);
+  static const Color textSecondary = Color(0xFF475569);
+  static const Color textMuted = Color(0xFF64748B);
   static const Color textDark = Color(0xFF0F172A);
 
   // Signal / Chromatic System (Emerald On-Air & Cue Highlights)
@@ -383,24 +383,39 @@ class StudioPalette extends ThemeExtension<StudioPalette> {
       elevated: Color.lerp(elevated, other.elevated, t) ?? elevated,
       border: Color.lerp(border, other.border, t) ?? border,
       borderLight: Color.lerp(borderLight, other.borderLight, t) ?? borderLight,
-      borderActive: Color.lerp(borderActive, other.borderActive, t) ?? borderActive,
+      borderActive:
+          Color.lerp(borderActive, other.borderActive, t) ?? borderActive,
       textPrimary: Color.lerp(textPrimary, other.textPrimary, t) ?? textPrimary,
-      textSecondary: Color.lerp(textSecondary, other.textSecondary, t) ?? textSecondary,
+      textSecondary:
+          Color.lerp(textSecondary, other.textSecondary, t) ?? textSecondary,
       textMuted: Color.lerp(textMuted, other.textMuted, t) ?? textMuted,
       textDark: Color.lerp(textDark, other.textDark, t) ?? textDark,
       lime: Color.lerp(lime, other.lime, t) ?? lime,
       limeDark: Color.lerp(limeDark, other.limeDark, t) ?? limeDark,
-      limeContainer: Color.lerp(limeContainer, other.limeContainer, t) ?? limeContainer,
+      limeContainer:
+          Color.lerp(limeContainer, other.limeContainer, t) ?? limeContainer,
       limeHover: Color.lerp(limeHover, other.limeHover, t) ?? limeHover,
-      standbyAccent: Color.lerp(standbyAccent, other.standbyAccent, t) ?? standbyAccent,
-      emergencyRed: Color.lerp(emergencyRed, other.emergencyRed, t) ?? emergencyRed,
+      standbyAccent:
+          Color.lerp(standbyAccent, other.standbyAccent, t) ?? standbyAccent,
+      emergencyRed:
+          Color.lerp(emergencyRed, other.emergencyRed, t) ?? emergencyRed,
       deepGreen: Color.lerp(deepGreen, other.deepGreen, t) ?? deepGreen,
-      deepGreenBorder: Color.lerp(deepGreenBorder, other.deepGreenBorder, t) ?? deepGreenBorder,
+      deepGreenBorder:
+          Color.lerp(deepGreenBorder, other.deepGreenBorder, t) ??
+          deepGreenBorder,
       bannerGreen: Color.lerp(bannerGreen, other.bannerGreen, t) ?? bannerGreen,
-      bannerGreenBorder: Color.lerp(bannerGreenBorder, other.bannerGreenBorder, t) ?? bannerGreenBorder,
-      stageGradientCenter: Color.lerp(stageGradientCenter, other.stageGradientCenter, t) ?? stageGradientCenter,
-      stageGradientMid: Color.lerp(stageGradientMid, other.stageGradientMid, t) ?? stageGradientMid,
-      stageGradientOuter: Color.lerp(stageGradientOuter, other.stageGradientOuter, t) ?? stageGradientOuter,
+      bannerGreenBorder:
+          Color.lerp(bannerGreenBorder, other.bannerGreenBorder, t) ??
+          bannerGreenBorder,
+      stageGradientCenter:
+          Color.lerp(stageGradientCenter, other.stageGradientCenter, t) ??
+          stageGradientCenter,
+      stageGradientMid:
+          Color.lerp(stageGradientMid, other.stageGradientMid, t) ??
+          stageGradientMid,
+      stageGradientOuter:
+          Color.lerp(stageGradientOuter, other.stageGradientOuter, t) ??
+          stageGradientOuter,
       accentAmber: Color.lerp(accentAmber, other.accentAmber, t) ?? accentAmber,
       accentCyan: Color.lerp(accentCyan, other.accentCyan, t) ?? accentCyan,
       accentBlue: Color.lerp(accentBlue, other.accentBlue, t) ?? accentBlue,
@@ -429,12 +444,8 @@ abstract final class StudioTheme {
       dividerColor: StudioColors.border,
       cardColor: StudioColors.card,
       canvasColor: StudioColors.panel,
-      dialogTheme: const DialogThemeData(
-        backgroundColor: StudioColors.panel,
-      ),
-      popupMenuTheme: const PopupMenuThemeData(
-        color: StudioColors.card,
-      ),
+      dialogTheme: const DialogThemeData(backgroundColor: StudioColors.panel),
+      popupMenuTheme: const PopupMenuThemeData(color: StudioColors.card),
       splashFactory: NoSplash.splashFactory,
       highlightColor: Colors.transparent,
       textSelectionTheme: TextSelectionThemeData(
@@ -461,10 +472,7 @@ abstract final class StudioTheme {
           fontSize: 13,
           height: 1.4,
         ),
-        bodySmall: TextStyle(
-          color: StudioColors.textSecondary,
-          fontSize: 11.5,
-        ),
+        bodySmall: TextStyle(color: StudioColors.textSecondary, fontSize: 11.5),
         labelSmall: TextStyle(
           color: StudioColors.textSecondary,
           fontSize: 10,
@@ -487,9 +495,7 @@ abstract final class StudioTheme {
           fontSize: 11.5,
         ),
       ),
-      extensions: const [
-        StudioPalette.dark,
-      ],
+      extensions: const [StudioPalette.dark],
     );
   }
 
@@ -512,9 +518,7 @@ abstract final class StudioTheme {
       dialogTheme: const DialogThemeData(
         backgroundColor: StudioLightColors.panel,
       ),
-      popupMenuTheme: const PopupMenuThemeData(
-        color: StudioLightColors.card,
-      ),
+      popupMenuTheme: const PopupMenuThemeData(color: StudioLightColors.card),
       splashFactory: NoSplash.splashFactory,
       highlightColor: Colors.transparent,
       textSelectionTheme: TextSelectionThemeData(
@@ -562,15 +566,9 @@ abstract final class StudioTheme {
           borderRadius: BorderRadius.circular(6),
           border: Border.all(color: StudioLightColors.borderLight),
         ),
-        textStyle: const TextStyle(
-          color: Colors.white,
-          fontSize: 11.5,
-        ),
+        textStyle: const TextStyle(color: Colors.white, fontSize: 11.5),
       ),
-      extensions: const [
-        StudioPalette.light,
-      ],
+      extensions: const [StudioPalette.light],
     );
   }
 }
-

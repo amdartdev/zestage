@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/theme/studio_theme.dart';
 import '../common/studio_button.dart';
 
@@ -17,6 +18,7 @@ class TopHeaderBar extends StatelessWidget {
   final VoidCallback onStepPrevious;
   final VoidCallback onStepNext;
   final VoidCallback onShare;
+  final VoidCallback? onServiceTitleTapped;
   final ValueChanged<String>? onMenuSelected;
 
   const TopHeaderBar({
@@ -33,6 +35,7 @@ class TopHeaderBar extends StatelessWidget {
     required this.onStepPrevious,
     required this.onStepNext,
     required this.onShare,
+    this.onServiceTitleTapped,
     this.onMenuSelected,
   });
 
@@ -57,16 +60,13 @@ class TopHeaderBar extends StatelessWidget {
                 width: 10,
                 height: 10,
                 decoration: BoxDecoration(
-                  color: isBroadcasting
-                      ? colors.emergencyRed
-                      : colors.lime,
+                  color: isBroadcasting ? colors.emergencyRed : colors.lime,
                   shape: BoxShape.circle,
                   boxShadow: [
                     BoxShadow(
-                      color: (isBroadcasting
-                              ? colors.emergencyRed
-                              : colors.lime)
-                          .withValues(alpha: 0.4),
+                      color:
+                          (isBroadcasting ? colors.emergencyRed : colors.lime)
+                              .withValues(alpha: 0.4),
                       blurRadius: 8,
                       spreadRadius: 2,
                     ),
@@ -88,7 +88,10 @@ class TopHeaderBar extends StatelessWidget {
                     ),
                   ),
                   InkWell(
-                    onTap: () {},
+                    onTap:
+                        onServiceTitleTapped ??
+                        () => onMenuSelected?.call('File'),
+                    borderRadius: BorderRadius.circular(4),
                     child: Row(
                       children: [
                         Text(
@@ -235,11 +238,7 @@ class _MenuPill extends StatelessWidget {
   final bool isActive;
   final VoidCallback? onTap;
 
-  const _MenuPill(
-    this.title, {
-    this.isActive = false,
-    this.onTap,
-  });
+  const _MenuPill(this.title, {this.isActive = false, this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -250,7 +249,9 @@ class _MenuPill extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
         decoration: BoxDecoration(
-          color: isActive ? (colors.isDark ? colors.elevated : colors.subPanel) : Colors.transparent,
+          color: isActive
+              ? (colors.isDark ? colors.elevated : colors.subPanel)
+              : Colors.transparent,
           borderRadius: BorderRadius.circular(6),
         ),
         child: Text(

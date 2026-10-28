@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/theme/studio_theme.dart';
 
 /// Tactile playback actions card for presentation trigger, blackout blank,
@@ -30,6 +31,7 @@ class PlaybackControlBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.studioColors;
+    final hasSlides = totalSlides > 0;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -58,26 +60,29 @@ class PlaybackControlBar extends StatelessWidget {
               Expanded(
                 flex: 4,
                 child: ElevatedButton.icon(
-                  onPressed: onPresent,
+                  onPressed: hasSlides ? onPresent : null,
                   icon: Icon(
                     Icons.play_arrow_rounded,
                     size: 15,
-                    color: colors.lime,
+                    color: hasSlides ? colors.lime : colors.textMuted,
                   ),
                   label: Text(
                     'Present',
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
-                      color: colors.lime,
+                      color: hasSlides ? colors.lime : colors.textMuted,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.clip,
                   ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: colors.deepGreen,
+                    disabledBackgroundColor: colors.subPanel,
                     side: BorderSide(
-                      color: colors.lime.withValues(alpha: 0.4),
+                      color: hasSlides
+                          ? colors.lime.withValues(alpha: 0.4)
+                          : colors.borderLight,
                     ),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 6,
@@ -153,8 +158,9 @@ class PlaybackControlBar extends StatelessWidget {
                 child: OutlinedButton(
                   onPressed: onClear,
                   style: OutlinedButton.styleFrom(
-                    backgroundColor:
-                        colors.isDark ? colors.subPanel : Colors.white,
+                    backgroundColor: colors.isDark
+                        ? colors.subPanel
+                        : Colors.white,
                     side: BorderSide(color: colors.borderLight),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 4,
@@ -203,21 +209,23 @@ class PlaybackControlBar extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Slide ${currentSlideIndex + 1} of $totalSlides',
+                hasSlides
+                    ? 'Slide ${currentSlideIndex + 1} of $totalSlides'
+                    : 'No slides cued',
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w600,
-                  color: colors.textPrimary,
+                  color: hasSlides ? colors.textPrimary : colors.textSecondary,
                 ),
               ),
               Row(
                 children: [
                   IconButton(
-                    onPressed: onStepPrevious,
+                    onPressed: hasSlides ? onStepPrevious : null,
                     icon: Icon(
                       Icons.chevron_left_rounded,
                       size: 18,
-                      color: colors.textPrimary,
+                      color: hasSlides ? colors.textPrimary : colors.textMuted,
                     ),
                     style: IconButton.styleFrom(
                       backgroundColor: colors.subPanel,
@@ -232,11 +240,11 @@ class PlaybackControlBar extends StatelessWidget {
                   ),
                   const SizedBox(width: 6),
                   IconButton(
-                    onPressed: onStepNext,
+                    onPressed: hasSlides ? onStepNext : null,
                     icon: Icon(
                       Icons.chevron_right_rounded,
                       size: 18,
-                      color: colors.textPrimary,
+                      color: hasSlides ? colors.textPrimary : colors.textMuted,
                     ),
                     style: IconButton.styleFrom(
                       backgroundColor: colors.subPanel,

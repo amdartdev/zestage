@@ -18,17 +18,31 @@ class UpNextCueDrawer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.studioColors;
+    final hasCurrentItem =
+        currentItem != null && currentItem!.slides.isNotEmpty;
     final nextSlideIndex = activeSlideIndex + 1;
-    String upNextThumbText = 'End of section';
-    String upNextTitle = currentItem?.title ?? 'End of Service';
-    String upNextSubtitle = 'Ready for benediction';
+    final hasNextSlide =
+        hasCurrentItem && nextSlideIndex < currentItem!.slides.length;
 
-    if (currentItem != null && nextSlideIndex < currentItem!.slides.length) {
+    String upNextThumbText;
+    String upNextTitle;
+    String upNextSubtitle;
+
+    if (!hasCurrentItem) {
+      upNextThumbText = '--';
+      upNextTitle = 'No upcoming slide';
+      upNextSubtitle = 'Select or add an item to begin';
+    } else if (hasNextSlide) {
       final nextSlide = currentItem!.slides[nextSlideIndex];
       upNextThumbText = nextSlide.body.split('\n').take(2).join('\n');
       upNextTitle = currentItem!.title;
       upNextSubtitle =
           'Slide ${nextSlideIndex + 1} of ${currentItem!.slides.length}';
+    } else {
+      upNextThumbText = 'End of item';
+      upNextTitle = currentItem!.title;
+      upNextSubtitle =
+          'Final slide (${currentItem!.slides.length} of ${currentItem!.slides.length})';
     }
 
     return Container(
@@ -119,7 +133,7 @@ class UpNextCueDrawer extends StatelessWidget {
 
           // Next Cue Advance Button (with ⌘→ shortcut badge)
           OutlinedButton(
-            onPressed: onAdvanceNext,
+            onPressed: hasCurrentItem ? onAdvanceNext : null,
             style: OutlinedButton.styleFrom(
               backgroundColor: colors.subPanel,
               side: BorderSide(color: colors.borderLight),

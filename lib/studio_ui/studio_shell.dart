@@ -15,16 +15,18 @@ import '../domain/models/verse_annotation.dart';
 
 import 'components/canvas/sanctuary_preview_canvas.dart';
 import 'components/canvas/workspace_header.dart';
+import 'components/common/custom_slide_dialog.dart';
 import 'components/common/import_archive_dialog.dart';
+import 'components/library/bible_translations_dialog.dart';
 import 'components/library/content_library_panel.dart';
 import 'components/navigation/left_navigation_rail.dart';
 import 'components/navigation/top_header_bar.dart';
 import 'components/playback/playback_control_bar.dart';
 import 'components/playback/up_next_cue_drawer.dart';
+import 'components/sequence/empty_workspace_state.dart';
 import 'components/sequence/slide_sequence_list.dart';
 import 'components/service_plan/run_of_show_panel.dart';
 import 'controllers/slide_formatting_controller.dart';
-import 'default_service_seed.dart';
 import '../settings/services/settings_controller.dart';
 import '../settings/ui/settings_dialog.dart';
 
@@ -70,8 +72,8 @@ class _StudioShellState extends State<StudioShell> {
   late final BibleService _bibleService;
 
   // Active Presentation state
-  int _activeItemIndex = 1; // Default to Great Are You Lord in _playlist, or -1 if in library preview
-  int _activeSlideIndex = 0; // Default to Verse 1
+  int _activeItemIndex = -1;
+  int _activeSlideIndex = 0;
   PlaylistItem? _standalonePreviewItem;
 
   // Decoupled formatting & selection controller
@@ -109,9 +111,7 @@ class _StudioShellState extends State<StudioShell> {
         SettingsController(displayManager: _displayManager);
     _settingsController.attachDisplayManager(_displayManager);
 
-    if (_playlist.items.isEmpty) {
-      seedDefaultPlaylist(_playlist);
-    }
+    _activeItemIndex = _playlist.items.isNotEmpty ? 0 : -1;
 
     final initialSlide = _currentSlide;
     if (initialSlide != null) {
@@ -400,6 +400,70 @@ class _StudioShellState extends State<StudioShell> {
     );
   }
 
+  void _showManageBiblesDialog() {
+    BibleTranslationsDialog.show(
+      context: context,
+      bibleService: _bibleService,
+      repository: widget.repository,
+    ).then((_) {
+      if (mounted) {
+        setState(() {});
+      }
+    });
+  }
+
+  void _showCreateCustomSlideDialog() {
+    CustomSlideDialog.show(
+      context: context,
+      onSlideCreated: (item) {
+        _playlist.addItem(item);
+        final newIdx = _playlist.items.length - 1;
+        _selectPlaylistItem(newIdx);
+        final colors = context.studioColors;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Added "${item.title}" to Service Plan'),
+            duration: const Duration(milliseconds: 1500),
+            backgroundColor: colors.deepGreen,
+          ),
+        );
+      },
+    );
+  }
+
+  void _handleShareNetworkUrls() {
+    final port = _settingsController.settings.broadcastPort;
+    final urlSummary =
+        'Stage Monitor: http://localhost:$port/stage | OBS Overlay: http://localhost:$port/obs';
+    Clipboard.setData(ClipboardData(text: urlSummary));
+    final colors = context.studioColors;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Copied broadcast endpoints ($urlSummary)'),
+        duration: const Duration(seconds: 2),
+        backgroundColor: colors.deepGreen,
+      ),
+    );
+  }
+
+  void _handleClearServicePlan() {
+    _playlist.clear();
+    _formattingController.clearSelection();
+    setState(() {
+      _activeItemIndex = -1;
+      _activeSlideIndex = 0;
+    });
+    widget.hub.projectSlide(
+      const ProjectionSlide(
+        id: 'standby',
+        category: SlideCategory.custom,
+        header: '',
+        body: '',
+        footer: '',
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final currentItem = _currentPlaylistItem;
@@ -446,6 +510,7 @@ class _StudioShellState extends State<StudioShell> {
                         children: [
                           // Top Header Bar
                           TopHeaderBar(
+                            serviceTitle: _playlist.name,
                             isBroadcasting: widget.hub.ndiOutputEnabled,
                             isProjectorLive: _displayManager.isProjectorLive,
                             projectorDisplayName:
@@ -456,10 +521,19 @@ class _StudioShellState extends State<StudioShell> {
                             onImportVpc: _showImportDialog,
                             onStepPrevious: () => _stepSlide(-1),
                             onStepNext: () => _stepSlide(1),
-                            onShare: () {},
+                            onShare: _handleShareNetworkUrls,
+                            onServiceTitleTapped: _showCreateCustomSlideDialog,
                             onMenuSelected: (menu) {
-                              if (menu == 'Tools' || menu == 'Edit') {
+                              if (menu == 'File') {
+                                _showImportDialog();
+                              } else if (menu == 'Edit' || menu == 'Tools') {
                                 _openSettings();
+                              } else if (menu == 'View') {
+                                _openProjectorPreview();
+                              } else if (menu == 'Present') {
+                                _toggleProjector();
+                              } else if (menu == 'Help') {
+                                _showManageBiblesDialog();
                               }
                             },
                           ),
@@ -472,7 +546,19 @@ class _StudioShellState extends State<StudioShell> {
                             LeftNavigationRail(
                               selectedIndex: _activeRailIndex,
                               onDestinationSelected: (idx) {
-                                setState(() => _activeRailIndex = idx);
+                                setState(() {
+                                  _activeRailIndex = idx;
+                                  if (idx == 0) {
+                                    _selectedLibraryTab = 0;
+                                  } else if (idx == 1) {
+                                    _selectedLibraryTab = 1;
+                                  } else if (idx == 2) {
+                                    _selectedLibraryTab = 2;
+                                  }
+                                });
+                                if (idx == 3) {
+                                  _openSettings();
+                                }
                               },
                               onSettingsPressed: _openSettings,
                             ),
@@ -495,8 +581,13 @@ class _StudioShellState extends State<StudioShell> {
                               },
                               onPreviewItem: _previewLibraryItem,
                               onAddItemToService: (item) {
+                                final wasEmpty = _playlist.items.isEmpty;
                                 _playlist.addItem(item);
-                                setState(() {});
+                                if (wasEmpty && _standalonePreviewItem == null) {
+                                  _selectPlaylistItem(0);
+                                } else {
+                                  setState(() {});
+                                }
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
                                     content: Text('Added "${item.title}" to Service Plan'),
@@ -506,6 +597,7 @@ class _StudioShellState extends State<StudioShell> {
                                 );
                               },
                               onImportPressed: _showImportDialog,
+                              onManageBiblesPressed: _showManageBiblesDialog,
                             ),
 
                             // Right Working Area: Top Elevated Preview Monitor + Dual Sub-Columns Below
@@ -616,16 +708,31 @@ class _StudioShellState extends State<StudioShell> {
                                           playlist: _playlist,
                                           activeItemIndex: _activeItemIndex,
                                           onItemSelected: _selectPlaylistItem,
-                                          onAddItemPressed: () {
-                                            setState(() => _selectedLibraryTab = 0);
-                                          },
+                                          onAddItemPressed:
+                                              _showCreateCustomSlideDialog,
+                                          onClearServicePressed:
+                                              _handleClearServicePlan,
                                           onItemDeleted: (index) {
-                                            if (_playlist.items.length > 1) {
+                                            if (index >= 0 &&
+                                                index < _playlist.items.length) {
                                               _playlist.removeItem(index);
-                                              if (_activeItemIndex >=
+                                              if (_playlist.items.isEmpty) {
+                                                _activeItemIndex = -1;
+                                                _activeSlideIndex = 0;
+                                                widget.hub.projectSlide(
+                                                  const ProjectionSlide(
+                                                    id: 'standby',
+                                                    category: SlideCategory.custom,
+                                                    header: '',
+                                                    body: '',
+                                                    footer: '',
+                                                  ),
+                                                );
+                                              } else if (_activeItemIndex >=
                                                   _playlist.items.length) {
                                                 _activeItemIndex =
                                                     _playlist.items.length - 1;
+                                                _activeSlideIndex = 0;
                                               }
                                               setState(() {});
                                             }
@@ -665,24 +772,44 @@ class _StudioShellState extends State<StudioShell> {
                                                   onToggleNdi: _toggleNdiStream,
                                                 ),
 
-                                                // Scrollable Slide Sequence Cards
+                                                // Scrollable Slide Sequence Cards or First-Run Empty State
                                                 Expanded(
-                                                  child: ListView(
-                                                    padding: const EdgeInsets.symmetric(
-                                                      horizontal: 20,
-                                                      vertical: 14,
-                                                    ),
-                                                    children: [
-                                                      if (currentItem != null &&
-                                                          currentItem.slides.isNotEmpty)
-                                                        SlideSequenceList(
-                                                          slides: currentItem.slides,
-                                                          activeSlideIndex: _activeSlideIndex,
-                                                          controller: _formattingController,
-                                                          onSlideSelected: _selectSlide,
+                                                  child: currentItem != null &&
+                                                          currentItem.slides.isNotEmpty
+                                                      ? ListView(
+                                                          padding:
+                                                              const EdgeInsets.symmetric(
+                                                            horizontal: 20,
+                                                            vertical: 14,
+                                                          ),
+                                                          children: [
+                                                            SlideSequenceList(
+                                                              slides: currentItem.slides,
+                                                              activeSlideIndex:
+                                                                  _activeSlideIndex,
+                                                              controller:
+                                                                  _formattingController,
+                                                              onSlideSelected:
+                                                                  _selectSlide,
+                                                            ),
+                                                          ],
+                                                        )
+                                                      : EmptyWorkspaceState(
+                                                          songCount: widget
+                                                              .repository
+                                                              .database
+                                                              .songCount,
+                                                          installedBiblesCount:
+                                                              _bibleService
+                                                                  .installedVersions
+                                                                  .length,
+                                                          onImportSongbook:
+                                                              _showImportDialog,
+                                                          onManageBibles:
+                                                              _showManageBiblesDialog,
+                                                          onCreateCustomSlide:
+                                                              _showCreateCustomSlideDialog,
                                                         ),
-                                                    ],
-                                                  ),
                                                 ),
                                               ],
                                             ),
