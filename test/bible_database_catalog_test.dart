@@ -204,5 +204,40 @@ void main() {
         await server.close();
       }
     });
+
+    test(
+      'Clean PC installation (no local repo on disk) seeds bundled manifest and loads 114 catalog versions across 40 locales',
+      () async {
+        final cleanPcDir = Directory.systemTemp.createTempSync(
+          'zestage_clean_pc_test_',
+        );
+        final cleanDb = AppDatabase.inMemory();
+        final cleanBibleService = BibleService();
+
+        try {
+          await cleanBibleService.initialize(
+            customDirectory: cleanPcDir,
+            database: cleanDb,
+            connectRepository: true,
+            allowLocalDevRepo: false,
+          );
+
+          expect(cleanBibleService.installedVersions, isEmpty);
+          expect(cleanBibleService.allCatalogVersions.length, equals(114));
+          expect(cleanBibleService.availableLocales.length, equals(40));
+          expect(cleanDb.getAllBibles().length, equals(114));
+          expect(
+            File('${cleanPcDir.path}${Platform.pathSeparator}manifest.json')
+                .existsSync(),
+            isTrue,
+          );
+        } finally {
+          cleanDb.close();
+          if (cleanPcDir.existsSync()) {
+            cleanPcDir.deleteSync(recursive: true);
+          }
+        }
+      },
+    );
   });
 }

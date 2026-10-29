@@ -6,12 +6,10 @@
 param(
     [string]$Version = "1.0.0",
     [switch]$SkipInstaller = $false,
-    [switch]$SkipFlutterBuild = $false,
     [switch]$Obfuscate = $false
 )
 
 $ErrorActionPreference = "Stop"
-$ProgressPreference = "SilentlyContinue"
 
 $ProjectRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 $BuildDir = Join-Path $ProjectRoot "build\windows\x64\runner\Release"
@@ -31,31 +29,27 @@ if (-not (Test-Path $SymbolsDir)) {
 }
 
 # 2. Build Release with optimization flags
-if (-not $SkipFlutterBuild) {
-    Write-Host "`n[1/4] Compiling Flutter Windows release with AOT symbol stripping..." -ForegroundColor Yellow
-    Push-Location $ProjectRoot
-    try {
-        $BuildArgs = @(
-            "build", "windows",
-            "--release",
-            "--split-debug-info=$SymbolsDir",
-            "--tree-shake-icons"
-        )
+Write-Host "`n[1/4] Compiling Flutter Windows release with AOT symbol stripping..." -ForegroundColor Yellow
+Push-Location $ProjectRoot
+try {
+    $BuildArgs = @(
+        "build", "windows",
+        "--release",
+        "--split-debug-info=$SymbolsDir",
+        "--tree-shake-icons"
+    )
 
-        if ($Obfuscate) {
-            $BuildArgs += "--obfuscate"
-        }
-
-        Write-Host "Executing: flutter $($BuildArgs -join ' ')" -ForegroundColor DarkGray
-        & flutter @BuildArgs
-        if ($LASTEXITCODE -ne 0) {
-            throw "Flutter build failed with exit code $LASTEXITCODE"
-        }
-    } finally {
-        Pop-Location
+    if ($Obfuscate) {
+        $BuildArgs += "--obfuscate"
     }
-} else {
-    Write-Host "`n[1/4] Skipping Flutter build (using existing release binaries in $BuildDir)..." -ForegroundColor Yellow
+
+    Write-Host "Executing: flutter $($BuildArgs -join ' ')" -ForegroundColor DarkGray
+    & flutter @BuildArgs
+    if ($LASTEXITCODE -ne 0) {
+        throw "Flutter build failed with exit code $LASTEXITCODE"
+    }
+} finally {
+    Pop-Location
 }
 
 if (-not (Test-Path (Join-Path $BuildDir "zestage.exe"))) {

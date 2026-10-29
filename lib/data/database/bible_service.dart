@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:bible_json_db/bible_db.dart' hide CanonicalBookInfo;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -13,6 +14,11 @@ import 'smart_search_parser.dart';
 /// Hybrid data source that transparently connects VidPsalm's local `bibles/` storage
 /// with the `bible_json_db` dataset (114 translations across 40 locales).
 class VidPsalmBibleDataSource extends HybridBibleDataSource {
+  static const List<String> _defaultRemoteMirrors = [
+    'https://raw.githubusercontent.com/Amosamevor/Bible-json/main',
+    'https://raw.githubusercontent.com/artkinx/Bible-json/main',
+  ];
+
   final String biblesDirectory;
   final String? localRepoDirectory;
 
@@ -22,31 +28,103 @@ class VidPsalmBibleDataSource extends HybridBibleDataSource {
     String? remoteBaseUrl,
   }) : super(
          localStorageDirectory: biblesDirectory,
-         remoteBaseUrl:
-             remoteBaseUrl ??
-             (localRepoDirectory == null
-                 ? 'https://raw.githubusercontent.com/artkinx/Bible-json/main'
-                 : null),
-         remoteLoader: localRepoDirectory != null
-             ? (relativePath) async {
-                 final norm = relativePath.replaceAll(
-                   '/',
-                   Platform.pathSeparator,
-                 );
-                 final inRepo = p.join(localRepoDirectory, norm);
-                 final f = File(inRepo);
-                 if (await f.exists()) {
-                   return await f.readAsString();
-                 }
-                 final gz = File('$inRepo.gz');
-                 if (await gz.exists()) {
-                   final bytes = await gz.readAsBytes();
-                   return utf8.decode(gzip.decode(bytes));
-                 }
-                 throw FileSystemException('Bible data file not found', inRepo);
+         remoteBaseUrl: remoteBaseUrl ?? _defaultRemoteMirrors.first,
+         remoteLoader: (relativePath) async {
+           // 1. Check local repository directory if available (dev / bundled repo)
+           if (localRepoDirectory != null) {
+             final norm = relativePath.replaceAll('/', Platform.pathSeparator);
+             final inRepo = p.join(localRepoDirectory, norm);
+             final f = File(inRepo);
+             if (await f.exists()) {
+               return await f.readAsString();
+             }
+             final gz = File('$inRepo.gz');
+             if (await gz.exists()) {
+               final bytes = await gz.readAsBytes();
+               return utf8.decode(gzip.decode(bytes));
+             }
+           }
+
+           // 2. If manifest.json is requested and not yet on disk, load from bundled Flutter asset
+           if (relativePath == 'manifest.json') {
+             final assetManifest = await _loadBundledManifestString();
+             if (assetManifest != null) {
+               return assetManifest;
+             }
+           }
+
+           // 3. Download over HTTPS from remote Bible-json repository mirrors
+           final mirrors = remoteBaseUrl != null
+               ? <String>[remoteBaseUrl, ..._defaultRemoteMirrors]
+               : _defaultRemoteMirrors;
+
+           Object? lastError;
+           for (final base in mirrors) {
+             final cleanBase = base.endsWith('/')
+                 ? base.substring(0, base.length - 1)
+                 : base;
+             final encodedSegments = relativePath
+                 .split('/')
+                 .map(Uri.encodeComponent)
+                 .join('/');
+             final uri = Uri.parse('$cleanBase/$encodedSegments');
+
+             final client = HttpClient()
+               ..connectionTimeout = const Duration(seconds: 12);
+             try {
+               final request = await client.getUrl(uri);
+               final response = await request.close();
+               if (response.statusCode == HttpStatus.ok) {
+                 return await utf8.decoder.bind(response).join();
                }
-             : null,
+               lastError = HttpException(
+                 'HTTP ${response.statusCode} when fetching $relativePath',
+                 uri: uri,
+               );
+             } catch (e) {
+               lastError = e;
+             } finally {
+               client.close(force: false);
+             }
+           }
+
+           throw lastError ??
+               FileSystemException(
+                 'Unable to fetch Bible data file from remote mirrors',
+                 relativePath,
+               );
+         },
        );
+
+  /// Loads the pre-bundled `assets/bible/manifest.json` from the application's Flutter asset bundle
+  /// (or local workspace fallback during CLI tests).
+  static Future<String?> _loadBundledManifestString() async {
+    try {
+      final raw = await rootBundle.loadString('assets/bible/manifest.json');
+      if (raw.isNotEmpty) return raw;
+    } catch (_) {}
+
+    final candidates = [
+      p.join(Directory.current.path, 'assets', 'bible', 'manifest.json'),
+      p.join(
+        File(Platform.resolvedExecutable).parent.path,
+        'data',
+        'flutter_assets',
+        'assets',
+        'bible',
+        'manifest.json',
+      ),
+    ];
+    for (final candidate in candidates) {
+      final file = File(candidate);
+      if (file.existsSync()) {
+        try {
+          return await file.readAsString();
+        } catch (_) {}
+      }
+    }
+    return null;
+  }
 }
 
 /// Manages physical Bible files on disk and bridges with `bible_json_db`,
@@ -71,7 +149,7 @@ class BibleService extends ChangeNotifier {
 
   /// Returns metadata for all versions in the catalog (114 versions when connected to repo).
   List<BibleMetadata> get allCatalogVersions {
-    if (_bibleRepo != null) {
+    if (_bibleRepo != null && _bibleRepo!.isInitialized) {
       final offlineMap = {
         for (final v in _installedVersions) v.id.toLowerCase(): v,
       };
@@ -91,7 +169,19 @@ class BibleService extends ChangeNotifier {
   }
 
   /// Available language / locale codes across the catalog.
-  List<String> get availableLocales => _bibleRepo?.availableLocales ?? ['en'];
+  List<String> get availableLocales {
+    if (_bibleRepo != null && _bibleRepo!.isInitialized) {
+      return _bibleRepo!.availableLocales;
+    }
+    if (_database != null) {
+      final dbBibles = _database!.getAllBibles();
+      if (dbBibles.isNotEmpty) {
+        final codes = dbBibles.map((b) => b.language).toSet().toList()..sort();
+        if (codes.isNotEmpty) return codes;
+      }
+    }
+    return ['en'];
+  }
 
   /// Sanitizes an identifier to prevent directory traversal and invalid filename characters.
   static String sanitizeFileName(String id) {
@@ -109,8 +199,10 @@ class BibleService extends ChangeNotifier {
     Directory? repoDirectory,
     AppDatabase? database,
     bool connectRepository = true,
+    bool allowLocalDevRepo = true,
   }) async {
     _database = database;
+    _localRepoPath = null;
     if (customDirectory != null) {
       _biblesDir = customDirectory;
     } else {
@@ -133,41 +225,59 @@ class BibleService extends ChangeNotifier {
     if (connectRepository) {
       if (repoDirectory != null && repoDirectory.existsSync()) {
         _localRepoPath = repoDirectory.path;
-      } else if (Directory(r'C:\projects\priv\bible-db\Bible-json-main')
-          .existsSync()) {
+      } else if (allowLocalDevRepo &&
+          Directory(r'C:\projects\priv\bible-db\Bible-json-main')
+              .existsSync()) {
         _localRepoPath = r'C:\projects\priv\bible-db\Bible-json-main';
-      } else if (Directory('../bible-db/Bible-json-main').existsSync()) {
+      } else if (allowLocalDevRepo &&
+          Directory('../bible-db/Bible-json-main').existsSync()) {
         _localRepoPath = Directory('../bible-db/Bible-json-main').path;
       }
-    }
 
-    if (_localRepoPath != null) {
+      // Ensure manifest.json is seeded in _biblesDir on clean installations
+      final localManifestFile = File(p.join(_biblesDir!.path, 'manifest.json'));
+      if (!localManifestFile.existsSync()) {
+        try {
+          final bundledManifest =
+              await VidPsalmBibleDataSource._loadBundledManifestString();
+          if (bundledManifest != null && bundledManifest.isNotEmpty) {
+            await localManifestFile.writeAsString(bundledManifest, flush: true);
+          }
+        } catch (e) {
+          debugPrint('Warning: Failed to seed bundled manifest.json: $e');
+        }
+      }
+
       try {
         _dataSource = VidPsalmBibleDataSource(
           biblesDirectory: _biblesDir!.path,
           localRepoDirectory: _localRepoPath,
         );
-        _bibleRepo = BibleRepository(
+        final repo = BibleRepository(
           dataSource: _dataSource!,
           maxCachedVersions: 8,
         );
-        await _bibleRepo!.initialize();
+        await repo.initialize();
+        _bibleRepo = repo;
 
-        // Sync catalog metadata to database (without auto-installing Bibles)
+        // Sync catalog metadata to database in a single fast transaction
         if (_database != null) {
+          final batch = <BibleMetadata>[];
           for (final info in _bibleRepo!.allVersions) {
             final existing = _database!.getBibleById(info.id);
-            _database!.upsertBibleMetadata(
+            batch.add(
               BibleMetadata.fromVersionInfo(
                 info,
                 isInstalled: existing?.isInstalled ?? false,
               ),
             );
           }
+          _database!.upsertBibleMetadataBatch(batch);
         }
       } catch (e) {
+        _bibleRepo = null;
         debugPrint(
-          'Warning: Could not initialize BibleRepository from $_localRepoPath: $e',
+          'Warning: Could not initialize BibleRepository: $e',
         );
       }
     }
@@ -237,6 +347,7 @@ class BibleService extends ChangeNotifier {
       final info = await _bibleRepo!.downloadVersionForOffline(
         versionIdOrAbbr,
         includeApocrypha: includeApocrypha,
+        verifySha256: _localRepoPath != null,
         saveInVidPsalmEnvelopeFormat: true,
       );
       final loaded = await _bibleRepo!.loadVersion(
