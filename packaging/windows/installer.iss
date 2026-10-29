@@ -2,7 +2,9 @@
 ; Ultra-lightweight Windows Installer (< 30 MB compressed target)
 
 #define MyAppName "Zestage"
-#define MyAppVersion "0.1.0-alpha"
+#ifndef MyAppVersion
+#define MyAppVersion "1.0.0"
+#endif
 #define MyAppPublisher "Zestage Open Source Project"
 #define MyAppURL "https://github.com/vidpsalm/vidpsalm"
 #define MyAppExeName "zestage.exe"
