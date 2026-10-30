@@ -85,7 +85,7 @@
 
 # Phase 2: Studio Customization, Authoring & Workflow Roadmap
 
-## Milestone 7 - Output Typography, Custom Shader Builder & Output Layout Engine
+## Milestone 7 - Output Typography & Customizable Output Layout Engine
 
 ### Deliverables
 [] Real Output Font Rendering Engine
@@ -111,7 +111,13 @@
 - [] Allow users to save multiple named `OutputLayoutConfig` presets (e.g., *"Worship Lyrics — Centered"*, *"Scripture — Top Header + Large Body"*, *"Sermon Points — Left Aligned"*)
 - [] Provide a quick-switcher in the workspace header and optional automatic layout assignment per slide category (`song`, `scripture`, `announcement`, `sermon`)
 
+---
+
+## Milestone 8 - Custom Background Shader Studio & Media Customization
+
+### Deliverables
 [] Custom Background Shader Builder & Generator
+- [] Create branch `milestone/8-custom-shader-studio` off `dev` per repository workflow rules
 - [] Define `CustomShaderSpec` and parameter uniform schema (`resolution`, `time`, `speed`, `colorPalette`, `noiseScale`, `waveFrequency`, `particleCount`) supporting both procedural algorithm generators (Aurora, Bokeh, God Rays, Ocean Waves, Cosmic Particles, Plasma Waves, Gradient Mesh) and custom GLSL fragment code input
 - [] Build the `ProceduralShaderCompiler` & runtime sandboxed fallback pipeline in `lib/rendering/shaders/` to validate and compile user GLSL shader definitions safely with graceful fallback to standard gradients if compilation fails
 - [] Build a dedicated **Custom Shader Builder Studio** (`lib/studio_ui/components/shaders/shader_builder_dialog.dart`) featuring a live 16:9 interactive real-time preview canvas, palette color-picker stops, animation speed/flow sliders, and a GLSL code/parameter toggle
@@ -119,13 +125,18 @@
 - [] Integrate custom shaders into the **Media Library Tab** (`lib/studio_ui/components/library/content_library_panel.dart`) with a **"+ New Custom Shader"** action button, enabling 1-click live broadcast activation across Preview, NDI, and Display Output
 - [] Add unit and widget tests covering custom shader creation, parameter mutation, database persistence, and rendering on `VirtualSlideCanvas` (`flutter analyze` + `flutter test`)
 
+[] Shader Parameter Live Tuning & Preset Export/Import
+- [] Implement live parameter tuning controls so operators can adjust speed, color stops, and particle intensity directly from the Media tab without opening the full builder
+- [] Support `.zshader` portable JSON export/import so custom shader presets can be easily shared between church tech team members and machines
+- [] Verify 60fps locked render performance and Low-Spec Eco Mode fallback behavior across Preview, NDI, and secondary Display outputs
+
 ---
 
-## Milestone 8 - Service Plan Management (Create, Edit, Save & Load)
+## Milestone 9 - Service Plan Management (Create, Edit, Save & Load)
 
 ### Deliverables
 [] Service Plan Persistence & Database Schema
-- [] Create branch `milestone/8-service-plan-management` off `dev` per repository workflow rules
+- [] Create branch `milestone/9-service-plan-management` off `dev` per repository workflow rules
 - [] Extend `AppDatabase` (`lib/data/database/app_database.dart`) with `service_plans` and `service_plan_items` tables storing service metadata (title, date, notes, updated timestamp) and ordered serialized `PlaylistItem` entries (including custom slide overrides and `VerseAnnotation` lists)
 - [] Add serialization (`toJson` / `fromJson`) to `ServicePlaylist`, `PlaylistItem`, `ProjectionSlide`, `BackgroundSpec`, and `VerseAnnotation`
 - [] Implement portable `.zsp` (Zestage Service Plan JSON/ZIP archive) export and import so service plans can be saved to disk or shared across machines
@@ -143,11 +154,11 @@
 
 ---
 
-## Milestone 9 - Built-In Slide & Sermon Notes Studio
+## Milestone 10 - Built-In Slide & Sermon Notes Studio
 
 ### Deliverables
 [] Structured Slide & Sermon Note Domain Models
-- [] Create branch `milestone/9-slide-and-sermon-studio` off `dev` per repository workflow rules
+- [] Create branch `milestone/10-slide-and-sermon-studio` off `dev` per repository workflow rules
 - [] Research and compare open-source presentation/block-editor patterns in Flutter before implementation per repository rules
 - [] Extend `ProjectionSlide` and `PlaylistItem` to support multi-slide **Sermon / Presentation Decks**, per-slide layout templates (`Title + Subtitle`, `Heading + Bullet List`, `Scripture Callout`, `Two-Column Comparison`, `Key Quote / Point`), and optional private **Speaker / Sermon Notes** (visible on Stage Monitor and Operator Console, hidden on Audience Output)
 - [] Add a dedicated `presentations` / `sermon_decks` persistence table in `AppDatabase` so created slide decks can be saved in the Library for reuse across future services
@@ -168,11 +179,11 @@
 
 ---
 
-## Milestone 10 - Dynamic Keyboard Shortcuts & Action Binding System
+## Milestone 11 - Dynamic Keyboard Shortcuts & Action Binding System
 
 ### Deliverables
 [] Centralized Shortcut Registry & Action Dispatcher
-- [] Create branch `milestone/10-dynamic-keyboard-shortcuts` off `dev` per repository workflow rules
+- [] Create branch `milestone/11-dynamic-keyboard-shortcuts` off `dev` per repository workflow rules
 - [] Define a strongly-typed `StudioAction` enum and `ShortcutBinding` model in `lib/core/shortcuts/` covering all studio operations: Slide Navigation (`Next Slide`, `Previous Slide`, `Next Item`, `Previous Item`), Panic Controls (`Blackout`, `Clear Text`, `Freeze`, `Logo`), Formatting (`Bold`, `Italic`, `Underline`, `Highlight Colors 1–4`, `Pastor Spotlight`), Output Toggles (`Projector Live`, `NDI Stream`, `Lower-Third Mode`), and Workspace Actions (`Global Search`, `New Slide / Sermon Deck`, `Save Service Plan`, `Open Settings`)
 - [] Implement `ShortcutController` (`ChangeNotifier`) managing active bindings, default presets, platform-aware modifier normalization (`Ctrl` on Windows/Linux, `Cmd` on macOS), and JSON persistence in `AppSettings`
 - [] Ensure focus-safe shortcut dispatching in `StudioShell` so single-key shortcuts (like `B`, `C`, `F`, `L`, `Space`) automatically yield when an operator is typing inside a `TextField` or the Slide Studio editor
@@ -186,7 +197,7 @@
 
 # Suggested Features (Pending Review)
 
-[] Stage Confidence Monitor Sermon Notes & Countdown Timer (Target: Milestone 7 / 9)
+[] Stage Confidence Monitor Sermon Notes & Countdown Timer (Target: Milestone 10)
 - [] Stream private Speaker / Sermon Notes for the active slide to `/stage` (`http://localhost:7777/stage`) so speakers can view notes alongside current/next slides
 - [] Add a configurable Sermon / Segment Countdown Timer in the studio console that syncs live to the Stage Confidence Monitor
 
