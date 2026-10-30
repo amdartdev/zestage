@@ -6,9 +6,9 @@ abstract final class StudioColors {
   // Navigation rail & base surfaces
   static const Color rail = Color(0xFF080C11);
   static const Color railHover = Color(0xFF111822);
-  static const Color background = Color(0xFF0D131A);
-  static const Color panel = Color(0xFF111822);
-  static const Color subPanel = Color(0xFF0E151E);
+  static const Color background = Color.fromARGB(255, 0, 0, 0);
+  static const Color panel = Color.fromARGB(255, 0, 0, 0);
+  static const Color subPanel = Color.fromARGB(255, 0, 0, 0);
   static const Color card = Color(0xFF161F2C);
   static const Color cardHover = Color(0xFF182330);
   static const Color elevated = Color(0xFF223143);

@@ -518,7 +518,7 @@ void main() {
       expect(find.text('I'), findsOneWidget);
       expect(find.text('S'), findsOneWidget);
       expect(find.text('Reset'), findsOneWidget);
-      expect(find.text('PREVIEW'), findsOneWidget);
+      expect(find.text('LIVE VIEW'), findsOneWidget);
 
       // Verify verse rows have SelectableText for selection in container
       expect(find.byType(SelectableText), findsWidgets);
@@ -1047,7 +1047,7 @@ void main() {
           ),
         );
 
-        expect(find.text('PREVIEW'), findsOneWidget);
+        expect(find.text('LIVE VIEW'), findsOneWidget);
         expect(find.text('1 / 1'), findsOneWidget);
         expect(find.text('PSALM 119:1-5'), findsOneWidget);
         expect(tester.takeException(), isNull);
@@ -1229,7 +1229,7 @@ void main() {
 
       // 2. Verify workspace header shows the previewed item and LIBRARY PREVIEW badge
       expect(find.text('LIBRARY PREVIEW'), findsOneWidget);
-      expect(find.text('Add to Service'), findsOneWidget);
+      expect(find.byIcon(Icons.playlist_add_rounded), findsOneWidget);
 
       // 3. Output display (hub.liveSlide) has NOT changed yet (still initial or previous slide)
       expect(hub.liveSlide.id, isNot(contains('amazing_grace')));
@@ -1246,8 +1246,8 @@ void main() {
         contains('How sweet the sound'),
       );
 
-      // 5. Click "Add to Service" button in the WorkspaceHeader
-      final addToServiceBtn = find.text('Add to Service');
+      // 5. Click add-to-service button in the WorkspaceHeader
+      final addToServiceBtn = find.byIcon(Icons.playlist_add_rounded);
       expect(addToServiceBtn, findsOneWidget);
       await tester.tap(addToServiceBtn);
       await tester.pump(const Duration(milliseconds: 100));

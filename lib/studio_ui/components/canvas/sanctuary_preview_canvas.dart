@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../../broadcast/broadcast_hub.dart';
 import '../../../core/theme/studio_theme.dart';
 import '../../../domain/models/projection_slide.dart';
@@ -102,14 +103,10 @@ class SanctuaryPreviewCanvas extends StatelessWidget {
                           ),
                           child: Row(
                             children: [
-                              Icon(
-                                Icons.circle,
-                                size: 6,
-                                color: colors.lime,
-                              ),
+                              Icon(Icons.circle, size: 6, color: colors.lime),
                               const SizedBox(width: 5),
                               Text(
-                                'PREVIEW',
+                                'LIVE VIEW',
                                 style: TextStyle(
                                   fontSize: 9.5,
                                   fontWeight: FontWeight.bold,
@@ -131,8 +128,9 @@ class SanctuaryPreviewCanvas extends StatelessWidget {
                               color: const Color(0xD9331C05),
                               borderRadius: BorderRadius.circular(20),
                               border: Border.all(
-                                color:
-                                    Colors.amberAccent.withValues(alpha: 0.5),
+                                color: Colors.amberAccent.withValues(
+                                  alpha: 0.5,
+                                ),
                               ),
                             ),
                             child: const Row(
@@ -217,11 +215,7 @@ class SanctuaryPreviewCanvas extends StatelessWidget {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(
-                                Icons.circle,
-                                size: 5,
-                                color: colors.lime,
-                              ),
+                              Icon(Icons.circle, size: 5, color: colors.lime),
                               const SizedBox(width: 5),
                               const Text(
                                 '1920 × 1080',
