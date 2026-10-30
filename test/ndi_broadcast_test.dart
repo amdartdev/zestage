@@ -9,11 +9,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zestage/broadcast/broadcast_hub.dart';
 import 'package:zestage/broadcast/display_manager.dart';
 import 'package:zestage/broadcast/ndi/ndi_bindings.dart';
+import 'package:zestage/broadcast/ndi/ndi_frame_capturer.dart';
 import 'package:zestage/broadcast/ndi/ndi_sender_service.dart';
 import 'package:zestage/domain/models/projection_slide.dart';
+import 'package:zestage/rendering/canvas/virtual_slide_canvas.dart';
+import 'package:zestage/rendering/shaders/procedural_shader_manager.dart';
 import 'package:zestage/settings/models/app_settings.dart';
 import 'package:zestage/settings/services/settings_controller.dart';
 import 'package:zestage/settings/ui/settings_dialog.dart';
+import 'package:zestage/studio_ui/components/canvas/sanctuary_preview_canvas.dart';
 import 'package:zestage/studio_ui/components/canvas/workspace_header.dart';
 import 'package:zestage/studio_ui/controllers/slide_formatting_controller.dart';
 
@@ -415,5 +419,115 @@ void main() {
 
       expect(toggleCalled, isTrue);
     });
+
+    testWidgets(
+      'Preview and NDI outputs share identical VirtualSlideCanvas, ProceduralShaderBackground, and typography',
+      (tester) async {
+        final mockAdapter = MockNdiNativeAdapter(available: true);
+        final sender = NdiSenderService(adapter: mockAdapter);
+        final hub = BroadcastHub(
+          initialSlide: const ProjectionSlide(
+            id: 'ps_23',
+            category: SlideCategory.bible,
+            header: 'Psalm 23:1',
+            body: 'The LORD is my shepherd; I shall not want.',
+            footer: 'KJV',
+          ),
+          ndiSender: sender,
+        );
+        addTearDown(hub.dispose);
+
+        final controller = SlideFormattingController();
+        addTearDown(controller.dispose);
+
+        // Verify all 5 shader presets resolve cleanly
+        for (final preset in ShaderPreset.values) {
+          final bg = BackgroundSpec.forShaderPreset(preset.id);
+          expect(bg.type, equals(BackgroundType.shaderPreset));
+          expect(bg.presetIdOrPath, equals(preset.id));
+        }
+
+        // Apply Heavenly God Rays shader and custom typography
+        hub.setBackground(BackgroundSpec.shaderLightRays);
+        controller.setFontFamily('Montserrat');
+        controller.setFontSize(36.0);
+        controller.toggleItalic();
+        hub.setTypography(
+          BroadcastTypographySpec(
+            fontFamily: controller.fontFamily,
+            fontSize: controller.fontSize,
+            isBold: controller.isBold,
+            isItalic: controller.isItalic,
+            isStrikethrough: controller.isStrikethrough,
+            textAlign: controller.textAlign,
+            customTextColor: controller.customTextColor,
+          ),
+        );
+
+        await hub.setNdiOutputEnabled(true);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Stack(
+                children: [
+                  SizedBox(
+                    width: 480,
+                    height: 270,
+                    child: SanctuaryPreviewCanvas(
+                      slide: hub.projectedSlide,
+                      activeBackground: hub.activeBackground,
+                      currentSlideIndex: 0,
+                      totalSlideCount: 1,
+                      controller: controller,
+                    ),
+                  ),
+                  NdiFrameCapturer(
+                    hub: hub,
+                    sender: sender,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+
+        // Both SanctuaryPreviewCanvas and NdiFrameCapturer render VirtualSlideCanvas and ProceduralShaderBackground
+        final canvases = tester
+            .widgetList<VirtualSlideCanvas>(find.byType(VirtualSlideCanvas))
+            .toList();
+        expect(canvases.length, equals(2));
+
+        final previewCanvas = canvases[0];
+        final ndiCanvas = canvases[1];
+
+        expect(
+          previewCanvas.backgroundOverride?.presetIdOrPath,
+          equals('light_rays'),
+        );
+        expect(
+          ndiCanvas.backgroundOverride?.presetIdOrPath,
+          equals('light_rays'),
+        );
+        expect(previewCanvas.typography, equals(ndiCanvas.typography));
+        expect(ndiCanvas.typography.fontFamily, equals('Montserrat'));
+        expect(ndiCanvas.typography.fontSize, equals(36.0));
+        expect(ndiCanvas.typography.isBold, isTrue);
+        expect(ndiCanvas.typography.isItalic, isTrue);
+
+        final shaderWidgets = tester
+            .widgetList<ProceduralShaderBackground>(
+              find.byType(ProceduralShaderBackground),
+            )
+            .toList();
+        expect(shaderWidgets.length, equals(2));
+        expect(shaderWidgets[0].preset, equals(ShaderPreset.lightRays));
+        expect(shaderWidgets[1].preset, equals(ShaderPreset.lightRays));
+
+        await hub.setNdiOutputEnabled(false);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
   });
 }

@@ -6,9 +6,9 @@ abstract final class StudioColors {
   // Navigation rail & base surfaces
   static const Color rail = Color(0xFF080C11);
   static const Color railHover = Color(0xFF111822);
-  static const Color background = Color(0xFF0D131A);
-  static const Color panel = Color(0xFF111822);
-  static const Color subPanel = Color(0xFF0E151E);
+  static const Color background = Color.fromARGB(255, 0, 0, 0);
+  static const Color panel = Color.fromARGB(255, 0, 0, 0);
+  static const Color subPanel = Color.fromARGB(255, 0, 0, 0);
   static const Color card = Color(0xFF161F2C);
   static const Color cardHover = Color(0xFF182330);
   static const Color elevated = Color(0xFF223143);
@@ -171,6 +171,7 @@ class StudioPalette extends ThemeExtension<StudioPalette> {
   final Color accentAmber;
   final Color accentCyan;
   final Color accentBlue;
+  final Color selectedItemBg;
 
   const StudioPalette({
     required this.brightness,
@@ -205,6 +206,7 @@ class StudioPalette extends ThemeExtension<StudioPalette> {
     required this.accentAmber,
     required this.accentCyan,
     required this.accentBlue,
+    required this.selectedItemBg,
   });
 
   bool get isDark => brightness == Brightness.dark;
@@ -254,6 +256,7 @@ class StudioPalette extends ThemeExtension<StudioPalette> {
     accentAmber: StudioColors.accentAmber,
     accentCyan: StudioColors.accentCyan,
     accentBlue: StudioColors.accentBlue,
+    selectedItemBg: StudioColors.previewGreen,
   );
 
   static const StudioPalette light = StudioPalette(
@@ -289,6 +292,7 @@ class StudioPalette extends ThemeExtension<StudioPalette> {
     accentAmber: StudioLightColors.accentAmber,
     accentCyan: StudioLightColors.accentCyan,
     accentBlue: StudioLightColors.accentBlue,
+    selectedItemBg: StudioLightColors.bannerGreen,
   );
 
   static StudioPalette of(BuildContext context) {
@@ -331,6 +335,7 @@ class StudioPalette extends ThemeExtension<StudioPalette> {
     Color? accentAmber,
     Color? accentCyan,
     Color? accentBlue,
+    Color? selectedItemBg,
   }) {
     return StudioPalette(
       brightness: brightness ?? this.brightness,
@@ -365,6 +370,7 @@ class StudioPalette extends ThemeExtension<StudioPalette> {
       accentAmber: accentAmber ?? this.accentAmber,
       accentCyan: accentCyan ?? this.accentCyan,
       accentBlue: accentBlue ?? this.accentBlue,
+      selectedItemBg: selectedItemBg ?? this.selectedItemBg,
     );
   }
 
@@ -419,6 +425,8 @@ class StudioPalette extends ThemeExtension<StudioPalette> {
       accentAmber: Color.lerp(accentAmber, other.accentAmber, t) ?? accentAmber,
       accentCyan: Color.lerp(accentCyan, other.accentCyan, t) ?? accentCyan,
       accentBlue: Color.lerp(accentBlue, other.accentBlue, t) ?? accentBlue,
+      selectedItemBg:
+          Color.lerp(selectedItemBg, other.selectedItemBg, t) ?? selectedItemBg,
     );
   }
 }

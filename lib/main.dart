@@ -8,11 +8,15 @@ import 'data/database/app_database.dart';
 import 'data/database/bible_service.dart';
 import 'domain/models/projection_slide.dart';
 import 'domain/models/service_playlist.dart';
+import 'rendering/shaders/procedural_shader_manager.dart';
 import 'settings/services/settings_controller.dart';
 import 'studio_ui/studio_shell.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // 0. Pre-warm all 5 procedural GLSL background shaders
+  await ProceduralShaderManager.instance.prewarmAll();
 
   // 1. Initialize Settings Service
   final settingsController = SettingsController();

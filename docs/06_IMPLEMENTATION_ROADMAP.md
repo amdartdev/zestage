@@ -80,3 +80,105 @@
   - **Linux:** `.AppImage`, `.deb`, and Flatpak (leveraging system `libmpv`).
   - **macOS:** Universal `.dmg` bundle (`arm64` + `x86_64`).
 - [x] Automated performance benchmark suite verifying `<2ms` FTS5 search and `<150 MB` idle RAM.
+
+---
+
+# Phase 2: Studio Customization, Authoring & Workflow Roadmap
+
+## Milestone 7 - Output Typography & Customizable Output Layout Engine
+
+### Deliverables
+[] Real Output Font Rendering Engine
+- [] Create branch `milestone/7-output-fonts-and-layout` off `dev` per repository workflow rules
+- [] Bundle core broadcast fonts (`Cormorant Garamond`, `Inter`, `Space Grotesk`, `JetBrains Mono`) in `pubspec.yaml` and add system-installed font discovery for desktop (`Windows`, `macOS`, `Linux`)
+- [] Wire `SlideFormattingController.fontFamily` and `AppSettings.defaultFontFamily` through `BroadcastHub` into `VirtualSlideCanvas` so font changes immediately reflect in Live View, Display Output, and NDI Output
+- [] Extend `LiveBroadcastPacket` (`lib/broadcast/models/broadcast_packet.dart`) to serialize active typography (`fontFamily`, `fontSize`, `isBold`, `isItalic`, `textAlign`, `customTextColor`) over WebSockets to `/overlay` and `/stage`
+- [] Update `OverlayWebTemplate` and `StageWebTemplate` to dynamically apply the active font family and typography styles in real time
+
+[] Unified Broadcast Layout Designer (Live View, Display Output & NDI Output)
+- [] Define immutable `OutputLayoutConfig` and `ElementBoxSpec` models in `lib/domain/models/` representing the 3 slide regions (`Title / Header`, `Body`, `Footer`) with configurable vertical order, alignment, visibility toggle, flex/height ratios, padding, and relative font scaling
+- [] Refactor `VirtualSlideCanvas` (`lib/rendering/canvas/virtual_slide_canvas.dart`) to render `header` (Title), `body` (Body), and `footer` (Footer) according to the active `OutputLayoutConfig` instead of a hardcoded column order
+- [] Build a dedicated **Broadcast Output Layout Designer** screen/modal in `lib/settings/ui/output_layout_designer_dialog.dart` with an interactive 16:9 live preview canvas where users can drag/reorder, align, hide/show, and style Title, Body, and Footer once for **Live View**, **Display Output**, and **NDI Output** simultaneously
+- [] Persist the shared broadcast layout configuration in `AppSettings` and synchronize updates through `SettingsController` and `BroadcastHub`
+
+[] Dedicated Overlay Layout Designer (OBS / Browser Source Lower-Third)
+- [] Define an independent `OverlayLayoutConfig` model tailored for transparent lower-third/overlay broadcasts (card position, width/margins, background opacity/blur, accent bar toggle, and Title/Body/Footer arrangement and visibility)
+- [] Build a dedicated **Overlay Setup Screen / Modal** (`lib/settings/ui/overlay_layout_designer_dialog.dart`) with a real-time transparency checkerboard preview
+- [] Include `OverlayLayoutConfig` in `LiveBroadcastPacket` and update `OverlayWebTemplate` (`lib/broadcast/server/web_templates/overlay_template.dart`) so `/overlay` dynamically rearranges Title, Body, and Footer without requiring browser refreshes
+- [] Add unit and widget tests verifying font switching and 3-element layout parity across `SanctuaryPreviewCanvas`, `ProjectorOutputView`, `NdiFrameCapturer`, and `/overlay` (`flutter analyze` + `flutter test`)
+
+[] Output Layout Presets & Category Auto-Assignment
+- [] Allow users to save multiple named `OutputLayoutConfig` presets (e.g., *"Worship Lyrics — Centered"*, *"Scripture — Top Header + Large Body"*, *"Sermon Points — Left Aligned"*)
+- [] Provide a quick-switcher in the workspace header and optional automatic layout assignment per slide category (`song`, `scripture`, `announcement`, `sermon`)
+
+---
+
+## Milestone 8 - Service Plan Management (Create, Edit, Save & Load)
+
+### Deliverables
+[] Service Plan Persistence & Database Schema
+- [] Create branch `milestone/8-service-plan-management` off `dev` per repository workflow rules
+- [] Extend `AppDatabase` (`lib/data/database/app_database.dart`) with `service_plans` and `service_plan_items` tables storing service metadata (title, date, notes, updated timestamp) and ordered serialized `PlaylistItem` entries (including custom slide overrides and `VerseAnnotation` lists)
+- [] Add serialization (`toJson` / `fromJson`) to `ServicePlaylist`, `PlaylistItem`, `ProjectionSlide`, `BackgroundSpec`, and `VerseAnnotation`
+- [] Implement portable `.zsp` (Zestage Service Plan JSON/ZIP archive) export and import so service plans can be saved to disk or shared across machines
+
+[] Create, Edit & Load Service Plan Workflows
+- [] Update `TopHeaderBar` (`lib/studio_ui/components/navigation/top_header_bar.dart`) and `RunOfShowPanel` (`lib/studio_ui/components/service_plan/run_of_show_panel.dart`) with actions for **New Service Plan**, **Open / Load Service Plan**, **Save / Save As**, **Rename Service**, and **Recent Service Plans**
+- [] Build a **Service Plan Manager Dialog** (`lib/studio_ui/components/service_plan/service_plan_manager_dialog.dart`) to browse saved service plans in SQLite, duplicate an existing service plan as a template, or import/export `.zsp` files from disk
+- [] Add drag-and-drop reordering (`ReorderableListView`), item duplication, inline title/subtitle editing, and section dividers inside `RunOfShowPanel`
+- [] Wire `AppSettings.autoSaveService` to automatically persist changes to the active service plan and restore the last active service plan on studio launch
+- [] Add unit and widget tests covering service plan creation, editing, reordering, SQLite persistence, and `.zsp` import/export (`flutter analyze` + `flutter test`)
+
+[] Service Plan Missing-Asset Check & Self-Contained Bundling
+- [] Bundle custom slide decks, annotations, and referenced background images directly inside portable `.zsp` archives
+- [] Perform a pre-flight check when loading a `.zsp` plan on a new PC and prompt to one-click install any referenced Bible translation from the 114-version catalog if not yet pinned offline
+
+---
+
+## Milestone 9 - Built-In Slide & Sermon Notes Studio
+
+### Deliverables
+[] Structured Slide & Sermon Note Domain Models
+- [] Create branch `milestone/9-slide-and-sermon-studio` off `dev` per repository workflow rules
+- [] Research and compare open-source presentation/block-editor patterns in Flutter before implementation per repository rules
+- [] Extend `ProjectionSlide` and `PlaylistItem` to support multi-slide **Sermon / Presentation Decks**, per-slide layout templates (`Title + Subtitle`, `Heading + Bullet List`, `Scripture Callout`, `Two-Column Comparison`, `Key Quote / Point`), and optional private **Speaker / Sermon Notes** (visible on Stage Monitor and Operator Console, hidden on Audience Output)
+- [] Add a dedicated `presentations` / `sermon_decks` persistence table in `AppDatabase` so created slide decks can be saved in the Library for reuse across future services
+
+[] Comprehensive Slide & Sermon Notes Builder UI
+- [] Replace the basic `CustomSlideDialog` with a full **Slide & Sermon Notes Studio** (`lib/studio_ui/components/slide_studio/slide_studio_modal.dart`) featuring a left slide-thumbnail strip (add, duplicate, reorder, delete slides), a center 16:9 WYSIWYG slide canvas, and a right inspector panel
+- [] Implement rich content layout & text formatting controls in the studio: template presets, bulleted/numbered lists, inline emphasis (bold, italic, underline, strikethrough, text color, marker highlight), per-element alignment, and auto-fit vs. manual font sizing
+- [] Implement per-slide and deck-wide background customization (procedural GLSL shaders, solid/gradient colors, or custom image backgrounds with dimming/blur tint)
+- [] Add a **Sermon Notes / Smart Paste** editor tab that converts structured sermon outlines (headings, bullet points, and inline scripture references like `John 3:16`) into auto-paginated slides with one click, automatically fetching verse text from `BibleService`
+- [] Add unit and widget tests for the Slide & Sermon Notes Studio, smart sermon outline pagination, and library/playlist integration (`flutter analyze` + `flutter test`)
+
+[] Inline Scripture Auto-Expansion in Sermon Notes
+- [] Detect scripture references typed inside the Sermon Notes / Slide Builder (e.g., `/verse Rom 8:28` or "Insert Scripture Slide" action)
+- [] Automatically fetch verse text from the active translation in `BibleService` and insert a formatted Scripture slide into the sermon deck
+
+[] Per-Slide Progressive Bullet Reveal / Step Build
+- [] Support progressive bullet-point reveal on sermon slides so pressing `Next Slide` reveals one point at a time (with optional dimming of previous points) without duplicating slides manually
+
+---
+
+## Milestone 10 - Dynamic Keyboard Shortcuts & Action Binding System
+
+### Deliverables
+[] Centralized Shortcut Registry & Action Dispatcher
+- [] Create branch `milestone/10-dynamic-keyboard-shortcuts` off `dev` per repository workflow rules
+- [] Define a strongly-typed `StudioAction` enum and `ShortcutBinding` model in `lib/core/shortcuts/` covering all studio operations: Slide Navigation (`Next Slide`, `Previous Slide`, `Next Item`, `Previous Item`), Panic Controls (`Blackout`, `Clear Text`, `Freeze`, `Logo`), Formatting (`Bold`, `Italic`, `Underline`, `Highlight Colors 1–4`, `Pastor Spotlight`), Output Toggles (`Projector Live`, `NDI Stream`, `Lower-Third Mode`), and Workspace Actions (`Global Search`, `New Slide / Sermon Deck`, `Save Service Plan`, `Open Settings`)
+- [] Implement `ShortcutController` (`ChangeNotifier`) managing active bindings, default presets, platform-aware modifier normalization (`Ctrl` on Windows/Linux, `Cmd` on macOS), and JSON persistence in `AppSettings`
+- [] Ensure focus-safe shortcut dispatching in `StudioShell` so single-key shortcuts (like `B`, `C`, `F`, `L`, `Space`) automatically yield when an operator is typing inside a `TextField` or the Slide Studio editor
+
+[] Interactive Keybinding Customization UI & Live Keycap Sync
+- [] Add a dedicated **Keyboard Shortcuts** tab in `SettingsDialog` (`lib/settings/ui/settings_dialog.dart`) displaying categorized actions, a search/filter bar, a "Press keys to bind..." key-capture recorder, conflict detection warnings, and per-action / global **Reset to Default** buttons
+- [] Connect `KeyboardShortcutTag` badges across `TopHeaderBar`, `SearchInputField`, `PlaybackControlBar`, and `SlideFormattingToolbar` to `ShortcutController` so customized shortcuts dynamically update their displayed keycap hints throughout the UI
+- [] Add unit and widget tests for custom keybinding capture, conflict resolution, text-input focus guard, and action invocation (`flutter analyze` + `flutter test`)
+
+---
+
+# Suggested Features (Pending Review)
+
+[] Stage Confidence Monitor Sermon Notes & Countdown Timer (Target: Milestone 7 / 9)
+- [] Stream private Speaker / Sermon Notes for the active slide to `/stage` (`http://localhost:7777/stage`) so speakers can view notes alongside current/next slides
+- [] Add a configurable Sermon / Segment Countdown Timer in the studio console that syncs live to the Stage Confidence Monitor
+

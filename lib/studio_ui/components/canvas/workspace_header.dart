@@ -73,7 +73,7 @@ class WorkspaceHeader extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    'Sanctuary display',
+                    'Main Preview',
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
@@ -206,8 +206,12 @@ class WorkspaceHeader extends StatelessWidget {
                   child: Row(
                     children: [
                       Icon(
-                        currentItemSubtitle?.toLowerCase().contains('verse') == true ||
-                                currentItemSubtitle?.toLowerCase().contains('kjv') == true
+                        currentItemSubtitle?.toLowerCase().contains('verse') ==
+                                    true ||
+                                currentItemSubtitle?.toLowerCase().contains(
+                                      'kjv',
+                                    ) ==
+                                    true
                             ? Icons.menu_book_rounded
                             : Icons.music_note_rounded,
                         size: 15,
@@ -239,18 +243,25 @@ class WorkspaceHeader extends StatelessWidget {
                       if (isStandalonePreview) ...[
                         const SizedBox(width: 8),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
                           decoration: BoxDecoration(
                             color: colors.lime.withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(4),
-                            border: Border.all(color: colors.lime.withValues(alpha: 0.4)),
+                            border: Border.all(
+                              color: colors.lime.withValues(alpha: 0.4),
+                            ),
                           ),
                           child: Text(
                             'LIBRARY PREVIEW',
                             style: TextStyle(
                               fontSize: 8.5,
                               fontWeight: FontWeight.w800,
-                              color: colors.isDark ? colors.lime : const Color(0xFF15803D),
+                              color: colors.isDark
+                                  ? colors.lime
+                                  : const Color(0xFF15803D),
                             ),
                           ),
                         ),
@@ -264,11 +275,16 @@ class WorkspaceHeader extends StatelessWidget {
                       OutlinedButton.icon(
                         onPressed: onAddToServicePlan,
                         icon: const Icon(Icons.playlist_add_rounded, size: 14),
-                        label: const Text('Add to Service'),
+                        label: const Text(''),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: colors.lime,
-                          side: BorderSide(color: colors.lime.withValues(alpha: 0.6)),
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          side: BorderSide(
+                            color: colors.lime.withValues(alpha: 0.6),
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
                           visualDensity: VisualDensity.compact,
                           textStyle: const TextStyle(
                             fontSize: 10.5,

@@ -4,7 +4,7 @@
 # ==============================================================================
 
 param(
-    [string]$Version = "0.1.0-alpha",
+    [string]$Version = "1.0.0",
     [switch]$SkipInstaller = $false,
     [switch]$Obfuscate = $false
 )
@@ -79,9 +79,12 @@ Remove-Item $PortableDat -Force
 $ZipSizeMB = [math]::Round(((Get-Item $ZipPath).Length / 1MB), 2)
 Write-Host "  Created Portable ZIP: $ZipPath ($ZipSizeMB MB)" -ForegroundColor Green
 
-# 5. Compile InnoSetup Installer if ISCC is found
+# 5. Compile Windows Installer (.exe) via Inno Setup 6 or Native C# Self-Extracting Setup Stub
 if (-not $SkipInstaller) {
-    Write-Host "`n[4/4] Locating Inno Setup 6 Compiler (ISCC.exe)..." -ForegroundColor Yellow
+    Write-Host "`n[4/4] Building Windows Setup Installer (ZestageSetup-$Version-x64.exe)..." -ForegroundColor Yellow
+    $InstallerFile = Join-Path $OutputDir "ZestageSetup-$Version-x64.exe"
+    if (Test-Path $InstallerFile) { Remove-Item $InstallerFile -Force }
+
     $IsccCandidates = @(
         "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
         "C:\Program Files\Inno Setup 6\ISCC.exe",
@@ -93,21 +96,70 @@ if (-not $SkipInstaller) {
     if ($IsccPath) {
         Write-Host "  Found ISCC at: $IsccPath" -ForegroundColor DarkGray
         $IssFile = Join-Path $PSScriptRoot "installer.iss"
-        & "$IsccPath" "$IssFile"
-        if ($LASTEXITCODE -eq 0) {
-            $InstallerFile = Join-Path $OutputDir "ZestageSetup-$Version-x64.exe"
-            if (Test-Path $InstallerFile) {
-                $InstallerSizeMB = [math]::Round(((Get-Item $InstallerFile).Length / 1MB), 2)
-                Write-Host "  Installer compiled successfully: $InstallerFile ($InstallerSizeMB MB)" -ForegroundColor Green
-            }
+        & "$IsccPath" "/DMyAppVersion=$Version" "$IssFile"
+        if ($LASTEXITCODE -eq 0 -and (Test-Path $InstallerFile)) {
+            $InstallerSizeMB = [math]::Round(((Get-Item $InstallerFile).Length / 1MB), 2)
+            Write-Host "  Installer compiled successfully via Inno Setup: $InstallerFile ($InstallerSizeMB MB)" -ForegroundColor Green
         } else {
             Write-Warning "InnoSetup compilation failed."
         }
     } else {
-        Write-Host "  Inno Setup 6 not found in standard paths. Skipping .exe installer generation." -ForegroundColor Gray
-        Write-Host "  (Install Inno Setup 6 from https://jrsoftware.org/isdl.php to produce ZestageSetup.exe)" -ForegroundColor DarkGray
+        Write-Host "  Inno Setup 6 not found. Compiling native self-contained Setup Wizard via .NET Framework C# compiler..." -ForegroundColor DarkGray
+        $CscCandidates = @(
+            "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe",
+            "C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe"
+        )
+        $CscPath = $CscCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+        if (-not $CscPath) {
+            throw "Neither Inno Setup 6 (ISCC.exe) nor .NET Framework C# compiler (csc.exe) was found."
+        }
+
+        # Create clean installer payload zip (without portable.dat so installed app uses standard %APPDATA%)
+        $PayloadZip = Join-Path $OutputDir "installer_payload_temp.zip"
+        if (Test-Path $PayloadZip) { Remove-Item $PayloadZip -Force }
+        Compress-Archive -Path "$BuildDir\*" -DestinationPath $PayloadZip -CompressionLevel Optimal
+
+        $StubCsFile = Join-Path $PSScriptRoot "ZestageSetupStub.cs"
+        $IconFile = Join-Path $ProjectRoot "windows\runner\resources\app_icon.ico"
+
+        $CscArgs = @(
+            "/nologo",
+            "/target:winexe",
+            "/optimize+",
+            "/platform:x64",
+            "/out:$InstallerFile",
+            "/win32icon:$IconFile",
+            "/resource:$PayloadZip,payload.zip",
+            "/r:System.dll",
+            "/r:System.Drawing.dll",
+            "/r:System.Windows.Forms.dll",
+            "/r:System.IO.Compression.dll",
+            "/r:System.IO.Compression.FileSystem.dll",
+            "$StubCsFile"
+        )
+
+        & $CscPath @CscArgs
+        $CscExit = $LASTEXITCODE
+        if (Test-Path $PayloadZip) { Remove-Item $PayloadZip -Force }
+
+        if ($CscExit -ne 0 -or -not (Test-Path $InstallerFile)) {
+            throw "Native Windows Setup compilation failed with exit code $CscExit"
+        }
+
+        $InstallerSizeMB = [math]::Round(((Get-Item $InstallerFile).Length / 1MB), 2)
+        Write-Host "  Created Standalone Windows Setup EXE: $InstallerFile ($InstallerSizeMB MB)" -ForegroundColor Green
     }
 }
+
+# 6. Generate SHA256SUMS.txt
+$ChecksumFile = Join-Path $OutputDir "SHA256SUMS.txt"
+$HashLines = @()
+Get-ChildItem -Path $OutputDir -File | Where-Object { $_.Name -ne "SHA256SUMS.txt" } | ForEach-Object {
+    $Hash = (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    $HashLines += "$Hash  $($_.Name)"
+}
+Set-Content -Path $ChecksumFile -Value ($HashLines -join "`r`n") -Encoding utf8
+Write-Host "  Generated SHA-256 Checksums: $ChecksumFile" -ForegroundColor Green
 
 # 6. Verify Target Size Threshold (<30 MB)
 Write-Host "`n----------------------------------------------------------" -ForegroundColor Cyan

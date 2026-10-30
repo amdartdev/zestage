@@ -320,6 +320,21 @@ class AppDatabase {
     );
   }
 
+  /// Batch-upserts multiple Bible catalog metadata entries inside a single SQLite transaction.
+  void upsertBibleMetadataBatch(List<BibleMetadata> items) {
+    if (items.isEmpty) return;
+    _db.execute('BEGIN TRANSACTION;');
+    try {
+      for (final metadata in items) {
+        upsertBibleMetadata(metadata);
+      }
+      _db.execute('COMMIT;');
+    } catch (_) {
+      _db.execute('ROLLBACK;');
+      rethrow;
+    }
+  }
+
   /// Marks a Bible version as installed on disk.
   void markBibleInstalled(
     String id, {

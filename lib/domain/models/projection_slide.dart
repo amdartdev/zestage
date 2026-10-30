@@ -1,13 +1,9 @@
 import 'package:flutter/material.dart';
+
 import 'verse_annotation.dart';
 
 /// Category of the currently projected slide.
-enum SlideCategory {
-  bible,
-  song,
-  announcement,
-  custom,
-}
+enum SlideCategory { bible, song, announcement, custom }
 
 /// Live projector output state (controls panic states like Blackout, Clear Text, Freeze).
 enum ScreenDisplayState {
@@ -114,6 +110,23 @@ class BackgroundSpec {
     secondaryColor: Color(0xFF1A1B2E),
     accentColor: Color(0xFFA78BFA),
   );
+
+  /// Resolves a [BackgroundSpec] for one of the 5 built-in procedural shader presets.
+  static BackgroundSpec forShaderPreset(String? presetId) {
+    switch (presetId) {
+      case 'bokeh':
+        return shaderWarmBokeh;
+      case 'light_rays':
+        return shaderLightRays;
+      case 'ocean':
+        return shaderDeepOcean;
+      case 'particles':
+        return shaderParticles;
+      case 'aurora':
+      default:
+        return shaderAurora;
+    }
+  }
 }
 
 /// Immutable representation of a slide ready for projection across all outputs.
@@ -142,7 +155,7 @@ class ProjectionSlide {
     this.showChords = false,
     this.chordTransposeSemitones = 0,
     this.annotations = const [],
-    this.background = BackgroundSpec.royalSanctuary,
+    this.background = BackgroundSpec.shaderAurora,
   });
 
   ProjectionSlide copyWith({

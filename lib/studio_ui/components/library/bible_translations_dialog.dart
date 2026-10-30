@@ -48,6 +48,14 @@ class _BibleTranslationsDialogState extends State<BibleTranslationsDialog> {
   bool _isError = false;
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.bibleService.installedVersions.isEmpty) {
+      _selectedTabIndex = 1;
+    }
+  }
+
+  @override
   void dispose() {
     _importPathController.dispose();
     _catalogSearchController.dispose();
@@ -285,7 +293,7 @@ class _BibleTranslationsDialogState extends State<BibleTranslationsDialog> {
                           ),
                           child: Center(
                             child: Text(
-                              'Explore Catalog (${catalog.isNotEmpty ? catalog.length : 114})',
+                              'Explore Catalog (${catalog.length})',
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: _selectedTabIndex == 1
@@ -308,10 +316,59 @@ class _BibleTranslationsDialogState extends State<BibleTranslationsDialog> {
               // Tab 1: Installed Translations
               if (_selectedTabIndex == 0) ...[
                 Expanded(
-                  child: ListView.separated(
-                    itemCount: versions.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 6),
-                    itemBuilder: (context, idx) {
+                  child: versions.isEmpty
+                      ? Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.menu_book_rounded,
+                                size: 40,
+                                color: colors.textSecondary.withValues(alpha: 0.5),
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                'No Bible translations installed yet',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: colors.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Pin translations from the catalog for offline projection, or import a custom .json file below.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: colors.textSecondary,
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              ElevatedButton.icon(
+                                onPressed: () =>
+                                    setState(() => _selectedTabIndex = 1),
+                                icon: const Icon(Icons.explore_rounded, size: 15),
+                                label: Text(
+                                  'Explore Catalog (${catalog.length})',
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: colors.lime,
+                                  foregroundColor: Colors.black,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 10,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      : ListView.separated(
+                          itemCount: versions.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 6),
+                          itemBuilder: (context, idx) {
                       final v = versions[idx];
                       final isActive = v.id.toLowerCase() == activeId?.toLowerCase();
 

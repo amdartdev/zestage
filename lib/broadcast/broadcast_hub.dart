@@ -1,9 +1,79 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 
 import '../domain/models/projection_slide.dart';
 import '../domain/models/verse_annotation.dart';
 import 'ndi/ndi_sender_service.dart';
 import 'server/local_broadcast_server.dart';
+
+/// Shared typography and formatting state synchronized across the Operator Preview,
+/// Projector Output, and NDI Video Stream.
+@immutable
+class BroadcastTypographySpec {
+  final String fontFamily;
+  final double fontSize;
+  final bool isBold;
+  final bool isItalic;
+  final bool isStrikethrough;
+  final TextAlign textAlign;
+  final Color? customTextColor;
+
+  const BroadcastTypographySpec({
+    this.fontFamily = 'Cormorant Garamond',
+    this.fontSize = 32.0,
+    this.isBold = false,
+    this.isItalic = false,
+    this.isStrikethrough = false,
+    this.textAlign = TextAlign.center,
+    this.customTextColor,
+  });
+
+  BroadcastTypographySpec copyWith({
+    String? fontFamily,
+    double? fontSize,
+    bool? isBold,
+    bool? isItalic,
+    bool? isStrikethrough,
+    TextAlign? textAlign,
+    Color? customTextColor,
+    bool clearCustomTextColor = false,
+  }) {
+    return BroadcastTypographySpec(
+      fontFamily: fontFamily ?? this.fontFamily,
+      fontSize: fontSize ?? this.fontSize,
+      isBold: isBold ?? this.isBold,
+      isItalic: isItalic ?? this.isItalic,
+      isStrikethrough: isStrikethrough ?? this.isStrikethrough,
+      textAlign: textAlign ?? this.textAlign,
+      customTextColor: clearCustomTextColor
+          ? null
+          : (customTextColor ?? this.customTextColor),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is BroadcastTypographySpec &&
+        other.fontFamily == fontFamily &&
+        other.fontSize == fontSize &&
+        other.isBold == isBold &&
+        other.isItalic == isItalic &&
+        other.isStrikethrough == isStrikethrough &&
+        other.textAlign == textAlign &&
+        other.customTextColor == customTextColor;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+        fontFamily,
+        fontSize,
+        isBold,
+        isItalic,
+        isStrikethrough,
+        textAlign,
+        customTextColor,
+      );
+}
 
 /// Central broadcast state controller driving the Main Projector, Stage View,
 /// OBS Browser Source overlay, and NDI output.
@@ -11,6 +81,8 @@ class BroadcastHub extends ChangeNotifier {
   ProjectionSlide _liveSlide;
   ProjectionSlide? _nextSlide;
   ProjectionSlide? _frozenSnapshot;
+  BackgroundSpec _activeBackground;
+  BroadcastTypographySpec _typography;
   ScreenDisplayState _displayState = ScreenDisplayState.displayed;
   bool _ndiOutputEnabled = false;
   bool _obsServerEnabled = true;
@@ -20,14 +92,26 @@ class BroadcastHub extends ChangeNotifier {
 
   BroadcastHub({
     required ProjectionSlide initialSlide,
+    BackgroundSpec? initialBackground,
+    BroadcastTypographySpec initialTypography = const BroadcastTypographySpec(),
     LocalBroadcastServer? server,
     NdiSenderService? ndiSender,
-  })  : _liveSlide = initialSlide,
+  })  : _activeBackground = initialBackground ?? initialSlide.background,
+        _typography = initialTypography,
+        _liveSlide = initialSlide.copyWith(
+          background: initialBackground ?? initialSlide.background,
+        ),
         _server = server ?? LocalBroadcastServer(),
         _ndiSender = ndiSender ?? NdiSenderService();
 
   /// NDI sender service transmitting frames over local network.
   NdiSenderService get ndiSender => _ndiSender;
+
+  /// Active procedural shader or media background applied across all broadcast outputs.
+  BackgroundSpec get activeBackground => _activeBackground;
+
+  /// Shared typography & formatting state applied across all broadcast outputs.
+  BroadcastTypographySpec get typography => _typography;
 
   /// Embedded HTTP & WebSocket server instance.
   LocalBroadcastServer get server => _server;
@@ -79,7 +163,7 @@ class BroadcastHub extends ChangeNotifier {
 
   /// Publishes a new slide to all connected outputs.
   void projectSlide(ProjectionSlide slide, {ProjectionSlide? nextSlide}) {
-    _liveSlide = slide;
+    _liveSlide = slide.copyWith(background: _activeBackground);
     if (nextSlide != null) {
       _nextSlide = nextSlide;
     }
@@ -91,6 +175,20 @@ class BroadcastHub extends ChangeNotifier {
     if (_server.isRunning) {
       _server.broadcastSlide(projectedSlide, _displayState, nextSlide: _nextSlide);
     }
+    notifyListeners();
+  }
+
+  /// Synchronizes the shared typography/formatting configuration across Preview, Projector, and NDI.
+  void setTypography(BroadcastTypographySpec typography) {
+    if (_typography == typography) return;
+    _typography = typography;
+    notifyListeners();
+  }
+
+  /// Synchronizes Eco Mode state across outputs.
+  void setEcoMode(bool enabled) {
+    if (_lowSpecEcoMode == enabled) return;
+    _lowSpecEcoMode = enabled;
     notifyListeners();
   }
 
@@ -184,9 +282,13 @@ class BroadcastHub extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Changes the background preset of the currently active slide.
+  /// Changes the background preset across the broadcast (Preview, Projector, and NDI).
   void setBackground(BackgroundSpec background) {
+    _activeBackground = background;
     _liveSlide = _liveSlide.copyWith(background: background);
+    if (_frozenSnapshot != null) {
+      _frozenSnapshot = _frozenSnapshot!.copyWith(background: background);
+    }
     if (_server.isRunning) {
       _server.broadcastSlide(projectedSlide, _displayState, nextSlide: _nextSlide);
     }
