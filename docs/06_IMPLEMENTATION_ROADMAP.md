@@ -85,7 +85,7 @@
 
 # Phase 2: Studio Customization, Authoring & Workflow Roadmap
 
-## Milestone 7 - Output Typography & Customizable Output Layout Engine
+## Milestone 7 - Output Typography, Custom Shader Builder & Output Layout Engine
 
 ### Deliverables
 [] Real Output Font Rendering Engine
@@ -111,6 +111,14 @@
 - [] Allow users to save multiple named `OutputLayoutConfig` presets (e.g., *"Worship Lyrics — Centered"*, *"Scripture — Top Header + Large Body"*, *"Sermon Points — Left Aligned"*)
 - [] Provide a quick-switcher in the workspace header and optional automatic layout assignment per slide category (`song`, `scripture`, `announcement`, `sermon`)
 
+[] Custom Background Shader Builder & Generator
+- [] Define `CustomShaderSpec` and parameter uniform schema (`resolution`, `time`, `speed`, `colorPalette`, `noiseScale`, `waveFrequency`, `particleCount`) supporting both procedural algorithm generators (Aurora, Bokeh, God Rays, Ocean Waves, Cosmic Particles, Plasma Waves, Gradient Mesh) and custom GLSL fragment code input
+- [] Build the `ProceduralShaderCompiler` & runtime sandboxed fallback pipeline in `lib/rendering/shaders/` to validate and compile user GLSL shader definitions safely with graceful fallback to standard gradients if compilation fails
+- [] Build a dedicated **Custom Shader Builder Studio** (`lib/studio_ui/components/shaders/shader_builder_dialog.dart`) featuring a live 16:9 interactive real-time preview canvas, palette color-picker stops, animation speed/flow sliders, and a GLSL code/parameter toggle
+- [] Add SQLite persistence for custom user shaders (`custom_shaders` table in `AppDatabase`) allowing operators to save, name, duplicate, edit, and delete their shader creations
+- [] Integrate custom shaders into the **Media Library Tab** (`lib/studio_ui/components/library/content_library_panel.dart`) with a **"+ New Custom Shader"** action button, enabling 1-click live broadcast activation across Preview, NDI, and Display Output
+- [] Add unit and widget tests covering custom shader creation, parameter mutation, database persistence, and rendering on `VirtualSlideCanvas` (`flutter analyze` + `flutter test`)
+
 ---
 
 ## Milestone 8 - Service Plan Management (Create, Edit, Save & Load)
@@ -130,7 +138,7 @@
 - [] Add unit and widget tests covering service plan creation, editing, reordering, SQLite persistence, and `.zsp` import/export (`flutter analyze` + `flutter test`)
 
 [] Service Plan Missing-Asset Check & Self-Contained Bundling
-- [] Bundle custom slide decks, annotations, and referenced background images directly inside portable `.zsp` archives
+- [] Bundle custom slide decks, annotations, and referenced background images/custom shaders directly inside portable `.zsp` archives
 - [] Perform a pre-flight check when loading a `.zsp` plan on a new PC and prompt to one-click install any referenced Bible translation from the 114-version catalog if not yet pinned offline
 
 ---
@@ -147,7 +155,7 @@
 [] Comprehensive Slide & Sermon Notes Builder UI
 - [] Replace the basic `CustomSlideDialog` with a full **Slide & Sermon Notes Studio** (`lib/studio_ui/components/slide_studio/slide_studio_modal.dart`) featuring a left slide-thumbnail strip (add, duplicate, reorder, delete slides), a center 16:9 WYSIWYG slide canvas, and a right inspector panel
 - [] Implement rich content layout & text formatting controls in the studio: template presets, bulleted/numbered lists, inline emphasis (bold, italic, underline, strikethrough, text color, marker highlight), per-element alignment, and auto-fit vs. manual font sizing
-- [] Implement per-slide and deck-wide background customization (procedural GLSL shaders, solid/gradient colors, or custom image backgrounds with dimming/blur tint)
+- [] Implement per-slide and deck-wide background customization (built-in and custom GLSL shaders, solid/gradient colors, or custom image backgrounds with dimming/blur tint)
 - [] Add a **Sermon Notes / Smart Paste** editor tab that converts structured sermon outlines (headings, bullet points, and inline scripture references like `John 3:16`) into auto-paginated slides with one click, automatically fetching verse text from `BibleService`
 - [] Add unit and widget tests for the Slide & Sermon Notes Studio, smart sermon outline pagination, and library/playlist integration (`flutter analyze` + `flutter test`)
 
