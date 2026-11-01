@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/fonts/font_manager.dart';
 import '../../../core/theme/studio_theme.dart';
 import '../../../domain/models/verse_annotation.dart';
 import '../../controllers/slide_formatting_controller.dart';
@@ -115,8 +116,9 @@ class SlideFormattingToolbar extends StatelessWidget {
               // Font Family Dropdown
               DropdownButtonHideUnderline(
                 child: DropdownButton<String>(
-                  value: controller.fontFamily,
+                  value: _resolveActiveFont(controller.fontFamily),
                   dropdownColor: colors.card,
+                  menuMaxHeight: 380,
                   style: TextStyle(
                     fontSize: 11.5,
                     color: colors.textPrimary,
@@ -127,24 +129,7 @@ class SlideFormattingToolbar extends StatelessWidget {
                     size: 14,
                     color: colors.textSecondary,
                   ),
-                  items: const [
-                    DropdownMenuItem(
-                      value: 'Cormorant Garamond',
-                      child: Text('Cormorant Garamond (Serif)'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'Inter',
-                      child: Text('Inter (Sans)'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'Space Grotesk',
-                      child: Text('Space Grotesk'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'JetBrains Mono',
-                      child: Text('JetBrains Mono'),
-                    ),
-                  ],
+                  items: _buildFontDropdownItems(controller.fontFamily),
                   onChanged: (val) {
                     if (val != null) controller.setFontFamily(val);
                   },
@@ -324,6 +309,51 @@ class SlideFormattingToolbar extends StatelessWidget {
       height: 18,
       color: colors.borderLight,
     );
+  }
+
+  static List<DropdownMenuItem<String>> _buildFontDropdownItems(
+    String activeFamily,
+  ) {
+    final available = FontManager().availableFonts;
+    final items = available.map((f) {
+      return DropdownMenuItem<String>(
+        value: f.family,
+        child: SizedBox(
+          width: 155,
+          child: Text(
+            f.displayName,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontFamily: f.family),
+          ),
+        ),
+      );
+    }).toList();
+
+    final matches = available.where(
+      (f) => f.family.toLowerCase() == activeFamily.toLowerCase(),
+    );
+    if (matches.isEmpty) {
+      items.insert(
+        0,
+        DropdownMenuItem<String>(
+          value: activeFamily,
+          child: SizedBox(
+            width: 155,
+            child: Text(activeFamily, overflow: TextOverflow.ellipsis),
+          ),
+        ),
+      );
+    }
+    return items;
+  }
+
+  static String _resolveActiveFont(String current) {
+    final available = FontManager().availableFonts;
+    final match = available.where(
+      (f) => f.family.toLowerCase() == current.toLowerCase(),
+    );
+    if (match.isNotEmpty) return match.first.family;
+    return current;
   }
 
   Widget _buildMarkerPicker(BuildContext context, StudioPalette colors, bool hasSelection) {

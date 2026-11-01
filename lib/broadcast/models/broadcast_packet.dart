@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../../domain/models/output_layout_config.dart';
 import '../../domain/models/projection_slide.dart';
 import '../../domain/models/verse_annotation.dart';
+import '../broadcast_hub.dart';
 
 /// Wire protocol packet type for real-time broadcast sync.
 enum BroadcastPacketType {
@@ -9,6 +11,8 @@ enum BroadcastPacketType {
   annotationDelta,
   alert,
   heartbeat,
+  typographyUpdate,
+  layoutUpdate,
 }
 
 /// Extension to map packet types to standardized wire protocol names.
@@ -23,6 +27,10 @@ extension BroadcastPacketTypeWire on BroadcastPacketType {
         return 'ALERT';
       case BroadcastPacketType.heartbeat:
         return 'HEARTBEAT';
+      case BroadcastPacketType.typographyUpdate:
+        return 'TYPOGRAPHY_UPDATE';
+      case BroadcastPacketType.layoutUpdate:
+        return 'LAYOUT_UPDATE';
     }
   }
 
@@ -50,6 +58,8 @@ class LiveBroadcastPacket {
   final ProjectionSlide? nextSlide;
   final List<VerseAnnotation> annotations;
   final String? alertMessage;
+  final BroadcastTypographySpec? typography;
+  final OutputLayoutConfig? layout;
 
   const LiveBroadcastPacket({
     required this.type,
@@ -60,6 +70,8 @@ class LiveBroadcastPacket {
     this.nextSlide,
     this.annotations = const [],
     this.alertMessage,
+    this.typography,
+    this.layout,
   });
 
   /// Creates a [LiveBroadcastPacket] for full slide transitions.
@@ -68,6 +80,8 @@ class LiveBroadcastPacket {
     required ProjectionSlide slide,
     required ScreenDisplayState screenState,
     ProjectionSlide? nextSlide,
+    BroadcastTypographySpec? typography,
+    OutputLayoutConfig? layout,
   }) {
     return LiveBroadcastPacket(
       type: BroadcastPacketType.slideUpdate,
@@ -77,6 +91,8 @@ class LiveBroadcastPacket {
       slide: slide,
       nextSlide: nextSlide,
       annotations: slide.annotations,
+      typography: typography,
+      layout: layout,
     );
   }
 
@@ -110,6 +126,36 @@ class LiveBroadcastPacket {
     );
   }
 
+  /// Creates a real-time typography update packet.
+  factory LiveBroadcastPacket.typographyUpdate({
+    required int sequence,
+    required BroadcastTypographySpec typography,
+    required ScreenDisplayState screenState,
+  }) {
+    return LiveBroadcastPacket(
+      type: BroadcastPacketType.typographyUpdate,
+      sequence: sequence,
+      timestamp: DateTime.now().millisecondsSinceEpoch,
+      screenState: screenState,
+      typography: typography,
+    );
+  }
+
+  /// Creates a real-time layout configuration update packet.
+  factory LiveBroadcastPacket.layoutUpdate({
+    required int sequence,
+    required OutputLayoutConfig layout,
+    required ScreenDisplayState screenState,
+  }) {
+    return LiveBroadcastPacket(
+      type: BroadcastPacketType.layoutUpdate,
+      sequence: sequence,
+      timestamp: DateTime.now().millisecondsSinceEpoch,
+      screenState: screenState,
+      layout: layout,
+    );
+  }
+
   Map<String, dynamic> toJson() {
     return {
       'type': type.wireName,
@@ -120,6 +166,8 @@ class LiveBroadcastPacket {
       if (nextSlide != null) 'nextSlide': _slideToJson(nextSlide!),
       'annotations': annotations.map(_annotationToJson).toList(),
       if (alertMessage != null) 'alert': alertMessage,
+      if (typography != null) 'typography': typography!.toJson(),
+      if (layout != null) 'layout': layout!.toJson(),
     };
   }
 
@@ -152,6 +200,16 @@ class LiveBroadcastPacket {
           : null,
       annotations: annotationsList,
       alertMessage: json['alert'] as String?,
+      typography: json['typography'] != null
+          ? BroadcastTypographySpec.fromJson(
+              json['typography'] as Map<String, dynamic>,
+            )
+          : null,
+      layout: json['layout'] != null
+          ? OutputLayoutConfig.fromJson(
+              json['layout'] as Map<String, dynamic>,
+            )
+          : null,
     );
   }
 

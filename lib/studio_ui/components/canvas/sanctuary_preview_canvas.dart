@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../broadcast/broadcast_hub.dart';
 import '../../../core/theme/studio_theme.dart';
+import '../../../domain/models/output_layout_config.dart';
 import '../../../domain/models/projection_slide.dart';
 import '../../../rendering/canvas/virtual_slide_canvas.dart';
 import '../../controllers/slide_formatting_controller.dart';
@@ -19,6 +20,7 @@ class SanctuaryPreviewCanvas extends StatelessWidget {
   final SlideFormattingController controller;
   final VoidCallback? onClearAnnotations;
   final double? aspectRatio;
+  final OutputLayoutConfig? layoutConfig;
 
   const SanctuaryPreviewCanvas({
     super.key,
@@ -31,6 +33,7 @@ class SanctuaryPreviewCanvas extends StatelessWidget {
     required this.controller,
     this.onClearAnnotations,
     this.aspectRatio = 16 / 9,
+    this.layoutConfig,
   });
 
   @override
@@ -72,6 +75,7 @@ class SanctuaryPreviewCanvas extends StatelessWidget {
                   slide: slide,
                   backgroundOverride: activeBackground,
                   typography: typography,
+                  layoutConfig: layoutConfig,
                   displayState: isBlanked
                       ? ScreenDisplayState.blackScreen
                       : ScreenDisplayState.displayed,

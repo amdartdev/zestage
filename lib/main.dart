@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'broadcast/broadcast_hub.dart';
 import 'broadcast/display_manager.dart';
 import 'core/config/app_branding.dart';
+import 'core/fonts/font_manager.dart';
 import 'core/theme/studio_theme.dart';
 import 'data/database/app_database.dart';
 import 'data/database/bible_service.dart';
@@ -15,8 +16,9 @@ import 'studio_ui/studio_shell.dart';
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // 0. Pre-warm all 5 procedural GLSL background shaders
+  // 0. Pre-warm all 5 procedural GLSL background shaders and font catalog
   await ProceduralShaderManager.instance.prewarmAll();
+  await FontManager().initialize();
 
   // 1. Initialize Settings Service
   final settingsController = SettingsController();

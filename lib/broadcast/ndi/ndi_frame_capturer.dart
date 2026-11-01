@@ -210,6 +210,9 @@ class _NdiFrameCapturerState extends State<NdiFrameCapturer>
               slide: widget.hub.projectedSlide,
               backgroundOverride: widget.hub.activeBackground,
               typography: widget.hub.typography,
+              layoutConfig: isLowerThird
+                  ? widget.hub.overlayLayout
+                  : widget.hub.broadcastLayout,
               style: style,
               displayState: widget.hub.displayState,
               isEcoMode: widget.hub.lowSpecEcoMode,

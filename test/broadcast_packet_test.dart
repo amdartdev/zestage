@@ -1,5 +1,8 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zestage/broadcast/broadcast_hub.dart';
 import 'package:zestage/broadcast/models/broadcast_packet.dart';
+import 'package:zestage/domain/models/output_layout_config.dart';
 import 'package:zestage/domain/models/projection_slide.dart';
 import 'package:zestage/domain/models/verse_annotation.dart';
 
@@ -98,6 +101,57 @@ void main() {
       final restored = LiveBroadcastPacket.fromJson(json);
       expect(restored.type, equals(BroadcastPacketType.alert));
       expect(restored.alertMessage, equals('Nursery Alert: Child #402'));
+    });
+
+    test('typographyUpdate serializes and deserializes spec accurately', () {
+      const typo = BroadcastTypographySpec(
+        fontFamily: 'Montserrat',
+        fontSize: 28.0,
+        isBold: true,
+        isItalic: false,
+        isStrikethrough: false,
+        textAlign: TextAlign.center,
+        customTextColor: Color(0xFFFFFFFF),
+      );
+
+      final packet = LiveBroadcastPacket.typographyUpdate(
+        sequence: 12,
+        typography: typo,
+        screenState: ScreenDisplayState.displayed,
+      );
+
+      final json = packet.toJson();
+      expect(json['type'], equals('TYPOGRAPHY_UPDATE'));
+      expect(json['sequence'], equals(12));
+      expect(json['typography']['fontFamily'], equals('Montserrat'));
+      expect(json['typography']['fontSize'], equals(28.0));
+      expect(json['typography']['isBold'], isTrue);
+
+      final restored = LiveBroadcastPacket.fromJson(json);
+      expect(restored.type, equals(BroadcastPacketType.typographyUpdate));
+      expect(restored.typography?.fontFamily, equals('Montserrat'));
+      expect(restored.typography?.fontSize, equals(28.0));
+      expect(restored.typography?.isBold, isTrue);
+    });
+
+    test('layoutUpdate serializes and deserializes layout config accurately', () {
+      const config = OutputLayoutConfig.lyricsCentered;
+
+      final packet = LiveBroadcastPacket.layoutUpdate(
+        sequence: 15,
+        layout: config,
+        screenState: ScreenDisplayState.displayed,
+      );
+
+      final json = packet.toJson();
+      expect(json['type'], equals('LAYOUT_UPDATE'));
+      expect(json['sequence'], equals(15));
+      expect(json['layout']['bodySpec']['alignment'], equals('center'));
+
+      final restored = LiveBroadcastPacket.fromJson(json);
+      expect(restored.type, equals(BroadcastPacketType.layoutUpdate));
+      expect(restored.layout?.bodySpec.alignment, equals(TextAlign.center));
+      expect(restored.layout?.titleSpec.order, equals(0));
     });
 
     test('supports backward-compatible legacy type names without underscores', () {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../broadcast/broadcast_hub.dart';
 import '../../core/config/app_branding.dart';
 import '../../core/theme/studio_theme.dart';
+import '../../domain/models/output_layout_config.dart';
 import '../../domain/models/projection_slide.dart';
 import '../../domain/models/slide_style.dart';
 import '../../domain/models/song_models.dart';
@@ -21,6 +22,7 @@ class VirtualSlideCanvas extends StatelessWidget {
   final bool isEcoMode;
   final BroadcastTypographySpec typography;
   final BackgroundSpec? backgroundOverride;
+  final OutputLayoutConfig? layoutConfig;
 
   const VirtualSlideCanvas({
     super.key,
@@ -30,6 +32,7 @@ class VirtualSlideCanvas extends StatelessWidget {
     this.isEcoMode = false,
     this.typography = const BroadcastTypographySpec(),
     this.backgroundOverride,
+    this.layoutConfig,
   });
 
   @override
@@ -39,13 +42,21 @@ class VirtualSlideCanvas extends StatelessWidget {
         slide?.background ??
         BackgroundSpec.shaderAurora;
 
+    final effectiveLayout = layoutConfig ??
+        (style.templateMode == OutputTemplateMode.lowerThirdOverlay
+            ? OutputLayoutConfig.defaultOverlay
+            : OutputLayoutConfig.standard);
+
     final hasSlideContent = slide != null && slide!.body.trim().isNotEmpty;
     final cleanText = hasSlideContent
         ? ChordParser.stripChords(slide!.body)
         : 'Standby';
-    final captionText = hasSlideContent && slide!.header.trim().isNotEmpty
-        ? slide!.header.toUpperCase()
-        : 'NO SLIDE CUED';
+    final headerText = hasSlideContent && slide!.header.trim().isNotEmpty
+        ? slide!.header.trim()
+        : (hasSlideContent ? '' : 'NO SLIDE CUED');
+    final footerText = hasSlideContent && slide!.footer.trim().isNotEmpty
+        ? slide!.footer.trim()
+        : '';
     final annotations = slide?.annotations ?? const <VerseAnnotation>[];
     final segments = sliceTextWithAnnotations(cleanText, annotations);
 
@@ -54,8 +65,8 @@ class VirtualSlideCanvas extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final canvasSize = Size(constraints.maxWidth, constraints.maxHeight);
-          // Normalize relative to the standard 360px preview height so 1080p/720p NDI
-          // and full-screen projector scale with identical visual proportions.
+          // Normalize relative to standard preview height so NDI, preview,
+          // and projector scale identically.
           final scaleFactor = (canvasSize.height / 204.0).clamp(0.65, 5.5);
 
           final isBlackout = displayState == ScreenDisplayState.blackScreen;
@@ -64,8 +75,13 @@ class VirtualSlideCanvas extends StatelessWidget {
               isLogoScreen ||
               displayState == ScreenDisplayState.textCleared;
 
+          // 1. Build Body Spans
+          final bodySpec = effectiveLayout.bodySpec;
+          final baseBodyFontSize =
+              typography.fontSize * bodySpec.fontSizeScale * scaleFactor;
+
           final List<TextSpan> textSpans = segments.map((seg) {
-            final isBold = seg.isBold || typography.isBold;
+            final isBold = seg.isBold || typography.isBold || bodySpec.isBold;
             final isItalic = seg.isItalic || typography.isItalic;
             final isStrikethrough =
                 seg.isStrikethrough || typography.isStrikethrough;
@@ -81,7 +97,7 @@ class VirtualSlideCanvas extends StatelessWidget {
               text: seg.text,
               style: TextStyle(
                 fontFamily: typography.fontFamily,
-                fontSize: typography.fontSize * scaleFactor,
+                fontSize: baseBodyFontSize,
                 fontWeight: isBold ? FontWeight.bold : FontWeight.w400,
                 fontStyle: isItalic ? FontStyle.italic : FontStyle.normal,
                 decoration: TextDecoration.combine([
@@ -106,8 +122,180 @@ class VirtualSlideCanvas extends StatelessWidget {
             );
           }).toList();
 
-          final isLowerThird =
+          // 2. Build 3 Layout Elements according to OutputLayoutConfig
+          final elementWidgets = <Widget>[];
+
+          for (final element in effectiveLayout.sortedElements) {
+            switch (element) {
+              case SlideElement.title:
+                final spec = effectiveLayout.titleSpec;
+                if (!spec.visible || headerText.isEmpty) break;
+                final titleFontSize =
+                    typography.fontSize * spec.fontSizeScale * scaleFactor;
+
+                elementWidgets.add(
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: _crossAxisFromAlign(spec.alignment),
+                    children: [
+                      Text(
+                        headerText.toUpperCase(),
+                        textAlign: spec.alignment,
+                        style: TextStyle(
+                          fontFamily: typography.fontFamily,
+                          fontSize: titleFontSize.clamp(8.0 * scaleFactor, 48.0 * scaleFactor),
+                          fontWeight: spec.isBold ? FontWeight.bold : FontWeight.w600,
+                          letterSpacing: 2.0 * scaleFactor,
+                          color: const Color(0xFF6EE7B7).withValues(alpha: 0.9),
+                          shadows: [
+                            Shadow(
+                              color: Colors.black87,
+                              blurRadius: 8 * scaleFactor,
+                              offset: Offset(0, 1.5 * scaleFactor),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (spec.showAccentBar) ...[
+                        SizedBox(height: 4 * scaleFactor),
+                        Container(
+                          width: 24 * scaleFactor,
+                          height: 2 * scaleFactor,
+                          decoration: BoxDecoration(
+                            color: colors.lime,
+                            borderRadius: BorderRadius.circular(2 * scaleFactor),
+                            boxShadow: [
+                              BoxShadow(
+                                color: colors.lime.withValues(alpha: 0.6),
+                                blurRadius: 6 * scaleFactor,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      if (spec.spacingAfter > 0)
+                        SizedBox(height: spec.spacingAfter * scaleFactor),
+                    ],
+                  ),
+                );
+                break;
+
+              case SlideElement.body:
+                final spec = effectiveLayout.bodySpec;
+                if (!spec.visible || cleanText.isEmpty) break;
+                elementWidgets.add(
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: _crossAxisFromAlign(spec.alignment),
+                    children: [
+                      Text.rich(
+                        TextSpan(children: textSpans),
+                        textAlign: spec.alignment,
+                      ),
+                      if (spec.showAccentBar) ...[
+                        SizedBox(height: 6 * scaleFactor),
+                        Container(
+                          width: 32 * scaleFactor,
+                          height: 2 * scaleFactor,
+                          color: colors.lime,
+                        ),
+                      ],
+                      if (spec.spacingAfter > 0)
+                        SizedBox(height: spec.spacingAfter * scaleFactor),
+                    ],
+                  ),
+                );
+                break;
+
+              case SlideElement.footer:
+                final spec = effectiveLayout.footerSpec;
+                if (!spec.visible || footerText.isEmpty) break;
+                final footerFontSize =
+                    typography.fontSize * spec.fontSizeScale * scaleFactor;
+
+                elementWidgets.add(
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: _crossAxisFromAlign(spec.alignment),
+                    children: [
+                      Text(
+                        footerText,
+                        textAlign: spec.alignment,
+                        style: TextStyle(
+                          fontFamily: typography.fontFamily,
+                          fontSize: footerFontSize.clamp(7.0 * scaleFactor, 36.0 * scaleFactor),
+                          fontWeight: spec.isBold ? FontWeight.bold : FontWeight.w500,
+                          letterSpacing: 1.2 * scaleFactor,
+                          color: Colors.white70,
+                          shadows: [
+                            Shadow(
+                              color: Colors.black87,
+                              blurRadius: 6 * scaleFactor,
+                              offset: Offset(0, 1 * scaleFactor),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (spec.showAccentBar) ...[
+                        SizedBox(height: 3 * scaleFactor),
+                        Container(
+                          width: 18 * scaleFactor,
+                          height: 1.5 * scaleFactor,
+                          color: colors.lime,
+                        ),
+                      ],
+                      if (spec.spacingAfter > 0)
+                        SizedBox(height: spec.spacingAfter * scaleFactor),
+                    ],
+                  ),
+                );
+                break;
+            }
+          }
+
+          final isLowerThird = effectiveLayout.isLowerThird ||
               style.templateMode == OutputTemplateMode.lowerThirdOverlay;
+
+          Widget contentBox = ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: canvasSize.width * effectiveLayout.contentWidthPercent,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: effectiveLayout.verticalAlignment,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: elementWidgets,
+            ),
+          );
+
+          if (effectiveLayout.cardBackgroundOpacity > 0.0) {
+            contentBox = Container(
+              padding: EdgeInsets.symmetric(
+                horizontal: effectiveLayout.paddingHorizontal * 0.6 * scaleFactor,
+                vertical: effectiveLayout.paddingVertical * 0.5 * scaleFactor,
+              ),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(
+                  alpha: effectiveLayout.cardBackgroundOpacity,
+                ),
+                borderRadius: BorderRadius.circular(12 * scaleFactor),
+                border: effectiveLayout.showCardBorder
+                    ? Border.all(
+                        color: Colors.white.withValues(alpha: 0.15),
+                        width: 1 * scaleFactor,
+                      )
+                    : null,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.5),
+                    blurRadius: 16 * scaleFactor,
+                    offset: Offset(0, 4 * scaleFactor),
+                  ),
+                ],
+              ),
+              child: contentBox,
+            );
+          }
 
           return ClipRect(
             child: Stack(
@@ -122,73 +310,27 @@ class VirtualSlideCanvas extends StatelessWidget {
                   ),
                 ),
 
-                // Layer 1: Isolated Presentation Text & Caption RepaintBoundary
+                // Layer 1: Isolated Presentation Text & 3-Element Layout RepaintBoundary
                 RepaintBoundary(
                   child: AnimatedOpacity(
                     duration: const Duration(milliseconds: 220),
                     opacity: isTextHidden ? 0.0 : 1.0,
                     child: Padding(
                       padding: EdgeInsets.only(
-                        top: (isLowerThird ? 110 : 40) * scaleFactor,
-                        bottom: (isLowerThird ? 16 : 30) * scaleFactor,
-                        left: 32 * scaleFactor,
-                        right: 32 * scaleFactor,
+                        top: (isLowerThird ? 110 : effectiveLayout.paddingVertical) *
+                            scaleFactor,
+                        bottom: (isLowerThird ? 16 : effectiveLayout.paddingVertical) *
+                            scaleFactor,
+                        left: effectiveLayout.paddingHorizontal * scaleFactor,
+                        right: effectiveLayout.paddingHorizontal * scaleFactor,
                       ),
                       child: Align(
                         alignment: isLowerThird
                             ? Alignment.bottomCenter
-                            : Alignment.center,
+                            : _alignmentFromVAlign(effectiveLayout.verticalAlignment),
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: 800 * scaleFactor,
-                            ),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text.rich(
-                                  TextSpan(children: textSpans),
-                                  textAlign: typography.textAlign,
-                                ),
-                                SizedBox(height: 12 * scaleFactor),
-                                // Caption with Lime Accent Underline
-                                Column(
-                                  children: [
-                                    Text(
-                                      captionText,
-                                      style: TextStyle(
-                                        fontSize: 9 * scaleFactor,
-                                        fontWeight: FontWeight.w600,
-                                        letterSpacing: 2.5 * scaleFactor,
-                                        color: const Color(0xFF6EE7B7)
-                                            .withValues(alpha: 0.8),
-                                      ),
-                                    ),
-                                    SizedBox(height: 4 * scaleFactor),
-                                    Container(
-                                      width: 24 * scaleFactor,
-                                      height: 2 * scaleFactor,
-                                      decoration: BoxDecoration(
-                                        color: colors.lime,
-                                        borderRadius: BorderRadius.circular(
-                                          2 * scaleFactor,
-                                        ),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: colors.lime.withValues(
-                                              alpha: 0.6,
-                                            ),
-                                            blurRadius: 6 * scaleFactor,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
+                          child: contentBox,
                         ),
                       ),
                     ),
@@ -239,5 +381,31 @@ class VirtualSlideCanvas extends StatelessWidget {
         },
       ),
     );
+  }
+
+  static CrossAxisAlignment _crossAxisFromAlign(TextAlign align) {
+    switch (align) {
+      case TextAlign.left:
+      case TextAlign.start:
+        return CrossAxisAlignment.start;
+      case TextAlign.right:
+      case TextAlign.end:
+        return CrossAxisAlignment.end;
+      case TextAlign.center:
+      default:
+        return CrossAxisAlignment.center;
+    }
+  }
+
+  static Alignment _alignmentFromVAlign(MainAxisAlignment vAlign) {
+    switch (vAlign) {
+      case MainAxisAlignment.start:
+        return Alignment.topCenter;
+      case MainAxisAlignment.end:
+        return Alignment.bottomCenter;
+      case MainAxisAlignment.center:
+      default:
+        return Alignment.center;
+    }
   }
 }

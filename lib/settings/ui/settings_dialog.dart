@@ -1,29 +1,36 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../broadcast/broadcast_hub.dart';
 import '../../broadcast/display_manager.dart';
 import '../../broadcast/ndi/ndi_bindings.dart';
+import '../../core/fonts/font_manager.dart';
 import '../../core/theme/studio_theme.dart';
 import '../../rendering/shaders/procedural_shader_manager.dart';
 import '../models/app_settings.dart';
 import '../services/settings_controller.dart';
+import 'output_layout_designer_dialog.dart';
+import 'overlay_layout_designer_dialog.dart';
 
 /// Modal dialog for studio configuration, multi-monitor alignment, eco mode,
 /// appearance/light mode toggles, and streaming endpoints.
 class SettingsDialog extends StatefulWidget {
   final SettingsController settingsController;
   final DisplayManager displayManager;
+  final BroadcastHub? hub;
 
   const SettingsDialog({
     super.key,
     required this.settingsController,
     required this.displayManager,
+    this.hub,
   });
 
   static Future<void> show({
     required BuildContext context,
     required SettingsController settingsController,
     required DisplayManager displayManager,
+    BroadcastHub? hub,
   }) {
     return showDialog<void>(
       context: context,
@@ -31,6 +38,7 @@ class SettingsDialog extends StatefulWidget {
       builder: (context) => SettingsDialog(
         settingsController: settingsController,
         displayManager: displayManager,
+        hub: hub,
       ),
     );
   }
@@ -441,6 +449,87 @@ class _SettingsDialogState extends State<SettingsDialog>
             ),
           ],
         ),
+
+        const SizedBox(height: 16),
+        Divider(color: palette.border),
+        const SizedBox(height: 12),
+
+        // Section: 3-Element Output Layout Designer
+        Row(
+          children: [
+            Icon(Icons.dashboard_customize_rounded, size: 16, color: palette.lime),
+            const SizedBox(width: 8),
+            Text(
+              'Broadcast Output Layout & 3-Element Geometry',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+                color: palette.textPrimary,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Customize the vertical arrangement, visibility, and font scaling of Title, Body, and Footer across Live View, Display Output, and NDI Output.',
+          style: TextStyle(fontSize: 11, color: palette.textSecondary),
+        ),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: palette.card,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: palette.border),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Current Layout: ${_draft.broadcastLayout.name}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Applies identical 16:9 layout coordinates to operator preview, sanctuary screen, and video streams.',
+                      style: TextStyle(fontSize: 10.5, color: palette.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              ElevatedButton.icon(
+                onPressed: () {
+                  if (widget.hub != null) {
+                    BroadcastOutputLayoutDialog.show(
+                      context: context,
+                      hub: widget.hub!,
+                      settingsController: widget.settingsController,
+                    ).then((_) {
+                      setState(() {
+                        _draft = widget.settingsController.settings;
+                      });
+                    });
+                  }
+                },
+                icon: const Icon(Icons.tune_rounded, size: 15),
+                label: const Text('Customize Layout...'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: palette.lime,
+                  foregroundColor: palette.limeDark,
+                  textStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5),
+                ),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -524,6 +613,64 @@ class _SettingsDialogState extends State<SettingsDialog>
           subtitle: 'Add as Browser Source (1920x1080) with transparent alpha',
           url: obsUrl,
           palette: palette,
+        ),
+        const SizedBox(height: 6),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: palette.subPanel,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: palette.borderLight),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.layers_rounded, size: 16, color: palette.lime),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'OBS Overlay Layout: ${_draft.overlayLayout.name}',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.bold,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      'Customize card opacity, border, alignment, and title/body/footer ordering',
+                      style: TextStyle(fontSize: 10, color: palette.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: () {
+                  if (widget.hub != null) {
+                    OverlayLayoutDialog.show(
+                      context: context,
+                      hub: widget.hub!,
+                      settingsController: widget.settingsController,
+                    ).then((_) {
+                      setState(() {
+                        _draft = widget.settingsController.settings;
+                      });
+                    });
+                  }
+                },
+                icon: const Icon(Icons.tune_rounded, size: 13),
+                label: const Text('Customize'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: palette.lime,
+                  side: BorderSide(color: palette.lime.withValues(alpha: 0.6)),
+                  visualDensity: VisualDensity.compact,
+                  textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 12),
         _buildUrlCopyCard(
@@ -1050,23 +1197,11 @@ class _SettingsDialogState extends State<SettingsDialog>
             style: TextStyle(color: palette.textSecondary, fontSize: 11),
           ),
           trailing: DropdownButton<String>(
-            value: _draft.defaultFontFamily,
+            value: _resolveFontFamily(_draft.defaultFontFamily),
             dropdownColor: palette.panel,
+            menuMaxHeight: 380,
             style: TextStyle(color: palette.textPrimary),
-            items: const [
-              DropdownMenuItem(
-                value: 'Cormorant Garamond',
-                child: Text('Cormorant Garamond (Classical Sanctuary)'),
-              ),
-              DropdownMenuItem(
-                value: 'Montserrat',
-                child: Text('Montserrat (Modern Clean)'),
-              ),
-              DropdownMenuItem(
-                value: 'Inter',
-                child: Text('Inter (Crisp Studio)'),
-              ),
-            ],
+            items: _buildFontItems(_draft.defaultFontFamily),
             onChanged: (font) {
               if (font != null) {
                 setState(
@@ -1206,5 +1341,45 @@ class _SettingsDialogState extends State<SettingsDialog>
         ),
       ),
     );
+  }
+
+  String _resolveFontFamily(String current) {
+    final available = FontManager().availableFonts;
+    final match = available.where(
+      (f) => f.family.toLowerCase() == current.toLowerCase(),
+    );
+    if (match.isNotEmpty) return match.first.family;
+    return current;
+  }
+
+  List<DropdownMenuItem<String>> _buildFontItems(String current) {
+    final available = FontManager().availableFonts;
+    final items = available.map((f) {
+      return DropdownMenuItem<String>(
+        value: f.family,
+        child: SizedBox(
+          width: 170,
+          child: Text(
+            f.displayName,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontFamily: f.family),
+          ),
+        ),
+      );
+    }).toList();
+
+    if (!available.any((f) => f.family.toLowerCase() == current.toLowerCase())) {
+      items.insert(
+        0,
+        DropdownMenuItem<String>(
+          value: current,
+          child: SizedBox(
+            width: 170,
+            child: Text(current, overflow: TextOverflow.ellipsis),
+          ),
+        ),
+      );
+    }
+    return items;
   }
 }

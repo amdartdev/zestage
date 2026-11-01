@@ -6,8 +6,10 @@ import 'package:shelf_router/shelf_router.dart';
 import 'package:shelf_web_socket/shelf_web_socket.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import '../../domain/models/output_layout_config.dart';
 import '../../domain/models/projection_slide.dart';
 import '../../domain/models/verse_annotation.dart';
+import '../broadcast_hub.dart';
 import '../models/broadcast_packet.dart';
 import 'web_templates/overlay_template.dart';
 import 'web_templates/stage_template.dart';
@@ -142,6 +144,8 @@ class LocalBroadcastServer {
     ProjectionSlide slide,
     ScreenDisplayState state, {
     ProjectionSlide? nextSlide,
+    BroadcastTypographySpec? typography,
+    OutputLayoutConfig? layout,
   }) {
     _sequence++;
     final packet = LiveBroadcastPacket.slideUpdate(
@@ -149,8 +153,32 @@ class LocalBroadcastServer {
       slide: slide,
       screenState: state,
       nextSlide: nextSlide,
+      typography: typography,
+      layout: layout,
     );
     _lastPacket = packet;
+    _sendToAll(packet.toJsonString());
+  }
+
+  /// Broadcasts a typography update packet to all connected clients.
+  void broadcastTypography(BroadcastTypographySpec typography) {
+    _sequence++;
+    final packet = LiveBroadcastPacket.typographyUpdate(
+      sequence: _sequence,
+      typography: typography,
+      screenState: _lastPacket?.screenState ?? ScreenDisplayState.displayed,
+    );
+    _sendToAll(packet.toJsonString());
+  }
+
+  /// Broadcasts a layout update packet to all connected clients.
+  void broadcastLayout(OutputLayoutConfig layout) {
+    _sequence++;
+    final packet = LiveBroadcastPacket.layoutUpdate(
+      sequence: _sequence,
+      layout: layout,
+      screenState: _lastPacket?.screenState ?? ScreenDisplayState.displayed,
+    );
     _sendToAll(packet.toJsonString());
   }
 

@@ -15,6 +15,7 @@ import 'package:zestage/domain/models/song_models.dart';
 import 'package:zestage/domain/models/verse_annotation.dart';
 import 'package:zestage/main.dart';
 import 'package:zestage/studio_ui/components/canvas/sanctuary_preview_canvas.dart';
+import 'package:zestage/studio_ui/components/canvas/workspace_header.dart';
 import 'package:zestage/studio_ui/components/navigation/left_navigation_rail.dart';
 import 'package:zestage/studio_ui/components/sequence/verse_slide_card.dart';
 import 'package:zestage/studio_ui/components/toolbar/slide_formatting_toolbar.dart';
@@ -1229,7 +1230,11 @@ void main() {
 
       // 2. Verify workspace header shows the previewed item and LIBRARY PREVIEW badge
       expect(find.text('LIBRARY PREVIEW'), findsOneWidget);
-      expect(find.byIcon(Icons.playlist_add_rounded), findsOneWidget);
+      final addToServiceBtn = find.descendant(
+        of: find.byType(WorkspaceHeader),
+        matching: find.byIcon(Icons.playlist_add_rounded),
+      );
+      expect(addToServiceBtn, findsOneWidget);
 
       // 3. Output display (hub.liveSlide) has NOT changed yet (still initial or previous slide)
       expect(hub.liveSlide.id, isNot(contains('amazing_grace')));
@@ -1247,8 +1252,6 @@ void main() {
       );
 
       // 5. Click add-to-service button in the WorkspaceHeader
-      final addToServiceBtn = find.byIcon(Icons.playlist_add_rounded);
-      expect(addToServiceBtn, findsOneWidget);
       await tester.tap(addToServiceBtn);
       await tester.pump(const Duration(milliseconds: 100));
 

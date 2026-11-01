@@ -104,13 +104,21 @@ class OverlayWebTemplate {
 
     #stage-container {
       position: absolute;
-      bottom: 48px;
+      top: 0;
+      bottom: 0;
       left: 64px;
       right: 64px;
       display: flex;
       justify-content: center;
+      align-items: flex-end;
       pointer-events: none;
+      padding: 48px 0;
+      box-sizing: border-box;
+      transition: align-items 0.28s ease;
     }
+    #stage-container.valign-top { align-items: flex-start; }
+    #stage-container.valign-center { align-items: center; }
+    #stage-container.valign-bottom { align-items: flex-end; }
     .overlay-card {
       max-width: 1100px;
       width: 100%;
@@ -126,7 +134,7 @@ class OverlayWebTemplate {
       gap: 10px;
       opacity: 0;
       transform: translateY(30px);
-      transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+      transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.25s ease;
     }
     .overlay-card.visible {
       opacity: 1;
@@ -200,9 +208,9 @@ class OverlayWebTemplate {
     <span>Ready for live projection • Select or Present a slide in Zestage</span>
   </div>
 
-  <div id="stage-container">
+  <div id="stage-container" class="valign-bottom">
     <div id="card" class="overlay-card">
-      <div class="header-row">
+      <div id="headerRow" class="header-row">
         <span id="badge" class="badge">LIVE</span>
         <span id="header" class="title"></span>
       </div>
@@ -214,6 +222,7 @@ class OverlayWebTemplate {
   <script>
     const card = document.getElementById('card');
     const badge = document.getElementById('badge');
+    const headerRow = document.getElementById('headerRow');
     const header = document.getElementById('header');
     const body = document.getElementById('body');
     const footer = document.getElementById('footer');
@@ -249,7 +258,109 @@ class OverlayWebTemplate {
 
     let currentSlide = null;
     let currentAnnotations = [];
+    let currentLayout = null;
+    let currentTypography = null;
     let isDisplayed = false;
+
+    function applyLayout(layout) {
+      if (!layout) return;
+      currentLayout = layout;
+
+      const container = document.getElementById('stage-container');
+      if (container) {
+        container.classList.remove('valign-top', 'valign-center', 'valign-bottom');
+        const vAlign = (layout.verticalAlignment || (layout.isLowerThird ? 'end' : 'center')).toLowerCase();
+        if (vAlign === 'start' || vAlign === 'top') {
+          container.classList.add('valign-top');
+        } else if (vAlign === 'center') {
+          container.classList.add('valign-center');
+        } else {
+          container.classList.add('valign-bottom');
+        }
+      }
+
+      if (card) {
+        const opacity = layout.cardBackgroundOpacity !== undefined ? layout.cardBackgroundOpacity : 0.94;
+        card.style.backgroundColor = `rgba(11, 17, 28, \${opacity})`;
+        if (layout.showCardBorder === false) {
+          card.style.border = 'none';
+          card.style.boxShadow = '0 16px 40px rgba(0, 0, 0, 0.65)';
+        } else {
+          card.style.border = '1px solid rgba(75, 226, 119, 0.35)';
+          card.style.boxShadow = '0 16px 40px rgba(0, 0, 0, 0.65), 0 0 20px rgba(75, 226, 119, 0.15)';
+        }
+      }
+
+      const specs = [
+        { el: headerRow, spec: layout.titleSpec, isTitle: true },
+        { el: body, spec: layout.bodySpec, isTitle: false },
+        { el: footer, spec: layout.footerSpec, isTitle: false }
+      ];
+
+      for (const item of specs) {
+        const el = item.el;
+        const spec = item.spec;
+        if (!el || !spec) continue;
+
+        if (spec.order !== undefined) {
+          el.style.order = spec.order;
+        }
+
+        el.style.display = spec.visible === false ? 'none' : (item.isTitle ? 'flex' : 'block');
+
+        const align = (spec.alignment || 'left').toLowerCase();
+        if (item.isTitle) {
+          el.style.justifyContent = align === 'center' ? 'center' : (align === 'right' ? 'flex-end' : 'flex-start');
+        } else {
+          el.style.textAlign = align;
+        }
+
+        if (item.isTitle && badge) {
+          badge.style.display = spec.showAccentBar === false ? 'none' : 'inline-flex';
+        }
+
+        if (spec.spacingAfter !== undefined) {
+          el.style.marginBottom = spec.spacingAfter + 'px';
+        }
+      }
+
+      if (currentTypography) {
+        applyTypography(currentTypography);
+      }
+    }
+
+    function applyTypography(typo) {
+      if (!typo) return;
+      currentTypography = typo;
+
+      if (typo.fontFamily && card) {
+        card.style.fontFamily = `"\${typo.fontFamily}", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+      }
+
+      const bodyScale = (currentLayout && currentLayout.bodySpec && currentLayout.bodySpec.fontSizeScale) ? currentLayout.bodySpec.fontSizeScale : 1.0;
+      const baseBodySize = typo.fontSize || 24;
+      if (body) {
+        body.style.fontSize = Math.round(baseBodySize * bodyScale) + 'px';
+        if (typo.isBold !== undefined) {
+          body.style.fontWeight = typo.isBold ? '700' : '500';
+        }
+        if (typo.isItalic !== undefined) {
+          body.style.fontStyle = typo.isItalic ? 'italic' : 'normal';
+        }
+        if (typo.colorHex) {
+          let hex = typo.colorHex.replace('#', '');
+          if (hex.length === 8) {
+            const a = parseInt(hex.substring(0, 2), 16) / 255;
+            const r = parseInt(hex.substring(2, 4), 16);
+            const g = parseInt(hex.substring(4, 6), 16);
+            const b = parseInt(hex.substring(6, 8), 16);
+            body.style.color = `rgba(\${r}, \${g}, \${b}, \${a})`;
+          } else {
+            body.style.color = `#\${hex}`;
+          }
+        }
+      }
+    }
 
     function renderSlide() {
       if (!currentSlide || !isDisplayed) {
@@ -339,10 +450,16 @@ class OverlayWebTemplate {
             currentSlide = packet.slide;
             currentAnnotations = packet.annotations || [];
             isDisplayed = packet.screenState === 'DISPLAYED';
+            if (packet.layout) applyLayout(packet.layout);
+            if (packet.typography) applyTypography(packet.typography);
             renderSlide();
           } else if (rawType === 'ANNOTATION_DELTA' || normalized === 'ANNOTATIONDELTA') {
             currentAnnotations = packet.annotations || [];
             renderSlide();
+          } else if (rawType === 'TYPOGRAPHY_UPDATE' || normalized === 'TYPOGRAPHYUPDATE') {
+            if (packet.typography) applyTypography(packet.typography);
+          } else if (rawType === 'LAYOUT_UPDATE' || normalized === 'LAYOUTUPDATE') {
+            if (packet.layout) applyLayout(packet.layout);
           }
         } catch (e) {
           console.error('Error parsing broadcast packet:', e);

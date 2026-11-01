@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import '../../broadcast/display_manager.dart';
+import '../../domain/models/output_layout_config.dart';
 
 /// Comprehensive persistent settings for Zestage Studio.
 @immutable
@@ -40,6 +41,10 @@ class AppSettings {
   final String defaultBibleVersion;
   final String themeMode; // 'dark', 'light', 'system'
 
+  // Customizable Output Layouts (Milestone 7)
+  final OutputLayoutConfig broadcastLayout; // Shared across Live View, Display Output, and NDI Output
+  final OutputLayoutConfig overlayLayout; // Dedicated for OBS Lower-Third Overlay
+
   const AppSettings({
     this.churchName = 'Grace Sanctuary',
     this.operatorName = 'Media Team',
@@ -66,6 +71,8 @@ class AppSettings {
     this.defaultShaderPreset = 'aurora',
     this.defaultBibleVersion = 'kjv',
     this.themeMode = 'dark',
+    this.broadcastLayout = OutputLayoutConfig.standard,
+    this.overlayLayout = OutputLayoutConfig.defaultOverlay,
   });
 
   static const AppSettings defaults = AppSettings();
@@ -107,6 +114,8 @@ class AppSettings {
     String? defaultShaderPreset,
     String? defaultBibleVersion,
     String? themeMode,
+    OutputLayoutConfig? broadcastLayout,
+    OutputLayoutConfig? overlayLayout,
   }) {
     return AppSettings(
       churchName: churchName ?? this.churchName,
@@ -138,6 +147,8 @@ class AppSettings {
       defaultShaderPreset: defaultShaderPreset ?? this.defaultShaderPreset,
       defaultBibleVersion: defaultBibleVersion ?? this.defaultBibleVersion,
       themeMode: themeMode ?? this.themeMode,
+      broadcastLayout: broadcastLayout ?? this.broadcastLayout,
+      overlayLayout: overlayLayout ?? this.overlayLayout,
     );
   }
 
@@ -168,6 +179,8 @@ class AppSettings {
       'defaultShaderPreset': defaultShaderPreset,
       'defaultBibleVersion': defaultBibleVersion,
       'themeMode': themeMode,
+      'broadcastLayout': broadcastLayout.toJson(),
+      'overlayLayout': overlayLayout.toJson(),
     };
   }
 
@@ -203,6 +216,16 @@ class AppSettings {
       defaultShaderPreset: json['defaultShaderPreset'] as String? ?? 'aurora',
       defaultBibleVersion: json['defaultBibleVersion'] as String? ?? 'kjv',
       themeMode: json['themeMode'] as String? ?? 'dark',
+      broadcastLayout: json['broadcastLayout'] != null
+          ? OutputLayoutConfig.fromJson(
+              json['broadcastLayout'] as Map<String, dynamic>,
+            )
+          : OutputLayoutConfig.standard,
+      overlayLayout: json['overlayLayout'] != null
+          ? OutputLayoutConfig.fromJson(
+              json['overlayLayout'] as Map<String, dynamic>,
+            )
+          : OutputLayoutConfig.defaultOverlay,
     );
   }
 

@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../broadcast/display_manager.dart';
+import '../../domain/models/output_layout_config.dart';
 import '../models/app_settings.dart';
 
 /// Reactive coordinator for persistent user preferences and engine fine-tuning.
@@ -152,6 +153,21 @@ class SettingsController extends ChangeNotifier {
       ndiResolutionHeight: resolutionHeight,
       ndiFrameRate: frameRate,
     ));
+  }
+
+  /// Sets shared broadcast output layout (Live View, Display Output, NDI Output).
+  Future<void> setBroadcastLayout(OutputLayoutConfig layout) async {
+    await updateSettings(_settings.copyWith(broadcastLayout: layout));
+  }
+
+  /// Sets dedicated OBS Lower-Third overlay layout.
+  Future<void> setOverlayLayout(OutputLayoutConfig layout) async {
+    await updateSettings(_settings.copyWith(overlayLayout: layout));
+  }
+
+  /// Sets default typography font family.
+  Future<void> setDefaultFontFamily(String family) async {
+    await updateSettings(_settings.copyWith(defaultFontFamily: family));
   }
 
   /// Resets all settings to factory defaults.

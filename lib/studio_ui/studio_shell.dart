@@ -28,6 +28,7 @@ import 'components/sequence/slide_sequence_list.dart';
 import 'components/service_plan/run_of_show_panel.dart';
 import 'controllers/slide_formatting_controller.dart';
 import '../settings/services/settings_controller.dart';
+import '../settings/ui/output_layout_designer_dialog.dart';
 import '../settings/ui/settings_dialog.dart';
 
 class ToggleProjectorIntent extends Intent {
@@ -121,6 +122,14 @@ class _StudioShellState extends State<StudioShell> {
     );
     widget.hub.setBackground(defaultBg);
     widget.hub.setEcoMode(_settingsController.isEcoMode);
+    widget.hub.setBroadcastLayout(_settingsController.settings.broadcastLayout);
+    widget.hub.setOverlayLayout(_settingsController.settings.overlayLayout);
+    if (_formattingController.fontFamily !=
+        _settingsController.settings.defaultFontFamily) {
+      _formattingController.setFontFamily(
+        _settingsController.settings.defaultFontFamily,
+      );
+    }
     _onFormattingChanged();
 
     _activeItemIndex = _playlist.items.isNotEmpty ? 0 : -1;
@@ -172,6 +181,8 @@ class _StudioShellState extends State<StudioShell> {
       widget.hub.setBackground(targetBg);
     }
     widget.hub.setEcoMode(_settingsController.isEcoMode);
+    widget.hub.setBroadcastLayout(s.broadcastLayout);
+    widget.hub.setOverlayLayout(s.overlayLayout);
   }
 
   Future<void> _selectBroadcastBackground(BackgroundSpec background) async {
@@ -216,6 +227,15 @@ class _StudioShellState extends State<StudioShell> {
       context: context,
       settingsController: _settingsController,
       displayManager: _displayManager,
+      hub: widget.hub,
+    );
+  }
+
+  void _openOutputLayoutDesigner() {
+    BroadcastOutputLayoutDialog.show(
+      context: context,
+      hub: widget.hub,
+      settingsController: _settingsController,
     );
   }
 
@@ -725,6 +745,8 @@ class _StudioShellState extends State<StudioShell> {
                                                             .isEcoMode,
                                                     controller:
                                                         _formattingController,
+                                                    layoutConfig:
+                                                        widget.hub.broadcastLayout,
                                                     onClearAnnotations:
                                                         _clearAnnotations,
                                                   ),
@@ -893,6 +915,8 @@ class _StudioShellState extends State<StudioShell> {
                                                           _handleClearSelectionFormatting,
                                                       onSettingsPressed:
                                                           _openSettings,
+                                                      onConfigureOutputLayout:
+                                                          _openOutputLayoutDesigner,
                                                       currentItemTitle:
                                                           currentItem?.title,
                                                       currentItemSubtitle:

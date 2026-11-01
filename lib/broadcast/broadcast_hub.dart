@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../domain/models/output_layout_config.dart';
 import '../domain/models/projection_slide.dart';
 import '../domain/models/verse_annotation.dart';
 import 'ndi/ndi_sender_service.dart';
@@ -50,6 +51,38 @@ class BroadcastTypographySpec {
     );
   }
 
+  Map<String, dynamic> toJson() => {
+        'fontFamily': fontFamily,
+        'fontSize': fontSize,
+        'isBold': isBold,
+        'isItalic': isItalic,
+        'isStrikethrough': isStrikethrough,
+        'textAlign': textAlign.name,
+        'customTextColor': customTextColor?.toARGB32(),
+      };
+
+  factory BroadcastTypographySpec.fromJson(Map<String, dynamic> json) {
+    TextAlign parseAlign(String? str) {
+      if (str == null) return TextAlign.center;
+      for (final a in TextAlign.values) {
+        if (a.name == str) return a;
+      }
+      return TextAlign.center;
+    }
+
+    return BroadcastTypographySpec(
+      fontFamily: json['fontFamily'] as String? ?? 'Cormorant Garamond',
+      fontSize: (json['fontSize'] as num?)?.toDouble() ?? 32.0,
+      isBold: json['isBold'] as bool? ?? false,
+      isItalic: json['isItalic'] as bool? ?? false,
+      isStrikethrough: json['isStrikethrough'] as bool? ?? false,
+      textAlign: parseAlign(json['textAlign'] as String?),
+      customTextColor: json['customTextColor'] != null
+          ? Color(json['customTextColor'] as int)
+          : null,
+    );
+  }
+
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
@@ -83,6 +116,8 @@ class BroadcastHub extends ChangeNotifier {
   ProjectionSlide? _frozenSnapshot;
   BackgroundSpec _activeBackground;
   BroadcastTypographySpec _typography;
+  OutputLayoutConfig _broadcastLayout;
+  OutputLayoutConfig _overlayLayout;
   ScreenDisplayState _displayState = ScreenDisplayState.displayed;
   bool _ndiOutputEnabled = false;
   bool _obsServerEnabled = true;
@@ -94,10 +129,14 @@ class BroadcastHub extends ChangeNotifier {
     required ProjectionSlide initialSlide,
     BackgroundSpec? initialBackground,
     BroadcastTypographySpec initialTypography = const BroadcastTypographySpec(),
+    OutputLayoutConfig initialBroadcastLayout = OutputLayoutConfig.standard,
+    OutputLayoutConfig initialOverlayLayout = OutputLayoutConfig.defaultOverlay,
     LocalBroadcastServer? server,
     NdiSenderService? ndiSender,
   })  : _activeBackground = initialBackground ?? initialSlide.background,
         _typography = initialTypography,
+        _broadcastLayout = initialBroadcastLayout,
+        _overlayLayout = initialOverlayLayout,
         _liveSlide = initialSlide.copyWith(
           background: initialBackground ?? initialSlide.background,
         ),
@@ -113,6 +152,12 @@ class BroadcastHub extends ChangeNotifier {
   /// Shared typography & formatting state applied across all broadcast outputs.
   BroadcastTypographySpec get typography => _typography;
 
+  /// Shared layout arrangement for Live View, Display Output, and NDI Output.
+  OutputLayoutConfig get broadcastLayout => _broadcastLayout;
+
+  /// Dedicated layout arrangement for OBS Lower-Third Overlay.
+  OutputLayoutConfig get overlayLayout => _overlayLayout;
+
   /// Embedded HTTP & WebSocket server instance.
   LocalBroadcastServer get server => _server;
   bool get isServerRunning => _server.isRunning;
@@ -123,7 +168,7 @@ class BroadcastHub extends ChangeNotifier {
   Future<bool> startServer({int port = 7777}) async {
     final ok = await _server.start(port: port);
     if (ok) {
-      _server.broadcastSlide(projectedSlide, _displayState, nextSlide: _nextSlide);
+      _broadcastCurrentSlide();
       notifyListeners();
     }
     return ok;
@@ -135,6 +180,18 @@ class BroadcastHub extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _broadcastCurrentSlide() {
+    if (_server.isRunning) {
+      _server.broadcastSlide(
+        projectedSlide,
+        _displayState,
+        nextSlide: _nextSlide,
+        typography: _typography,
+        layout: _overlayLayout,
+      );
+    }
+  }
+
   /// The active slide in the operator studio.
   ProjectionSlide get liveSlide => _liveSlide;
 
@@ -144,9 +201,7 @@ class BroadcastHub extends ChangeNotifier {
   /// Sets upcoming slide for stage preview.
   void setNextSlide(ProjectionSlide? slide) {
     _nextSlide = slide;
-    if (_server.isRunning) {
-      _server.broadcastSlide(projectedSlide, _displayState, nextSlide: _nextSlide);
-    }
+    _broadcastCurrentSlide();
     notifyListeners();
   }
 
@@ -172,9 +227,7 @@ class BroadcastHub extends ChangeNotifier {
         _displayState == ScreenDisplayState.logoScreen) {
       _displayState = ScreenDisplayState.displayed;
     }
-    if (_server.isRunning) {
-      _server.broadcastSlide(projectedSlide, _displayState, nextSlide: _nextSlide);
-    }
+    _broadcastCurrentSlide();
     notifyListeners();
   }
 
@@ -182,6 +235,26 @@ class BroadcastHub extends ChangeNotifier {
   void setTypography(BroadcastTypographySpec typography) {
     if (_typography == typography) return;
     _typography = typography;
+    if (_server.isRunning) {
+      _server.broadcastTypography(typography);
+    }
+    notifyListeners();
+  }
+
+  /// Sets shared broadcast output layout for Live View, Display Output, and NDI Output.
+  void setBroadcastLayout(OutputLayoutConfig layout) {
+    if (_broadcastLayout == layout) return;
+    _broadcastLayout = layout;
+    notifyListeners();
+  }
+
+  /// Sets dedicated overlay layout and syncs to OBS Browser Source over WebSocket.
+  void setOverlayLayout(OutputLayoutConfig layout) {
+    if (_overlayLayout == layout) return;
+    _overlayLayout = layout;
+    if (_server.isRunning) {
+      _server.broadcastLayout(layout);
+    }
     notifyListeners();
   }
 
@@ -262,9 +335,7 @@ class BroadcastHub extends ChangeNotifier {
   /// Toggles inline musician chord display on the slide canvas.
   void toggleShowChords() {
     _liveSlide = _liveSlide.copyWith(showChords: !_liveSlide.showChords);
-    if (_server.isRunning) {
-      _server.broadcastSlide(projectedSlide, _displayState, nextSlide: _nextSlide);
-    }
+    _broadcastCurrentSlide();
     notifyListeners();
   }
 
@@ -276,9 +347,7 @@ class BroadcastHub extends ChangeNotifier {
       showChords: true,
       chordTransposeSemitones: next,
     );
-    if (_server.isRunning) {
-      _server.broadcastSlide(projectedSlide, _displayState, nextSlide: _nextSlide);
-    }
+    _broadcastCurrentSlide();
     notifyListeners();
   }
 
@@ -289,9 +358,7 @@ class BroadcastHub extends ChangeNotifier {
     if (_frozenSnapshot != null) {
       _frozenSnapshot = _frozenSnapshot!.copyWith(background: background);
     }
-    if (_server.isRunning) {
-      _server.broadcastSlide(projectedSlide, _displayState, nextSlide: _nextSlide);
-    }
+    _broadcastCurrentSlide();
     notifyListeners();
   }
 
@@ -308,9 +375,7 @@ class BroadcastHub extends ChangeNotifier {
       }
       _displayState = state;
     }
-    if (_server.isRunning) {
-      _server.broadcastSlide(projectedSlide, _displayState, nextSlide: _nextSlide);
-    }
+    _broadcastCurrentSlide();
     notifyListeners();
   }
 

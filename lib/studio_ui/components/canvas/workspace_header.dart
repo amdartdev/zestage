@@ -16,6 +16,7 @@ class WorkspaceHeader extends StatelessWidget {
   final void Function(List<VerseAnnotation> annotations)? onAnnotationsUpdated;
   final VoidCallback onClearSelectionFormatting;
   final VoidCallback? onSettingsPressed;
+  final VoidCallback? onConfigureOutputLayout;
   final String? currentItemTitle;
   final String? currentItemSubtitle;
   final int? totalSlides;
@@ -34,6 +35,7 @@ class WorkspaceHeader extends StatelessWidget {
     this.onAnnotationsUpdated,
     required this.onClearSelectionFormatting,
     this.onSettingsPressed,
+    this.onConfigureOutputLayout,
     this.currentItemTitle,
     this.currentItemSubtitle,
     this.totalSlides,
@@ -172,6 +174,25 @@ class WorkspaceHeader extends StatelessWidget {
                           ),
                         ),
                       ),
+                    ),
+                  ],
+                  if (onConfigureOutputLayout != null) ...[
+                    const SizedBox(width: 8),
+                    IconButton(
+                      onPressed: onConfigureOutputLayout,
+                      icon: Icon(
+                        Icons.dashboard_customize_rounded,
+                        size: 17,
+                        color: colors.textSecondary,
+                      ),
+                      style: IconButton.styleFrom(
+                        backgroundColor: colors.card,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          side: BorderSide(color: colors.borderLight),
+                        ),
+                      ),
+                      tooltip: 'Customize Output Layout (Live View, Display, NDI)',
                     ),
                   ],
                   const SizedBox(width: 8),
