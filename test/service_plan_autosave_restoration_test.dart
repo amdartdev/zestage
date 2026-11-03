@@ -284,8 +284,14 @@ void main() {
 
         // Verify the restored plan is loaded into the studio UI
         expect(find.text('Restored Sunday Morning'), findsOneWidget);
-        expect(find.widgetWithText(PlaylistItemCard, 'Opening Hymn'), findsOneWidget);
-        expect(find.widgetWithText(PlaylistItemCard, 'Closing Song'), findsOneWidget);
+        expect(
+          find.widgetWithText(PlaylistItemCard, 'Opening Hymn'),
+          findsOneWidget,
+        );
+        expect(
+          find.widgetWithText(PlaylistItemCard, 'Closing Song'),
+          findsOneWidget,
+        );
       },
     );
 
@@ -328,7 +334,10 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
 
         expect(find.text('Most Recent Service'), findsOneWidget);
-        expect(find.widgetWithText(PlaylistItemCard, 'Recent Song'), findsOneWidget);
+        expect(
+          find.widgetWithText(PlaylistItemCard, 'Recent Song'),
+          findsOneWidget,
+        );
       },
     );
 
@@ -674,10 +683,22 @@ void main() {
 
         // Verify complete restoration without data loss
         expect(find.text('Crash Recovery Sunday'), findsOneWidget);
-        expect(find.widgetWithText(SectionDividerTile, 'PRE-SERVICE'), findsOneWidget);
-        expect(find.widgetWithText(PlaylistItemCard, 'Come Thou Fount'), findsOneWidget);
-        expect(find.widgetWithText(PlaylistItemCard, 'Be Thou My Vision'), findsOneWidget);
-        expect(find.widgetWithText(SectionDividerTile, 'BENEDICTION'), findsOneWidget);
+        expect(
+          find.widgetWithText(SectionDividerTile, 'PRE-SERVICE'),
+          findsOneWidget,
+        );
+        expect(
+          find.widgetWithText(PlaylistItemCard, 'Come Thou Fount'),
+          findsOneWidget,
+        );
+        expect(
+          find.widgetWithText(PlaylistItemCard, 'Be Thou My Vision'),
+          findsOneWidget,
+        );
+        expect(
+          find.widgetWithText(SectionDividerTile, 'BENEDICTION'),
+          findsOneWidget,
+        );
       },
     );
   });

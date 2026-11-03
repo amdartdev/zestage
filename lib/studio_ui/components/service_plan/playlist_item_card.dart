@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/theme/studio_theme.dart';
 import '../../../domain/models/projection_slide.dart';
 import '../../../domain/models/service_playlist.dart';
@@ -121,7 +122,9 @@ class _PlaylistItemCardState extends State<PlaylistItemCard> {
           border: Border.all(
             color: widget.isSelected
                 ? colors.lime
-                : (widget.hasWarning ? warningColor.withValues(alpha: 0.6) : colors.borderLight),
+                : (widget.hasWarning
+                      ? warningColor.withValues(alpha: 0.6)
+                      : colors.borderLight),
             width: widget.isSelected ? 2 : 1,
           ),
           boxShadow: widget.isSelected
@@ -142,7 +145,10 @@ class _PlaylistItemCardState extends State<PlaylistItemCard> {
               child: MouseRegion(
                 cursor: SystemMouseCursors.grab,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 2,
+                    vertical: 4,
+                  ),
                   child: Icon(
                     Icons.drag_indicator,
                     size: 16,
@@ -159,8 +165,12 @@ class _PlaylistItemCardState extends State<PlaylistItemCard> {
               height: 32,
               decoration: BoxDecoration(
                 color: widget.isSelected
-                    ? (colors.isDark ? const Color(0xFF183925) : colors.bannerGreen)
-                    : (colors.isDark ? const Color(0xFF1C2837) : colors.subPanel),
+                    ? (colors.isDark
+                          ? const Color(0xFF183925)
+                          : colors.bannerGreen)
+                    : (colors.isDark
+                          ? const Color(0xFF1C2837)
+                          : colors.subPanel),
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(
                   color: widget.isSelected
@@ -209,7 +219,10 @@ class _PlaylistItemCardState extends State<PlaylistItemCard> {
                               ),
                               focusedBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(4),
-                                borderSide: BorderSide(color: colors.lime, width: 1.5),
+                                borderSide: BorderSide(
+                                  color: colors.lime,
+                                  width: 1.5,
+                                ),
                               ),
                             ),
                             onSubmitted: (_) => _saveInlineEdit(),
@@ -235,7 +248,9 @@ class _PlaylistItemCardState extends State<PlaylistItemCard> {
                               fillColor: colors.panel,
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(4),
-                                borderSide: BorderSide(color: colors.borderLight),
+                                borderSide: BorderSide(
+                                  color: colors.borderLight,
+                                ),
                               ),
                             ),
                             onSubmitted: (_) => _saveInlineEdit(),
@@ -256,7 +271,9 @@ class _PlaylistItemCardState extends State<PlaylistItemCard> {
                                 ? FontWeight.w800
                                 : FontWeight.w600,
                             color: widget.isSelected
-                                ? (colors.isDark ? Colors.white : colors.textPrimary)
+                                ? (colors.isDark
+                                      ? Colors.white
+                                      : colors.textPrimary)
                                 : colors.textPrimary,
                           ),
                         ),
@@ -271,8 +288,8 @@ class _PlaylistItemCardState extends State<PlaylistItemCard> {
                             fontSize: 11,
                             color: widget.isSelected
                                 ? (colors.isDark
-                                    ? const Color(0xFF86EFAC)
-                                    : const Color(0xFF166534))
+                                      ? const Color(0xFF86EFAC)
+                                      : const Color(0xFF166534))
                                 : colors.textSecondary,
                           ),
                         ),
@@ -305,12 +322,15 @@ class _PlaylistItemCardState extends State<PlaylistItemCard> {
               // Warning badge pill if missing asset detected
               if (widget.hasWarning)
                 Tooltip(
-                  message: widget.warningMessage ??
+                  message:
+                      widget.warningMessage ??
                       'Referenced Bible translation is missing on this PC',
                   child: Container(
                     margin: const EdgeInsets.only(right: 3),
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
                       color: warningColor.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(4),
@@ -343,8 +363,10 @@ class _PlaylistItemCardState extends State<PlaylistItemCard> {
               // Live On-Air indicator
               if (widget.isLiveOnAir)
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: colors.lime,
                     borderRadius: BorderRadius.circular(4),
@@ -371,8 +393,7 @@ class _PlaylistItemCardState extends State<PlaylistItemCard> {
                     tooltip: 'Edit Title & Subtitle',
                     padding: EdgeInsets.zero,
                     visualDensity: VisualDensity.compact,
-                    constraints:
-                        BoxConstraints.tightFor(width: 20, height: 20),
+                    constraints: BoxConstraints.tightFor(width: 20, height: 20),
                     onPressed: () {
                       setState(() {
                         _isEditing = true;
@@ -394,25 +415,19 @@ class _PlaylistItemCardState extends State<PlaylistItemCard> {
                     tooltip: 'Duplicate Item',
                     padding: EdgeInsets.zero,
                     visualDensity: VisualDensity.compact,
-                    constraints:
-                        BoxConstraints.tightFor(width: 20, height: 20),
+                    constraints: BoxConstraints.tightFor(width: 20, height: 20),
                     onPressed: widget.onDuplicate,
                   ),
 
                 // Delete Button
                 if (widget.onDelete != null)
                   IconButton(
-                    icon: Icon(
-                      Icons.close,
-                      size: 13,
-                      color: colors.textMuted,
-                    ),
+                    icon: Icon(Icons.close, size: 13, color: colors.textMuted),
                     splashRadius: 14,
                     tooltip: 'Remove Item',
                     padding: EdgeInsets.zero,
                     visualDensity: VisualDensity.compact,
-                    constraints:
-                        BoxConstraints.tightFor(width: 20, height: 20),
+                    constraints: BoxConstraints.tightFor(width: 20, height: 20),
                     onPressed: widget.onDelete,
                   ),
               ],
