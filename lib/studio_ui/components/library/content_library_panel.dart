@@ -4,6 +4,7 @@ import '../../../core/theme/studio_theme.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/database/bible_service.dart';
 import '../../../data/database/smart_search_parser.dart';
+import '../../../domain/models/custom_shader_spec.dart';
 import '../../../domain/models/projection_slide.dart';
 import '../../../domain/models/service_playlist.dart';
 import '../../../domain/models/song_models.dart';
@@ -30,6 +31,8 @@ class ContentLibraryPanel extends StatelessWidget {
   final ValueChanged<BackgroundSpec>? onSelectBackground;
   final VoidCallback onImportPressed;
   final VoidCallback? onManageBiblesPressed;
+  final VoidCallback? onOpenShaderStudio;
+  final ValueChanged<CustomShaderSpec>? onEditShader;
 
   const ContentLibraryPanel({
     super.key,
@@ -47,6 +50,8 @@ class ContentLibraryPanel extends StatelessWidget {
     this.onSelectBackground,
     required this.onImportPressed,
     this.onManageBiblesPressed,
+    this.onOpenShaderStudio,
+    this.onEditShader,
   });
 
   @override
@@ -388,6 +393,8 @@ class ContentLibraryPanel extends StatelessWidget {
         );
       }
 
+      final customShaders = repository.getAllCustomShaders();
+
       final presets = [
         (
           id: 'aurora',
@@ -395,6 +402,7 @@ class ContentLibraryPanel extends StatelessWidget {
           description: 'GLSL Procedural Shader • 60fps',
           color: const Color(0xFF0A2540),
           background: BackgroundSpec.shaderAurora,
+          customSpec: null as CustomShaderSpec?,
         ),
         (
           id: 'bokeh',
@@ -402,6 +410,7 @@ class ContentLibraryPanel extends StatelessWidget {
           description: 'GLSL Procedural Shader • 60fps',
           color: const Color(0xFF381507),
           background: BackgroundSpec.shaderWarmBokeh,
+          customSpec: null as CustomShaderSpec?,
         ),
         (
           id: 'light_rays',
@@ -409,6 +418,7 @@ class ContentLibraryPanel extends StatelessWidget {
           description: 'GLSL Procedural Shader • 60fps',
           color: const Color(0xFF1E293B),
           background: BackgroundSpec.shaderLightRays,
+          customSpec: null as CustomShaderSpec?,
         ),
         (
           id: 'ocean',
@@ -416,6 +426,7 @@ class ContentLibraryPanel extends StatelessWidget {
           description: 'GLSL Procedural Shader • 60fps',
           color: const Color(0xFF0A192F),
           background: BackgroundSpec.shaderDeepOcean,
+          customSpec: null as CustomShaderSpec?,
         ),
         (
           id: 'particles',
@@ -423,18 +434,32 @@ class ContentLibraryPanel extends StatelessWidget {
           description: 'GLSL Procedural Shader • 60fps',
           color: const Color(0xFF1A1B2E),
           background: BackgroundSpec.shaderParticles,
+          customSpec: null as CustomShaderSpec?,
         ),
       ];
 
+      final customItems = customShaders.map((cs) {
+        return (
+          id: cs.id,
+          title: cs.name,
+          description: '${cs.basePreset.displayName} • ${cs.speed.toStringAsFixed(1)}x',
+          color: cs.primaryColor,
+          background: cs.toBackgroundSpec(),
+          customSpec: cs as CustomShaderSpec?,
+        );
+      }).toList();
+
+      final allItems = [...customItems, ...presets];
+
       final query = searchQuery.trim().toLowerCase();
-      final filteredPresets = presets.where((p) {
+      final filteredItems = allItems.where((p) {
         if (query.isEmpty) return true;
         return p.title.toLowerCase().contains(query) ||
             p.description.toLowerCase().contains(query) ||
             p.id.toLowerCase().contains(query);
       }).toList();
 
-      if (filteredPresets.isEmpty) {
+      if (filteredItems.isEmpty) {
         return Center(
           child: Text(
             'No motion backgrounds match "$searchQuery"',
@@ -443,51 +468,116 @@ class ContentLibraryPanel extends StatelessWidget {
         );
       }
 
-      return ListView.separated(
-        padding: const EdgeInsets.all(10),
-        itemCount: filteredPresets.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 8),
-        itemBuilder: (context, idx) {
-          final preset = filteredPresets[idx];
-          final isSelected =
-              activeBackground?.presetIdOrPath ==
-              preset.background.presetIdOrPath;
-          return _MediaPresetCard(
-            title: preset.title,
-            description: preset.description,
-            background: preset.background,
-            isSelected: isSelected,
-            onTap: () {
-              if (onSelectBackground != null) {
-                onSelectBackground!(preset.background);
-              } else {
-                final item = buildMediaPresetItem(
-                  idSuffix: preset.id,
+      return Column(
+        children: [
+          // Header action bar with "+ New Shader"
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: colors.card,
+              border: Border(bottom: BorderSide(color: colors.borderLight)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'SHADERS',
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.8,
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                ),
+                if (onOpenShaderStudio != null)
+                  InkWell(
+                    onTap: onOpenShaderStudio,
+                    borderRadius: BorderRadius.circular(6),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.lime.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: colors.lime.withValues(alpha: 0.4),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.add_rounded, size: 13, color: colors.lime),
+                          const SizedBox(width: 4),
+                          Text(
+                            'New Shader',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: colors.lime,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: ListView.separated(
+              padding: const EdgeInsets.all(10),
+              itemCount: filteredItems.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 8),
+              itemBuilder: (context, idx) {
+                final preset = filteredItems[idx];
+                final isSelected =
+                    activeBackground?.presetIdOrPath ==
+                    preset.background.presetIdOrPath;
+                return _MediaPresetCard(
                   title: preset.title,
                   description: preset.description,
                   background: preset.background,
+                  isSelected: isSelected,
+                  onEdit: preset.customSpec != null && onEditShader != null
+                      ? () => onEditShader!(preset.customSpec!)
+                      : null,
+                  onTap: () {
+                    if (onSelectBackground != null) {
+                      onSelectBackground!(preset.background);
+                    } else {
+                      final item = buildMediaPresetItem(
+                        idSuffix: preset.id,
+                        title: preset.title,
+                        description: preset.description,
+                        background: preset.background,
+                      );
+                      if (onPreviewItem != null) {
+                        onPreviewItem!(item);
+                      } else {
+                        onAddItemToService(item);
+                      }
+                    }
+                  },
+                  onAdd: () {
+                    if (onSelectBackground != null) {
+                      onSelectBackground!(preset.background);
+                    }
+                    final item = buildMediaPresetItem(
+                      idSuffix: preset.id,
+                      title: preset.title,
+                      description: preset.description,
+                      background: preset.background,
+                    );
+                    onAddItemToService(item);
+                  },
                 );
-                if (onPreviewItem != null) {
-                  onPreviewItem!(item);
-                } else {
-                  onAddItemToService(item);
-                }
-              }
-            },
-            onAdd: () {
-              if (onSelectBackground != null) {
-                onSelectBackground!(preset.background);
-              }
-              final item = buildMediaPresetItem(
-                idSuffix: preset.id,
-                title: preset.title,
-                description: preset.description,
-                background: preset.background,
-              );
-              onAddItemToService(item);
-            },
-          );
-        },
+              },
+            ),
+          ),
+        ],
       );
     }
   }
@@ -500,6 +590,7 @@ class _MediaPresetCard extends StatelessWidget {
   final bool isSelected;
   final VoidCallback onTap;
   final VoidCallback onAdd;
+  final VoidCallback? onEdit;
 
   const _MediaPresetCard({
     required this.title,
@@ -508,6 +599,7 @@ class _MediaPresetCard extends StatelessWidget {
     this.isSelected = false,
     required this.onTap,
     required this.onAdd,
+    this.onEdit,
   });
 
   @override
@@ -611,6 +703,20 @@ class _MediaPresetCard extends StatelessWidget {
                   ],
                 ),
               ),
+              if (onEdit != null)
+                IconButton(
+                  onPressed: onEdit,
+                  tooltip: 'Edit Custom Shader',
+                  icon: Icon(
+                    Icons.tune_rounded,
+                    color: colors.textSecondary,
+                    size: 16,
+                  ),
+                  splashRadius: 16,
+                  padding: EdgeInsets.zero,
+                  constraints:
+                      const BoxConstraints(minWidth: 28, minHeight: 28),
+                ),
               IconButton(
                 onPressed: onAdd,
                 tooltip: 'Add shader slide to Service Plan',

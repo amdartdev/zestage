@@ -9,6 +9,7 @@ import '../broadcast/projector_output_window.dart';
 import '../core/theme/studio_theme.dart';
 import '../data/database/app_database.dart';
 import '../data/database/bible_service.dart';
+import '../domain/models/custom_shader_spec.dart';
 import '../domain/models/projection_slide.dart';
 import '../domain/models/service_playlist.dart';
 import '../domain/models/verse_annotation.dart';
@@ -26,6 +27,7 @@ import 'components/playback/up_next_cue_drawer.dart';
 import 'components/sequence/empty_workspace_state.dart';
 import 'components/sequence/slide_sequence_list.dart';
 import 'components/service_plan/run_of_show_panel.dart';
+import 'components/shaders/shader_builder_dialog.dart';
 import 'controllers/slide_formatting_controller.dart';
 import '../settings/services/settings_controller.dart';
 import '../settings/ui/output_layout_designer_dialog.dart';
@@ -493,6 +495,30 @@ class _StudioShellState extends State<StudioShell> {
     });
   }
 
+  void _showShaderStudioDialog({CustomShaderSpec? shader}) {
+    showDialog<CustomShaderSpec>(
+      context: context,
+      barrierDismissible: true,
+      builder: (context) => ShaderBuilderDialog(
+        initialShader: shader,
+        onSave: (saved) {
+          widget.repository.saveCustomShader(saved);
+          setState(() {});
+        },
+        onTakeLive: (liveShader) {
+          widget.repository.saveCustomShader(liveShader);
+          _selectBroadcastBackground(liveShader.toBackgroundSpec());
+          setState(() {});
+        },
+      ),
+    ).then((saved) {
+      if (saved != null && mounted) {
+        widget.repository.saveCustomShader(saved);
+        setState(() {});
+      }
+    });
+  }
+
   void _showCreateCustomSlideDialog() {
     CustomSlideDialog.show(
       context: context,
@@ -692,6 +718,9 @@ class _StudioShellState extends State<StudioShell> {
                                   onImportPressed: _showImportDialog,
                                   onManageBiblesPressed:
                                       _showManageBiblesDialog,
+                                  onOpenShaderStudio: _showShaderStudioDialog,
+                                  onEditShader: (shader) =>
+                                      _showShaderStudioDialog(shader: shader),
                                 ),
 
                                 // Right Working Area: Top Elevated Preview Monitor + Dual Sub-Columns Below

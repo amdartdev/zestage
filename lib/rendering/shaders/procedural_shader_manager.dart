@@ -78,6 +78,8 @@ class ProceduralShaderBackground extends StatefulWidget {
   final Color primaryColor;
   final Color secondaryColor;
   final Color accentColor;
+  final double speed;
+  final double intensity;
   final bool isEcoMode;
 
   const ProceduralShaderBackground({
@@ -86,6 +88,8 @@ class ProceduralShaderBackground extends StatefulWidget {
     this.primaryColor = const Color(0xFF090D16),
     this.secondaryColor = const Color(0xFF1E1B4B),
     this.accentColor = const Color(0xFF0F766E),
+    this.speed = 1.0,
+    this.intensity = 1.0,
     this.isEcoMode = false,
   });
 
@@ -95,7 +99,7 @@ class ProceduralShaderBackground extends StatefulWidget {
 }
 
 class _ProceduralShaderBackgroundState extends State<ProceduralShaderBackground>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   Ticker? _ticker;
   double _elapsedTime = 0.0;
   FragmentProgram? _program;
@@ -112,9 +116,6 @@ class _ProceduralShaderBackgroundState extends State<ProceduralShaderBackground>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.preset != widget.preset) {
       _loadShader();
-    }
-    if (oldWidget.isEcoMode != widget.isEcoMode) {
-      _initTicker();
     }
   }
 
@@ -147,7 +148,7 @@ class _ProceduralShaderBackgroundState extends State<ProceduralShaderBackground>
         if (frameCount % 3 != 0) return;
       }
       setState(() {
-        _elapsedTime = elapsed.inMilliseconds / 1000.0;
+        _elapsedTime = (elapsed.inMilliseconds / 1000.0) * widget.speed;
       });
     });
     _ticker?.start();

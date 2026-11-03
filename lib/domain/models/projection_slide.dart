@@ -31,6 +31,8 @@ class BackgroundSpec {
   final Color primaryColor;
   final Color secondaryColor;
   final Color accentColor;
+  final double speed;
+  final double intensity;
 
   const BackgroundSpec({
     this.type = BackgroundType.gradient,
@@ -38,7 +40,29 @@ class BackgroundSpec {
     this.primaryColor = const Color(0xFF0F172A),
     this.secondaryColor = const Color(0xFF1E1B4B),
     this.accentColor = const Color(0xFF312E81),
+    this.speed = 1.0,
+    this.intensity = 1.0,
   });
+
+  BackgroundSpec copyWith({
+    BackgroundType? type,
+    String? presetIdOrPath,
+    Color? primaryColor,
+    Color? secondaryColor,
+    Color? accentColor,
+    double? speed,
+    double? intensity,
+  }) {
+    return BackgroundSpec(
+      type: type ?? this.type,
+      presetIdOrPath: presetIdOrPath ?? this.presetIdOrPath,
+      primaryColor: primaryColor ?? this.primaryColor,
+      secondaryColor: secondaryColor ?? this.secondaryColor,
+      accentColor: accentColor ?? this.accentColor,
+      speed: speed ?? this.speed,
+      intensity: intensity ?? this.intensity,
+    );
+  }
 
   static const BackgroundSpec royalSanctuary = BackgroundSpec(
     type: BackgroundType.gradient,

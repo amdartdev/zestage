@@ -39,6 +39,8 @@ class BackgroundLayer extends StatelessWidget {
           primaryColor: background.primaryColor,
           secondaryColor: background.secondaryColor,
           accentColor: background.accentColor,
+          speed: background.speed,
+          intensity: background.intensity,
           isEcoMode: isEcoMode,
         );
 

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -6,7 +7,9 @@ import 'package:sqlite3/sqlite3.dart';
 
 import '../../core/config/app_branding.dart';
 import '../../domain/models/bible_models.dart';
+import '../../domain/models/custom_shader_spec.dart';
 import '../../domain/models/song_models.dart';
+import '../../rendering/shaders/procedural_shader_manager.dart';
 import 'bible_service.dart';
 
 /// Relational & FTS5 Database Engine for Zestage.
@@ -192,6 +195,25 @@ class AppDatabase {
           title TEXT NOT NULL,
           subtitle TEXT,
           payload_json TEXT NOT NULL
+      );
+
+      -- Custom Procedural Shaders Table (Milestone 8)
+      CREATE TABLE IF NOT EXISTS custom_shaders (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          base_preset TEXT NOT NULL,
+          primary_color INTEGER NOT NULL,
+          secondary_color INTEGER NOT NULL,
+          accent_color INTEGER NOT NULL,
+          highlight_color INTEGER,
+          speed REAL NOT NULL DEFAULT 1.0,
+          noise_scale REAL NOT NULL DEFAULT 1.0,
+          frequency REAL NOT NULL DEFAULT 1.0,
+          intensity REAL NOT NULL DEFAULT 1.0,
+          custom_glsl TEXT,
+          is_built_in INTEGER DEFAULT 0,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
       );
     ''');
   }
@@ -620,6 +642,128 @@ class AppDatabase {
     final result = _db.select('SELECT COUNT(*) as cnt FROM songs;');
     return result.first['cnt'] as int;
   }
+
+  // ==========================================
+  // Custom Shaders (Milestone 8)
+  // ==========================================
+
+  /// Retrieves all custom shaders from SQLite, ordered by newest first.
+  List<CustomShaderSpec> getAllCustomShaders() {
+    final rows = _db.select(
+      '''
+      SELECT id, name, base_preset, primary_color, secondary_color, accent_color,
+             highlight_color, speed, noise_scale, frequency, intensity,
+             custom_glsl, is_built_in, created_at, updated_at
+      FROM custom_shaders
+      ORDER BY updated_at DESC;
+      ''',
+    );
+
+    return rows.map((r) {
+      return CustomShaderSpec(
+        id: r['id'] as String,
+        name: r['name'] as String,
+        basePreset: ShaderPreset.fromId(r['base_preset'] as String?),
+        primaryColor: Color(r['primary_color'] as int),
+        secondaryColor: Color(r['secondary_color'] as int),
+        accentColor: Color(r['accent_color'] as int),
+        highlightColor: r['highlight_color'] != null
+            ? Color(r['highlight_color'] as int)
+            : null,
+        speed: (r['speed'] as num?)?.toDouble() ?? 1.0,
+        noiseScale: (r['noise_scale'] as num?)?.toDouble() ?? 1.0,
+        frequency: (r['frequency'] as num?)?.toDouble() ?? 1.0,
+        intensity: (r['intensity'] as num?)?.toDouble() ?? 1.0,
+        customGlslCode: r['custom_glsl'] as String?,
+        isBuiltIn: (r['is_built_in'] as int? ?? 0) == 1,
+        createdAt: DateTime.fromMillisecondsSinceEpoch(r['created_at'] as int),
+        updatedAt: DateTime.fromMillisecondsSinceEpoch(r['updated_at'] as int),
+      );
+    }).toList();
+  }
+
+  /// Inserts or updates a [CustomShaderSpec] in SQLite.
+  void upsertCustomShader(CustomShaderSpec shader) {
+    _db.execute(
+      '''
+      INSERT INTO custom_shaders (
+        id, name, base_preset, primary_color, secondary_color, accent_color,
+        highlight_color, speed, noise_scale, frequency, intensity,
+        custom_glsl, is_built_in, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        name = excluded.name,
+        base_preset = excluded.base_preset,
+        primary_color = excluded.primary_color,
+        secondary_color = excluded.secondary_color,
+        accent_color = excluded.accent_color,
+        highlight_color = excluded.highlight_color,
+        speed = excluded.speed,
+        noise_scale = excluded.noise_scale,
+        frequency = excluded.frequency,
+        intensity = excluded.intensity,
+        custom_glsl = excluded.custom_glsl,
+        is_built_in = excluded.is_built_in,
+        updated_at = excluded.updated_at;
+      ''',
+      [
+        shader.id,
+        shader.name,
+        shader.basePreset.id,
+        shader.primaryColor.toARGB32(),
+        shader.secondaryColor.toARGB32(),
+        shader.accentColor.toARGB32(),
+        shader.highlightColor?.toARGB32(),
+        shader.speed,
+        shader.noiseScale,
+        shader.frequency,
+        shader.intensity,
+        shader.customGlslCode,
+        shader.isBuiltIn ? 1 : 0,
+        shader.createdAt.millisecondsSinceEpoch,
+        shader.updatedAt.millisecondsSinceEpoch,
+      ],
+    );
+  }
+
+  /// Deletes a custom shader by its [id].
+  void deleteCustomShader(String id) {
+    _db.execute('DELETE FROM custom_shaders WHERE id = ?;', [id]);
+  }
+
+  /// Retrieves a specific custom shader by [id], or null if not found.
+  CustomShaderSpec? getCustomShaderById(String id) {
+    final rows = _db.select(
+      '''
+      SELECT id, name, base_preset, primary_color, secondary_color, accent_color,
+             highlight_color, speed, noise_scale, frequency, intensity,
+             custom_glsl, is_built_in, created_at, updated_at
+      FROM custom_shaders WHERE id = ? LIMIT 1;
+      ''',
+      [id],
+    );
+    if (rows.isEmpty) return null;
+    final r = rows.first;
+    return CustomShaderSpec(
+      id: r['id'] as String,
+      name: r['name'] as String,
+      basePreset: ShaderPreset.fromId(r['base_preset'] as String?),
+      primaryColor: Color(r['primary_color'] as int),
+      secondaryColor: Color(r['secondary_color'] as int),
+      accentColor: Color(r['accent_color'] as int),
+      highlightColor: r['highlight_color'] != null
+          ? Color(r['highlight_color'] as int)
+          : null,
+      speed: (r['speed'] as num?)?.toDouble() ?? 1.0,
+      noiseScale: (r['noise_scale'] as num?)?.toDouble() ?? 1.0,
+      frequency: (r['frequency'] as num?)?.toDouble() ?? 1.0,
+      intensity: (r['intensity'] as num?)?.toDouble() ?? 1.0,
+      customGlslCode: r['custom_glsl'] as String?,
+      isBuiltIn: (r['is_built_in'] as int? ?? 0) == 1,
+      createdAt: DateTime.fromMillisecondsSinceEpoch(r['created_at'] as int),
+      updatedAt: DateTime.fromMillisecondsSinceEpoch(r['updated_at'] as int),
+    );
+  }
 }
 
 /// Unified Library Repository combining the disk-backed SQLite database
@@ -639,5 +783,17 @@ class LibraryRepository {
 
   List<BibleVerseItem> searchVerses(String query) {
     return bibleService.searchVerses(query);
+  }
+
+  List<CustomShaderSpec> getAllCustomShaders() {
+    return database.getAllCustomShaders();
+  }
+
+  void saveCustomShader(CustomShaderSpec shader) {
+    database.upsertCustomShader(shader);
+  }
+
+  void deleteCustomShader(String id) {
+    database.deleteCustomShader(id);
   }
 }

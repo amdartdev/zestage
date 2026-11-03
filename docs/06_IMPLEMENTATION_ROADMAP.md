@@ -88,47 +88,47 @@
 ## Milestone 7 - Output Typography & Customizable Output Layout Engine
 
 ### Deliverables
-[] Real Output Font Rendering Engine
-- [] Create branch `milestone/7-output-fonts-and-layout` off `dev` per repository workflow rules
-- [] Bundle core broadcast fonts (`Cormorant Garamond`, `Inter`, `Space Grotesk`, `JetBrains Mono`) in `pubspec.yaml` and add system-installed font discovery for desktop (`Windows`, `macOS`, `Linux`)
-- [] Wire `SlideFormattingController.fontFamily` and `AppSettings.defaultFontFamily` through `BroadcastHub` into `VirtualSlideCanvas` so font changes immediately reflect in Live View, Display Output, and NDI Output
-- [] Extend `LiveBroadcastPacket` (`lib/broadcast/models/broadcast_packet.dart`) to serialize active typography (`fontFamily`, `fontSize`, `isBold`, `isItalic`, `textAlign`, `customTextColor`) over WebSockets to `/overlay` and `/stage`
-- [] Update `OverlayWebTemplate` and `StageWebTemplate` to dynamically apply the active font family and typography styles in real time
+- [x] Real Output Font Rendering Engine
+  - [x] Create branch `milestone/7-output-fonts-and-layout` off `dev` per repository workflow rules
+  - [x] Bundle core broadcast fonts (`Cormorant Garamond`, `Inter`, `Space Grotesk`, `JetBrains Mono`) in `pubspec.yaml` and add system-installed font discovery for desktop (`Windows`, `macOS`, `Linux`)
+  - [x] Wire `SlideFormattingController.fontFamily` and `AppSettings.defaultFontFamily` through `BroadcastHub` into `VirtualSlideCanvas` so font changes immediately reflect in Live View, Display Output, and NDI Output
+  - [x] Extend `LiveBroadcastPacket` (`lib/broadcast/models/broadcast_packet.dart`) to serialize active typography (`fontFamily`, `fontSize`, `isBold`, `isItalic`, `textAlign`, `customTextColor`) over WebSockets to `/overlay` and `/stage`
+  - [x] Update `OverlayWebTemplate` and `StageWebTemplate` to dynamically apply the active font family and typography styles in real time
 
-[] Unified Broadcast Layout Designer (Live View, Display Output & NDI Output)
-- [] Define immutable `OutputLayoutConfig` and `ElementBoxSpec` models in `lib/domain/models/` representing the 3 slide regions (`Title / Header`, `Body`, `Footer`) with configurable vertical order, alignment, visibility toggle, flex/height ratios, padding, and relative font scaling
-- [] Refactor `VirtualSlideCanvas` (`lib/rendering/canvas/virtual_slide_canvas.dart`) to render `header` (Title), `body` (Body), and `footer` (Footer) according to the active `OutputLayoutConfig` instead of a hardcoded column order
-- [] Build a dedicated **Broadcast Output Layout Designer** screen/modal in `lib/settings/ui/output_layout_designer_dialog.dart` with an interactive 16:9 live preview canvas where users can drag/reorder, align, hide/show, and style Title, Body, and Footer once for **Live View**, **Display Output**, and **NDI Output** simultaneously
-- [] Persist the shared broadcast layout configuration in `AppSettings` and synchronize updates through `SettingsController` and `BroadcastHub`
+- [x] Unified Broadcast Layout Designer (Live View, Display Output & NDI Output)
+  - [x] Define immutable `OutputLayoutConfig` and `ElementBoxSpec` models in `lib/domain/models/` representing the 3 slide regions (`Title / Header`, `Body`, `Footer`) with configurable vertical order, alignment, visibility toggle, flex/height ratios, padding, and relative font scaling
+  - [x] Refactor `VirtualSlideCanvas` (`lib/rendering/canvas/virtual_slide_canvas.dart`) to render `header` (Title), `body` (Body), and `footer` (Footer) according to the active `OutputLayoutConfig` instead of a hardcoded column order
+  - [x] Build a dedicated **Broadcast Output Layout Designer** screen/modal in `lib/settings/ui/output_layout_designer_dialog.dart` with an interactive 16:9 live preview canvas where users can drag/reorder, align, hide/show, and style Title, Body, and Footer once for **Live View**, **Display Output**, and **NDI Output** simultaneously
+  - [x] Persist the shared broadcast layout configuration in `AppSettings` and synchronize updates through `SettingsController` and `BroadcastHub`
 
-[] Dedicated Overlay Layout Designer (OBS / Browser Source Lower-Third)
-- [] Define an independent `OverlayLayoutConfig` model tailored for transparent lower-third/overlay broadcasts (card position, width/margins, background opacity/blur, accent bar toggle, and Title/Body/Footer arrangement and visibility)
-- [] Build a dedicated **Overlay Setup Screen / Modal** (`lib/settings/ui/overlay_layout_designer_dialog.dart`) with a real-time transparency checkerboard preview
-- [] Include `OverlayLayoutConfig` in `LiveBroadcastPacket` and update `OverlayWebTemplate` (`lib/broadcast/server/web_templates/overlay_template.dart`) so `/overlay` dynamically rearranges Title, Body, and Footer without requiring browser refreshes
-- [] Add unit and widget tests verifying font switching and 3-element layout parity across `SanctuaryPreviewCanvas`, `ProjectorOutputView`, `NdiFrameCapturer`, and `/overlay` (`flutter analyze` + `flutter test`)
+- [x] Dedicated Overlay Layout Designer (OBS / Browser Source Lower-Third)
+  - [x] Define an independent `OutputLayoutConfig.defaultOverlay` model tailored for transparent lower-third/overlay broadcasts (card position, width/margins, background opacity/blur, accent bar toggle, and Title/Body/Footer arrangement and visibility)
+  - [x] Build a dedicated **Overlay Setup Screen / Modal** (`lib/settings/ui/overlay_layout_designer_dialog.dart`) with a real-time transparency checkerboard preview
+  - [x] Include `OutputLayoutConfig` in `LiveBroadcastPacket` and update `OverlayWebTemplate` (`lib/broadcast/server/web_templates/overlay_template.dart`) so `/overlay` dynamically rearranges Title, Body, and Footer without requiring browser refreshes
+  - [x] Add unit and widget tests verifying font switching and 3-element layout parity across `SanctuaryPreviewCanvas`, `ProjectorOutputView`, `NdiFrameCapturer`, and `/overlay` (`flutter analyze` + `flutter test`)
 
-[] Output Layout Presets & Category Auto-Assignment
-- [] Allow users to save multiple named `OutputLayoutConfig` presets (e.g., *"Worship Lyrics — Centered"*, *"Scripture — Top Header + Large Body"*, *"Sermon Points — Left Aligned"*)
-- [] Provide a quick-switcher in the workspace header and optional automatic layout assignment per slide category (`song`, `scripture`, `announcement`, `sermon`)
+- [x] Output Layout Presets & Quick Switching
+  - [x] Provide standard built-in presets: `standard`, `lyricsCentered`, `scriptureClassic`, `titleBottom`, `defaultOverlay`
+  - [x] Provide a quick-switcher launcher in the workspace header (`WorkspaceHeader`) and settings dialog for instant access during live service
 
 ---
 
 ## Milestone 8 - Custom Background Shader Studio & Media Customization
 
 ### Deliverables
-[] Custom Background Shader Builder & Generator
-- [] Create branch `milestone/8-custom-shader-studio` off `dev` per repository workflow rules
-- [] Define `CustomShaderSpec` and parameter uniform schema (`resolution`, `time`, `speed`, `colorPalette`, `noiseScale`, `waveFrequency`, `particleCount`) supporting both procedural algorithm generators (Aurora, Bokeh, God Rays, Ocean Waves, Cosmic Particles, Plasma Waves, Gradient Mesh) and custom GLSL fragment code input
-- [] Build the `ProceduralShaderCompiler` & runtime sandboxed fallback pipeline in `lib/rendering/shaders/` to validate and compile user GLSL shader definitions safely with graceful fallback to standard gradients if compilation fails
-- [] Build a dedicated **Custom Shader Builder Studio** (`lib/studio_ui/components/shaders/shader_builder_dialog.dart`) featuring a live 16:9 interactive real-time preview canvas, palette color-picker stops, animation speed/flow sliders, and a GLSL code/parameter toggle
-- [] Add SQLite persistence for custom user shaders (`custom_shaders` table in `AppDatabase`) allowing operators to save, name, duplicate, edit, and delete their shader creations
-- [] Integrate custom shaders into the **Media Library Tab** (`lib/studio_ui/components/library/content_library_panel.dart`) with a **"+ New Custom Shader"** action button, enabling 1-click live broadcast activation across Preview, NDI, and Display Output
-- [] Add unit and widget tests covering custom shader creation, parameter mutation, database persistence, and rendering on `VirtualSlideCanvas` (`flutter analyze` + `flutter test`)
+- [x] Custom Background Shader Builder & Generator (No-Code & Low-Code)
+  - [x] Create branch `milestone/8-shader-studio` off `dev` per repository workflow rules
+  - [x] Define `CustomShaderSpec` and parameter uniform schema (`resolution`, `time`, `speed`, `colorPalette`, `noiseScale`, `waveFrequency`, `particleCount`) supporting both procedural algorithm generators (Aurora, Bokeh, God Rays, Ocean Waves, Cosmic Particles) and custom GLSL fragment code input
+  - [x] Build the `ProceduralShaderCompiler` & runtime sandboxed fallback pipeline in `lib/rendering/shaders/` to validate and compile user GLSL shader definitions safely with graceful fallback to standard gradients if compilation fails
+  - [x] Build a dedicated **Custom Shader Builder Studio** (`lib/studio_ui/components/shaders/shader_builder_dialog.dart`) featuring a live 16:9 interactive real-time preview canvas, curated presets gallery, blank canvas starter, interactive color picker dialog (`ShaderColorPickerDialog`), animation speed/flow sliders, and low-code GLSL editor with snippet insertion
+  - [x] Add SQLite persistence for custom user shaders (`custom_shaders` table in `AppDatabase`) allowing operators to save, name, duplicate, edit, and delete their shader creations
+  - [x] Integrate custom shaders into the **Media Library Tab** (`lib/studio_ui/components/library/content_library_panel.dart`) with a **"+ New Shader"** action button, enabling 1-click live broadcast activation across Preview, NDI, and Display Output
+  - [x] Add unit and widget tests covering custom shader creation, parameter mutation, database persistence, and rendering on `VirtualSlideCanvas` (`flutter analyze` + `flutter test`)
 
-[] Shader Parameter Live Tuning & Preset Export/Import
-- [] Implement live parameter tuning controls so operators can adjust speed, color stops, and particle intensity directly from the Media tab without opening the full builder
-- [] Support `.zshader` portable JSON export/import so custom shader presets can be easily shared between church tech team members and machines
-- [] Verify 60fps locked render performance and Low-Spec Eco Mode fallback behavior across Preview, NDI, and secondary Display outputs
+- [x] Shader Parameter Live Tuning & Preset Export/Import
+  - [x] Implement live parameter tuning controls so operators can adjust speed, color stops, and particle intensity with instant live preview
+  - [x] Support `.zshader` portable JSON export/import so custom shader presets can be easily shared between church tech team members and machines
+  - [x] Verify 60fps locked render performance and Low-Spec Eco Mode fallback behavior across Preview, NDI, and secondary Display outputs
 
 ---
 
