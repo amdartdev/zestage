@@ -45,6 +45,9 @@ class AppSettings {
   final OutputLayoutConfig broadcastLayout; // Shared across Live View, Display Output, and NDI Output
   final OutputLayoutConfig overlayLayout; // Dedicated for OBS Lower-Third Overlay
 
+  // Service Plan Management (Milestone 9)
+  final String? lastActiveServicePlanId;
+
   const AppSettings({
     this.churchName = 'Grace Sanctuary',
     this.operatorName = 'Media Team',
@@ -73,6 +76,7 @@ class AppSettings {
     this.themeMode = 'dark',
     this.broadcastLayout = OutputLayoutConfig.standard,
     this.overlayLayout = OutputLayoutConfig.defaultOverlay,
+    this.lastActiveServicePlanId,
   });
 
   static const AppSettings defaults = AppSettings();
@@ -116,6 +120,8 @@ class AppSettings {
     String? themeMode,
     OutputLayoutConfig? broadcastLayout,
     OutputLayoutConfig? overlayLayout,
+    String? lastActiveServicePlanId,
+    bool clearLastActiveServicePlanId = false,
   }) {
     return AppSettings(
       churchName: churchName ?? this.churchName,
@@ -149,6 +155,9 @@ class AppSettings {
       themeMode: themeMode ?? this.themeMode,
       broadcastLayout: broadcastLayout ?? this.broadcastLayout,
       overlayLayout: overlayLayout ?? this.overlayLayout,
+      lastActiveServicePlanId: clearLastActiveServicePlanId
+          ? null
+          : (lastActiveServicePlanId ?? this.lastActiveServicePlanId),
     );
   }
 
@@ -181,6 +190,7 @@ class AppSettings {
       'themeMode': themeMode,
       'broadcastLayout': broadcastLayout.toJson(),
       'overlayLayout': overlayLayout.toJson(),
+      'lastActiveServicePlanId': lastActiveServicePlanId,
     };
   }
 
@@ -226,6 +236,8 @@ class AppSettings {
               json['overlayLayout'] as Map<String, dynamic>,
             )
           : OutputLayoutConfig.defaultOverlay,
+      lastActiveServicePlanId:
+          json['lastActiveServicePlanId'] as String?,
     );
   }
 

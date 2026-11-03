@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'verse_annotation.dart';
 
 /// Category of the currently projected slide.
-enum SlideCategory { bible, song, announcement, custom }
+enum SlideCategory { bible, song, announcement, custom, section }
 
 /// Live projector output state (controls panic states like Blackout, Clear Text, Freeze).
 enum ScreenDisplayState {

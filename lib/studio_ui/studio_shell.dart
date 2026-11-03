@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -9,8 +10,10 @@ import '../broadcast/projector_output_window.dart';
 import '../core/theme/studio_theme.dart';
 import '../data/database/app_database.dart';
 import '../data/database/bible_service.dart';
+import '../data/services/service_plan_asset_verifier.dart';
 import '../domain/models/custom_shader_spec.dart';
 import '../domain/models/projection_slide.dart';
+import '../domain/models/service_plan.dart';
 import '../domain/models/service_playlist.dart';
 import '../domain/models/verse_annotation.dart';
 
@@ -26,7 +29,9 @@ import 'components/playback/playback_control_bar.dart';
 import 'components/playback/up_next_cue_drawer.dart';
 import 'components/sequence/empty_workspace_state.dart';
 import 'components/sequence/slide_sequence_list.dart';
+import 'components/service_plan/missing_translations_dialog.dart';
 import 'components/service_plan/run_of_show_panel.dart';
+import 'components/service_plan/service_plan_manager_dialog.dart';
 import 'components/shaders/shader_builder_dialog.dart';
 import 'controllers/slide_formatting_controller.dart';
 import '../settings/services/settings_controller.dart';
@@ -79,6 +84,11 @@ class _StudioShellState extends State<StudioShell> {
   int _activeSlideIndex = 0;
   PlaylistItem? _standalonePreviewItem;
 
+  // Service Plan Session & Autosave State (Milestone 9)
+  String? _activePlanId;
+  Set<int> _warningItemIndices = const {};
+  Timer? _autosaveTimer;
+
   // Decoupled formatting & selection controller
   late final SlideFormattingController _formattingController;
 
@@ -117,6 +127,34 @@ class _StudioShellState extends State<StudioShell> {
         SettingsController(displayManager: _displayManager);
     _settingsController.attachDisplayManager(_displayManager);
     _settingsController.addListener(_onSettingsChanged);
+
+    // Startup Session Restoration: Restore last active service plan if autosave enabled
+    if (widget.playlist == null && _settingsController.settings.autoSaveService) {
+      final lastId = _settingsController.settings.lastActiveServicePlanId;
+      ServicePlan? restoredPlan;
+      if (lastId != null && lastId.isNotEmpty) {
+        restoredPlan = widget.repository.loadServicePlan(lastId);
+      }
+      if (restoredPlan == null) {
+        final all = widget.repository.listServicePlans();
+        if (all.isNotEmpty) {
+          restoredPlan = widget.repository.loadServicePlan(all.first.id);
+        }
+      }
+      if (restoredPlan != null) {
+        restoredPlan.applyTo(_playlist);
+        _activePlanId = restoredPlan.id;
+        final report = ServicePlanAssetVerifier.detectMissingTranslations(
+          restoredPlan,
+          _bibleService,
+        );
+        if (report.hasMissing) {
+          _warningItemIndices = report.affectedItemIndices;
+        }
+      }
+    }
+
+    _playlist.addListener(_onPlaylistModified);
 
     // Sync initial shader background & eco mode from settings
     final defaultBg = BackgroundSpec.forShaderPreset(
@@ -159,6 +197,265 @@ class _StudioShellState extends State<StudioShell> {
               : NdiOutputMode.fullScreen,
         ),
       );
+    }
+  }
+
+  void _onPlaylistModified() {
+    if (!_settingsController.settings.autoSaveService) return;
+    _autosaveTimer?.cancel();
+    _autosaveTimer = Timer(const Duration(milliseconds: 800), _performAutosave);
+  }
+
+  void _performAutosave() {
+    if (!mounted) return;
+    final now = DateTime.now();
+    final plan = ServicePlan(
+      id: _activePlanId ?? 'plan_${now.microsecondsSinceEpoch}',
+      title: _playlist.name,
+      items: List.of(_playlist.items),
+      createdAt: now,
+      updatedAt: now,
+    );
+    widget.repository.saveServicePlan(plan);
+    _activePlanId = plan.id;
+    _settingsController.updateSettings(
+      _settingsController.settings.copyWith(lastActiveServicePlanId: plan.id),
+    );
+  }
+
+  void _showServicePlanManagerDialog() {
+    ServicePlanManagerDialog.show(
+      context: context,
+      repository: widget.repository,
+      playlist: _playlist,
+      bibleService: _bibleService,
+      activePlanId: _activePlanId,
+      onPlanLoaded: (plan) {
+        setState(() {
+          _activePlanId = plan.id;
+          _activeItemIndex = _playlist.items.isNotEmpty ? 0 : -1;
+          _activeSlideIndex = 0;
+        });
+        _settingsController.updateSettings(
+          _settingsController.settings.copyWith(lastActiveServicePlanId: plan.id),
+        );
+      },
+      onWarningIndicesChanged: (indices) {
+        setState(() {
+          _warningItemIndices = indices;
+        });
+      },
+    );
+  }
+
+  void _handleNewServicePlan() {
+    if (_settingsController.settings.autoSaveService && _playlist.items.isNotEmpty) {
+      _performAutosave();
+    }
+    final now = DateTime.now();
+    final newId = 'plan_${now.microsecondsSinceEpoch}';
+    _playlist.replaceWith('Sunday Morning Worship', const []);
+    _activePlanId = newId;
+    setState(() {
+      _activeItemIndex = -1;
+      _activeSlideIndex = 0;
+      _warningItemIndices = const {};
+    });
+    _settingsController.updateSettings(
+      _settingsController.settings.copyWith(lastActiveServicePlanId: newId),
+    );
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Created new service plan')),
+    );
+  }
+
+  void _handleSaveServicePlan() {
+    final now = DateTime.now();
+    final planId = _activePlanId ?? 'plan_${now.microsecondsSinceEpoch}';
+    final plan = ServicePlan(
+      id: planId,
+      title: _playlist.name,
+      items: List.of(_playlist.items),
+      createdAt: now,
+      updatedAt: now,
+    );
+    widget.repository.saveServicePlan(plan);
+    _activePlanId = plan.id;
+    _settingsController.updateSettings(
+      _settingsController.settings.copyWith(lastActiveServicePlanId: plan.id),
+    );
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Saved "${plan.title}"'),
+        backgroundColor: const Color(0xFF166534),
+      ),
+    );
+  }
+
+  Future<void> _handleSavePlanAs() async {
+    final controller = TextEditingController(text: _playlist.name);
+    final title = await showDialog<String>(
+      context: context,
+      builder: (ctx) {
+        final colors = ctx.studioColors;
+        return AlertDialog(
+          backgroundColor: colors.card,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: BorderSide(color: colors.borderLight),
+          ),
+          title: Text(
+            'Save Plan As...',
+            style: TextStyle(color: colors.textPrimary),
+          ),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            style: TextStyle(color: colors.textPrimary),
+            decoration: InputDecoration(
+              filled: true,
+              fillColor: colors.panel,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text('Cancel', style: TextStyle(color: colors.textSecondary)),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: colors.lime,
+                foregroundColor: colors.limeDark,
+              ),
+              child: const Text('Save'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (title != null && title.isNotEmpty) {
+      final now = DateTime.now();
+      final newPlan = ServicePlan(
+        id: 'plan_${now.microsecondsSinceEpoch}',
+        title: title,
+        items: List.of(_playlist.items),
+        createdAt: now,
+        updatedAt: now,
+      );
+      widget.repository.saveServicePlan(newPlan);
+      _playlist.setName(title);
+      _activePlanId = newPlan.id;
+      _settingsController.updateSettings(
+        _settingsController.settings.copyWith(lastActiveServicePlanId: newPlan.id),
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Saved plan as "$title"'),
+            backgroundColor: const Color(0xFF166534),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _handleRenameServicePlan() async {
+    final controller = TextEditingController(text: _playlist.name);
+    final newTitle = await showDialog<String>(
+      context: context,
+      builder: (ctx) {
+        final colors = ctx.studioColors;
+        return AlertDialog(
+          backgroundColor: colors.card,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: BorderSide(color: colors.borderLight),
+          ),
+          title: Text(
+            'Rename Service',
+            style: TextStyle(color: colors.textPrimary),
+          ),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            style: TextStyle(color: colors.textPrimary),
+            decoration: InputDecoration(
+              filled: true,
+              fillColor: colors.panel,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text('Cancel', style: TextStyle(color: colors.textSecondary)),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: colors.lime,
+                foregroundColor: colors.limeDark,
+              ),
+              child: const Text('Rename'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (newTitle != null && newTitle.isNotEmpty) {
+      _playlist.setName(newTitle);
+      if (_settingsController.settings.autoSaveService) {
+        _performAutosave();
+      }
+      setState(() {});
+    }
+  }
+
+  Future<void> _handleSelectRecentPlan(String planId) async {
+    final plan = widget.repository.loadServicePlan(planId);
+    if (plan == null) return;
+
+    final report = ServicePlanAssetVerifier.detectMissingTranslations(
+      plan,
+      _bibleService,
+    );
+
+    if (report.hasMissing && mounted) {
+      final res = await MissingTranslationsDialog.show(
+        context: context,
+        missing: report.missingTranslations,
+        bibleService: _bibleService,
+      );
+
+      if (res == MissingTranslationResolution.cancel) return;
+
+      plan.applyTo(_playlist);
+      _activePlanId = plan.id;
+      _settingsController.updateSettings(
+        _settingsController.settings.copyWith(lastActiveServicePlanId: plan.id),
+      );
+      setState(() {
+        _activeItemIndex = _playlist.items.isNotEmpty ? 0 : -1;
+        _activeSlideIndex = 0;
+        _warningItemIndices = res == MissingTranslationResolution.loadAnyway
+            ? report.affectedItemIndices
+            : const {};
+      });
+    } else {
+      plan.applyTo(_playlist);
+      _activePlanId = plan.id;
+      _settingsController.updateSettings(
+        _settingsController.settings.copyWith(lastActiveServicePlanId: plan.id),
+      );
+      setState(() {
+        _activeItemIndex = _playlist.items.isNotEmpty ? 0 : -1;
+        _activeSlideIndex = 0;
+        _warningItemIndices = const {};
+      });
     }
   }
 
@@ -285,6 +582,8 @@ class _StudioShellState extends State<StudioShell> {
 
   @override
   void dispose() {
+    _autosaveTimer?.cancel();
+    _playlist.removeListener(_onPlaylistModified);
     _settingsController.removeListener(_onSettingsChanged);
     _formattingController.removeListener(_onFormattingChanged);
     _searchController.dispose();
@@ -609,6 +908,7 @@ class _StudioShellState extends State<StudioShell> {
               widget.hub,
               _displayManager,
               _settingsController,
+              _playlist,
             ]),
             builder: (context, _) {
               final colors = context.studioColors;
@@ -633,10 +933,17 @@ class _StudioShellState extends State<StudioShell> {
                             onStepPrevious: () => _stepSlide(-1),
                             onStepNext: () => _stepSlide(1),
                             onShare: _handleShareNetworkUrls,
-                            onServiceTitleTapped: _showCreateCustomSlideDialog,
+                            onServiceTitleTapped: _showServicePlanManagerDialog,
+                            onNewPlan: _handleNewServicePlan,
+                            onOpenPlanManager: _showServicePlanManagerDialog,
+                            onSavePlan: _handleSaveServicePlan,
+                            onSavePlanAs: _handleSavePlanAs,
+                            onRenamePlan: _handleRenameServicePlan,
+                            onSelectRecentPlan: _handleSelectRecentPlan,
+                            recentPlans: widget.repository.listServicePlans(),
                             onMenuSelected: (menu) {
                               if (menu == 'File') {
-                                _showImportDialog();
+                                _showServicePlanManagerDialog();
                               } else if (menu == 'Edit' || menu == 'Tools') {
                                 _openSettings();
                               } else if (menu == 'View') {
@@ -876,6 +1183,11 @@ class _StudioShellState extends State<StudioShell> {
                                           children: [
                                             // Sub-Column 1: Run of Show / Service Plan (330px)
                                             RunOfShowPanel(
+                                              warningItemIndices: _warningItemIndices,
+                                              onNewPlan: _handleNewServicePlan,
+                                              onOpenPlanManager: _showServicePlanManagerDialog,
+                                              onSavePlan: _handleSaveServicePlan,
+                                              onSavePlanAs: _handleSavePlanAs,
                                               playlist: _playlist,
                                               activeItemIndex: _activeItemIndex,
                                               onItemSelected:

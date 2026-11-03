@@ -1,7 +1,10 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zestage/data/database/app_database.dart';
 import 'package:zestage/data/database/bible_service.dart';
+import 'package:zestage/data/services/service_plan_asset_verifier.dart';
+import 'package:zestage/domain/models/bible_models.dart';
 import 'package:zestage/domain/models/projection_slide.dart';
 import 'package:zestage/domain/models/service_plan.dart';
 import 'package:zestage/domain/models/service_playlist.dart';
@@ -50,6 +53,31 @@ PlaylistItem _item(String id, String title) {
         header: title,
         body: 'That saved a wretch like me',
         footer: '',
+      ),
+    ],
+  );
+}
+
+PlaylistItem _bibleItem(
+  String id,
+  String title,
+  String translation, {
+  String? subtitle,
+  String? footer,
+}) {
+  return PlaylistItem(
+    id: id,
+    category: SlideCategory.bible,
+    title: title,
+    subtitle: subtitle ?? '$translation • 1 verse',
+    slides: [
+      ProjectionSlide(
+        id: '${id}_s1',
+        category: SlideCategory.bible,
+        header: title,
+        body: 'In the beginning God created the heavens and the earth.',
+        footer: footer ?? translation,
+        verseNumber: 1,
       ),
     ],
   );
@@ -112,6 +140,81 @@ void main() {
     });
   });
 
+  group('Section Dividers & SlideCategory.section', () {
+    test('PlaylistItem.sectionDivider initializes expected properties', () {
+      final divider = PlaylistItem.sectionDivider(
+        title: 'Praise & Worship',
+        subtitle: 'Band Set',
+        id: 'sec_1',
+      );
+      expect(divider.id, 'sec_1');
+      expect(divider.category, SlideCategory.section);
+      expect(divider.isSectionDivider, isTrue);
+      expect(divider.title, 'Praise & Worship');
+      expect(divider.subtitle, 'Band Set');
+      expect(divider.slides, isEmpty);
+    });
+
+    test('PlaylistItem.sectionDivider generates unique ID when omitted', () {
+      final d1 = PlaylistItem.sectionDivider(title: 'Pre-Service');
+      final d2 = PlaylistItem.sectionDivider(title: 'Sermon');
+      expect(d1.id, isNotEmpty);
+      expect(d2.id, isNotEmpty);
+      expect(d1.id, isNot(equals(d2.id)));
+      expect(d1.isSectionDivider, isTrue);
+      expect(d2.isSectionDivider, isTrue);
+    });
+
+    test('Section divider round-trips through PlaylistItem JSON serialization', () {
+      final original = PlaylistItem.sectionDivider(
+        id: 'sec_worship',
+        title: 'Worship Segment',
+        subtitle: '15 Minutes',
+      );
+      final json = original.toJson();
+      expect(json['category'], 'section');
+      expect(json['title'], 'Worship Segment');
+
+      final restored = PlaylistItem.fromJson(json);
+      expect(restored.id, 'sec_worship');
+      expect(restored.category, SlideCategory.section);
+      expect(restored.isSectionDivider, isTrue);
+      expect(restored.title, 'Worship Segment');
+      expect(restored.subtitle, '15 Minutes');
+      expect(restored.slides, isEmpty);
+    });
+
+    test('Section divider preserved in ServicePlaylist order alongside songs and scriptures', () {
+      final playlist = ServicePlaylist(name: 'Sunday AM')
+        ..addItem(PlaylistItem.sectionDivider(id: 'sec_1', title: 'WELCOME'))
+        ..addItem(_item('song_1', 'Opening Hymn'))
+        ..addItem(PlaylistItem.sectionDivider(id: 'sec_2', title: 'SCRIPTURE'))
+        ..addItem(_bibleItem('bible_1', 'Genesis 1:1', 'KJV'))
+        ..addItem(PlaylistItem.sectionDivider(id: 'sec_3', title: 'SERMON'));
+
+      expect(playlist.items.length, 5);
+      expect(playlist.items[0].isSectionDivider, isTrue);
+      expect(playlist.items[1].isSectionDivider, isFalse);
+      expect(playlist.items[2].isSectionDivider, isTrue);
+      expect(playlist.items[3].isSectionDivider, isFalse);
+      expect(playlist.items[4].isSectionDivider, isTrue);
+
+      final json = playlist.toJson();
+      final restored = ServicePlaylist(name: 'Restored')..loadFromJson(json);
+      expect(restored.items.length, 5);
+      expect(restored.items.map((i) => i.id), [
+        'sec_1',
+        'song_1',
+        'sec_2',
+        'bible_1',
+        'sec_3',
+      ]);
+      expect(restored.items[0].category, SlideCategory.section);
+      expect(restored.items[2].category, SlideCategory.section);
+      expect(restored.items[4].category, SlideCategory.section);
+    });
+  });
+
   group('.zsp export / import', () {
     test('round-trips a plan and assigns a fresh id by default', () {
       final plan = ServicePlan(
@@ -135,6 +238,29 @@ void main() {
 
       final same = ServicePlan.parseZsp(raw, asCopy: false);
       expect(same.id, 'plan_x');
+    });
+
+    test('.zsp exports and imports plans containing section dividers', () {
+      final plan = ServicePlan(
+        id: 'plan_sections',
+        title: 'Liturgical Order',
+        items: [
+          PlaylistItem.sectionDivider(id: 's1', title: 'CALL TO WORSHIP'),
+          _item('song1', 'Holy, Holy, Holy'),
+          PlaylistItem.sectionDivider(id: 's2', title: 'BENEDICTION'),
+        ],
+        createdAt: DateTime(2026, 11, 1),
+        updatedAt: DateTime(2026, 11, 2),
+      );
+
+      final raw = plan.exportZsp();
+      final parsed = ServicePlan.parseZsp(raw, asCopy: false);
+      expect(parsed.items.length, 3);
+      expect(parsed.items[0].isSectionDivider, isTrue);
+      expect(parsed.items[0].title, 'CALL TO WORSHIP');
+      expect(parsed.items[1].category, SlideCategory.song);
+      expect(parsed.items[2].isSectionDivider, isTrue);
+      expect(parsed.items[2].title, 'BENEDICTION');
     });
 
     test('rejects invalid input', () {
@@ -193,6 +319,37 @@ void main() {
       expect(repo.listServicePlans(), isEmpty);
     });
 
+    test('persists section dividers with exact sequence index', () {
+      final plan = ServicePlan(
+        id: 'p_sections',
+        title: 'Sectioned Worship',
+        items: [
+          PlaylistItem.sectionDivider(id: 'sec_pre', title: 'PRE-SERVICE'),
+          _item('song_1', 'Opening'),
+          PlaylistItem.sectionDivider(id: 'sec_msg', title: 'MESSAGE'),
+          _item('song_2', 'Closing'),
+        ],
+        createdAt: DateTime(2026, 5, 1),
+        updatedAt: DateTime(2026, 5, 1),
+      );
+
+      repo.saveServicePlan(plan);
+      final loaded = repo.loadServicePlan('p_sections')!;
+      expect(loaded.items.length, 4);
+      expect(loaded.items[0].isSectionDivider, isTrue);
+      expect(loaded.items[0].title, 'PRE-SERVICE');
+      expect(loaded.items[1].isSectionDivider, isFalse);
+      expect(loaded.items[2].isSectionDivider, isTrue);
+      expect(loaded.items[2].title, 'MESSAGE');
+      expect(loaded.items[3].isSectionDivider, isFalse);
+
+      // Duplicate plan with section dividers
+      final duplicated = repo.duplicateServicePlan('p_sections')!;
+      expect(duplicated.items.length, 4);
+      expect(duplicated.items[0].isSectionDivider, isTrue);
+      expect(duplicated.items[2].isSectionDivider, isTrue);
+    });
+
     test('duplicateServicePlan creates an independent template copy', () {
       repo.saveServicePlan(ServicePlan(
         id: 'p1',
@@ -229,5 +386,280 @@ void main() {
       expect(playlist.currentItemIndex, 0);
     });
   });
-}
 
+  group('ServicePlanAssetVerifier & Missing Translation Detection', () {
+    late AppDatabase db;
+    late BibleService bibleService;
+    late Directory tempBiblesDir;
+
+    setUp(() async {
+      db = AppDatabase.inMemory();
+      tempBiblesDir =
+          Directory.systemTemp.createTempSync('zestage_verifier_test_');
+
+      final testDate = DateTime(2026, 1, 1);
+      db.upsertBibleMetadataBatch([
+        BibleMetadata(
+          id: 'kjv',
+          abbreviation: 'KJV',
+          name: 'King James Version',
+          language: 'en',
+          languageName: 'English',
+          isInstalled: true,
+          updatedAt: testDate,
+        ),
+        BibleMetadata(
+          id: 'esv',
+          abbreviation: 'ESV',
+          name: 'English Standard Version',
+          language: 'en',
+          languageName: 'English',
+          isInstalled: false,
+          updatedAt: testDate,
+        ),
+        BibleMetadata(
+          id: 'nvi',
+          abbreviation: 'NVI',
+          name: 'Nueva Version Internacional',
+          language: 'es',
+          languageName: 'Spanish',
+          isInstalled: false,
+          updatedAt: testDate,
+        ),
+      ]);
+
+      bibleService = BibleService();
+      await bibleService.initialize(
+        customDirectory: tempBiblesDir,
+        database: db,
+        connectRepository: false,
+      );
+    });
+
+    tearDown(() {
+      db.close();
+      if (tempBiblesDir.existsSync()) {
+        tempBiblesDir.deleteSync(recursive: true);
+      }
+    });
+
+    test('returns empty report when plan contains no Bible items', () {
+      final plan = ServicePlan(
+        id: 'p_songs_only',
+        title: 'Music Only',
+        items: [
+          PlaylistItem.sectionDivider(title: 'PRE-SERVICE'),
+          _item('s1', '10,000 Reasons'),
+          _item('s2', 'How Great Is Our God'),
+        ],
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
+
+      final report = ServicePlanAssetVerifier.detectMissingTranslations(
+        plan,
+        bibleService,
+      );
+      expect(report.hasMissing, isFalse);
+      expect(report.missingTranslations, isEmpty);
+      expect(report.affectedItemIndices, isEmpty);
+    });
+
+    test('returns empty report when all referenced Bible translations are installed', () {
+      final plan = ServicePlan(
+        id: 'p_kjv_only',
+        title: 'KJV Service',
+        items: [
+          _bibleItem('b1', 'Psalm 23:1-6', 'KJV'),
+          _bibleItem('b2', 'John 3:16', 'kjv'),
+        ],
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
+
+      final report = ServicePlanAssetVerifier.detectMissingTranslations(
+        plan,
+        bibleService,
+      );
+      expect(report.hasMissing, isFalse);
+      expect(report.missingTranslations, isEmpty);
+      expect(report.affectedItemIndices, isEmpty);
+    });
+
+    test('detects uninstalled translation referenced in slide footer', () {
+      final plan = ServicePlan(
+        id: 'p_esv',
+        title: 'ESV Service',
+        items: [
+          _item('s1', 'Song 1'),
+          _bibleItem(
+            'b1',
+            'Romans 8:28',
+            'ESV',
+            footer: 'ESV',
+          ),
+        ],
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
+
+      final report = ServicePlanAssetVerifier.detectMissingTranslations(
+        plan,
+        bibleService,
+      );
+      expect(report.hasMissing, isTrue);
+      expect(report.missingTranslations.length, 1);
+      expect(report.affectedItemIndices, {1});
+
+      final missing = report.missingTranslations.first;
+      expect(missing.code, 'esv');
+      expect(missing.abbreviation, 'ESV');
+      expect(missing.displayName, 'English Standard Version');
+      expect(missing.affectedItemIndices, [1]);
+    });
+
+    test('detects uninstalled translation from item subtitle', () {
+      final plan = ServicePlan(
+        id: 'p_nvi',
+        title: 'Spanish Service',
+        items: [
+          PlaylistItem(
+            id: 'b_nvi',
+            category: SlideCategory.bible,
+            title: 'Salmos 91:1-2',
+            subtitle: 'NVI • 2 verses',
+            slides: [
+              const ProjectionSlide(
+                id: 's_nvi_1',
+                category: SlideCategory.bible,
+                header: 'Salmos 91:1',
+                body: 'El que habita al abrigo del Altisimo...',
+                footer: '',
+              ),
+            ],
+          ),
+        ],
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
+
+      final report = ServicePlanAssetVerifier.detectMissingTranslations(
+        plan,
+        bibleService,
+      );
+      expect(report.hasMissing, isTrue);
+      expect(report.missingTranslations.single.code, 'nvi');
+      expect(report.missingTranslations.single.displayName,
+          'Nueva Version Internacional');
+      expect(report.affectedItemIndices, {0});
+    });
+
+    test('detects uninstalled translation from title parenthesis', () {
+      final plan = ServicePlan(
+        id: 'p_title_detect',
+        title: 'Youth Service',
+        items: [
+          PlaylistItem(
+            id: 'b_par',
+            category: SlideCategory.bible,
+            title: '1 Corinthians 13:4 (ESV)',
+            subtitle: '',
+            slides: [
+              const ProjectionSlide(
+                id: 's_par_1',
+                category: SlideCategory.bible,
+                header: '1 Corinthians 13:4',
+                body: 'Love is patient, love is kind...',
+                footer: '',
+              ),
+            ],
+          ),
+        ],
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
+
+      final report = ServicePlanAssetVerifier.detectMissingTranslations(
+        plan,
+        bibleService,
+      );
+      expect(report.hasMissing, isTrue);
+      expect(report.missingTranslations.single.code, 'esv');
+      expect(report.affectedItemIndices, {0});
+    });
+
+    test('groups multiple items referencing the same uninstalled translation', () {
+      final plan = ServicePlan(
+        id: 'p_multi_same',
+        title: 'Multi-Item Same Version',
+        items: [
+          _bibleItem('b1', 'Matthew 5:1', 'ESV'),
+          _item('song1', 'Interlude'),
+          _bibleItem('b2', 'Matthew 5:2', 'ESV'),
+          _bibleItem('b3', 'Matthew 5:3', 'ESV'),
+        ],
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
+
+      final report = ServicePlanAssetVerifier.detectMissingTranslations(
+        plan,
+        bibleService,
+      );
+      expect(report.hasMissing, isTrue);
+      expect(report.missingTranslations.length, 1);
+      expect(report.missingTranslations.first.code, 'esv');
+      expect(report.missingTranslations.first.affectedItemIndices, [0, 2, 3]);
+      expect(report.affectedItemIndices, {0, 2, 3});
+    });
+
+    test('detects distinct multiple uninstalled translations across a plan', () {
+      final plan = ServicePlan(
+        id: 'p_multi_diff',
+        title: 'Parallel Service',
+        items: [
+          _bibleItem('b_kjv', 'Genesis 1:1', 'KJV'), // installed
+          _bibleItem('b_esv', 'Genesis 1:1', 'ESV'), // missing
+          _bibleItem('b_nvi', 'Genesis 1:1', 'NVI'), // missing
+        ],
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
+
+      final report = ServicePlanAssetVerifier.detectMissingTranslations(
+        plan,
+        bibleService,
+      );
+      expect(report.hasMissing, isTrue);
+      expect(report.missingTranslations.length, 2);
+      expect(report.affectedItemIndices, {1, 2});
+
+      final codes = report.missingTranslations.map((m) => m.code).toSet();
+      expect(codes, containsAll(['esv', 'nvi']));
+    });
+
+    test('handles uncataloged custom translation gracefully', () {
+      final plan = ServicePlan(
+        id: 'p_custom_version',
+        title: 'Custom Translation Service',
+        items: [
+          _bibleItem('b_custom', 'John 1:1', 'CUSTOM99'),
+        ],
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
+
+      final report = ServicePlanAssetVerifier.detectMissingTranslations(
+        plan,
+        bibleService,
+      );
+      expect(report.hasMissing, isTrue);
+      final missing = report.missingTranslations.single;
+      expect(missing.code, 'custom99');
+      expect(missing.metadata, isNull);
+      expect(missing.displayName, 'CUSTOM99');
+      expect(missing.abbreviation, 'CUSTOM99');
+      expect(report.affectedItemIndices, {0});
+    });
+  });
+}

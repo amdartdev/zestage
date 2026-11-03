@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+
 import 'projection_slide.dart';
 
 /// An individual item in the live Sunday Service Order / Playlist.
@@ -17,14 +18,36 @@ class PlaylistItem {
     required this.slides,
   });
 
-  ProjectionSlide get primarySlide =>
-      slides.isNotEmpty ? slides.first : const ProjectionSlide(
-        id: 'empty',
-        category: SlideCategory.custom,
-        header: '',
-        body: '',
-        footer: '',
-      );
+  static int _sectionDividerCounter = 0;
+
+  /// Factory constructor to create a service schedule section divider item.
+  factory PlaylistItem.sectionDivider({
+    required String title,
+    String subtitle = '',
+    String? id,
+  }) {
+    return PlaylistItem(
+      id:
+          id ??
+          'section_${DateTime.now().microsecondsSinceEpoch}_${_sectionDividerCounter++}',
+      category: SlideCategory.section,
+      title: title,
+      subtitle: subtitle,
+      slides: const [],
+    );
+  }
+
+  bool get isSectionDivider => category == SlideCategory.section;
+
+  ProjectionSlide get primarySlide => slides.isNotEmpty
+      ? slides.first
+      : const ProjectionSlide(
+          id: 'empty',
+          category: SlideCategory.custom,
+          header: '',
+          body: '',
+          footer: '',
+        );
 
   PlaylistItem copyWith({
     String? id,
@@ -43,12 +66,12 @@ class PlaylistItem {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'category': category.name,
-        'title': title,
-        'subtitle': subtitle,
-        'slides': slides.map((s) => s.toJson()).toList(),
-      };
+    'id': id,
+    'category': category.name,
+    'title': title,
+    'subtitle': subtitle,
+    'slides': slides.map((s) => s.toJson()).toList(),
+  };
 
   factory PlaylistItem.fromJson(Map<String, dynamic> json) {
     return PlaylistItem(
@@ -83,8 +106,8 @@ class ServicePlaylist extends ChangeNotifier {
 
   PlaylistItem? get currentItem =>
       _items.isNotEmpty && _currentItemIndex < _items.length
-          ? _items[_currentItemIndex]
-          : null;
+      ? _items[_currentItemIndex]
+      : null;
 
   ProjectionSlide? get currentSlide {
     final item = currentItem;
@@ -126,7 +149,11 @@ class ServicePlaylist extends ChangeNotifier {
     }
   }
 
-  void updateSlide(int itemIndex, int slideIndex, ProjectionSlide updatedSlide) {
+  void updateSlide(
+    int itemIndex,
+    int slideIndex,
+    ProjectionSlide updatedSlide,
+  ) {
     if (itemIndex >= 0 && itemIndex < _items.length) {
       final item = _items[itemIndex];
       if (slideIndex >= 0 && slideIndex < item.slides.length) {
@@ -160,8 +187,9 @@ class ServicePlaylist extends ChangeNotifier {
     if (itemIndex >= 0 && itemIndex < _items.length) {
       _currentItemIndex = itemIndex;
       final item = _items[itemIndex];
-      _currentSlideIndex =
-          (slideIndex >= 0 && slideIndex < item.slides.length) ? slideIndex : 0;
+      _currentSlideIndex = (slideIndex >= 0 && slideIndex < item.slides.length)
+          ? slideIndex
+          : 0;
       notifyListeners();
     }
   }
@@ -196,8 +224,9 @@ class ServicePlaylist extends ChangeNotifier {
     } else if (_currentItemIndex > 0) {
       _currentItemIndex--;
       final prevItem = _items[_currentItemIndex];
-      _currentSlideIndex =
-          prevItem.slides.isNotEmpty ? prevItem.slides.length - 1 : 0;
+      _currentSlideIndex = prevItem.slides.isNotEmpty
+          ? prevItem.slides.length - 1
+          : 0;
       notifyListeners();
       return currentSlide;
     }
@@ -224,9 +253,9 @@ class ServicePlaylist extends ChangeNotifier {
   }
 
   Map<String, dynamic> toJson() => {
-        'name': _name,
-        'items': _items.map((i) => i.toJson()).toList(),
-      };
+    'name': _name,
+    'items': _items.map((i) => i.toJson()).toList(),
+  };
 
   /// Loads items from [json] into this playlist, replacing current content.
   void loadFromJson(Map<String, dynamic> json) {

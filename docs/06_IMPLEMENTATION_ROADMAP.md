@@ -135,22 +135,22 @@
 ## Milestone 9 - Service Plan Management (Create, Edit, Save & Load)
 
 ### Deliverables
-[] Service Plan Persistence & Database Schema
-- [] Create branch `milestone/9-service-plan-management` off `dev` per repository workflow rules
-- [] Extend `AppDatabase` (`lib/data/database/app_database.dart`) with `service_plans` and `service_plan_items` tables storing service metadata (title, date, notes, updated timestamp) and ordered serialized `PlaylistItem` entries (including custom slide overrides and `VerseAnnotation` lists)
-- [] Add serialization (`toJson` / `fromJson`) to `ServicePlaylist`, `PlaylistItem`, `ProjectionSlide`, `BackgroundSpec`, and `VerseAnnotation`
-- [] Implement portable `.zsp` (Zestage Service Plan JSON/ZIP archive) export and import so service plans can be saved to disk or shared across machines
+- [x] Service Plan Persistence & Database Schema
+  - [x] Create branch `milestone/9-service-plan-management` off `dev` per repository workflow rules
+  - [x] Extend `AppDatabase` (`lib/data/database/app_database.dart`) with `service_plans` and `service_plan_items` tables storing service metadata (title, date, notes, updated timestamp) and ordered serialized `PlaylistItem` entries (including custom slide overrides and `VerseAnnotation` lists)
+  - [x] Add serialization (`toJson` / `fromJson`) to `ServicePlaylist`, `PlaylistItem`, `ProjectionSlide`, `BackgroundSpec`, and `VerseAnnotation`
+  - [x] Implement portable `.zsp` (Zestage Service Plan JSON/ZIP archive) export and import so service plans can be saved to disk or shared across machines
 
-[] Create, Edit & Load Service Plan Workflows
-- [] Update `TopHeaderBar` (`lib/studio_ui/components/navigation/top_header_bar.dart`) and `RunOfShowPanel` (`lib/studio_ui/components/service_plan/run_of_show_panel.dart`) with actions for **New Service Plan**, **Open / Load Service Plan**, **Save / Save As**, **Rename Service**, and **Recent Service Plans**
-- [] Build a **Service Plan Manager Dialog** (`lib/studio_ui/components/service_plan/service_plan_manager_dialog.dart`) to browse saved service plans in SQLite, duplicate an existing service plan as a template, or import/export `.zsp` files from disk
-- [] Add drag-and-drop reordering (`ReorderableListView`), item duplication, inline title/subtitle editing, and section dividers inside `RunOfShowPanel`
-- [] Wire `AppSettings.autoSaveService` to automatically persist changes to the active service plan and restore the last active service plan on studio launch
-- [] Add unit and widget tests covering service plan creation, editing, reordering, SQLite persistence, and `.zsp` import/export (`flutter analyze` + `flutter test`)
+- [x] Create, Edit & Load Service Plan Workflows
+  - [x] Update `TopHeaderBar` (`lib/studio_ui/components/navigation/top_header_bar.dart`) and `RunOfShowPanel` (`lib/studio_ui/components/service_plan/run_of_show_panel.dart`) with actions for **New Service Plan**, **Open / Load Service Plan**, **Save / Save As**, **Rename Service**, and **Recent Service Plans**
+  - [x] Build a **Service Plan Manager Dialog** (`lib/studio_ui/components/service_plan/service_plan_manager_dialog.dart`) to browse saved service plans in SQLite, duplicate an existing service plan as a template, or import/export `.zsp` files from disk
+  - [x] Add drag-and-drop reordering (`ReorderableListView`), item duplication, inline title/subtitle editing, and section dividers inside `RunOfShowPanel`
+  - [x] Wire `AppSettings.autoSaveService` to automatically persist changes to the active service plan and restore the last active service plan on studio launch
+  - [x] Add unit and widget tests covering service plan creation, editing, reordering, SQLite persistence, and `.zsp` import/export (`flutter analyze` + `flutter test`)
 
-[] Service Plan Missing-Asset Check & Self-Contained Bundling
-- [] Bundle custom slide decks, annotations, and referenced background images/custom shaders directly inside portable `.zsp` archives
-- [] Perform a pre-flight check when loading a `.zsp` plan on a new PC and prompt to one-click install any referenced Bible translation from the 114-version catalog if not yet pinned offline
+- [x] Service Plan Missing-Asset Check & Self-Contained Bundling
+  - [x] Bundle custom slide decks, annotations, and referenced background images/custom shaders directly inside portable `.zsp` archives
+  - [x] Perform a pre-flight check when loading a `.zsp` plan on a new PC and prompt to one-click install any referenced Bible translation from the 114-version catalog if not yet pinned offline
 
 ---
 
