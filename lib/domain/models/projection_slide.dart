@@ -64,6 +64,38 @@ class BackgroundSpec {
     );
   }
 
+  Map<String, dynamic> toJson() => {
+        'type': type.name,
+        if (presetIdOrPath != null) 'presetIdOrPath': presetIdOrPath,
+        'primaryColor': primaryColor.toARGB32(),
+        'secondaryColor': secondaryColor.toARGB32(),
+        'accentColor': accentColor.toARGB32(),
+        'speed': speed,
+        'intensity': intensity,
+      };
+
+  factory BackgroundSpec.fromJson(Map<String, dynamic> json) {
+    const fallback = BackgroundSpec();
+    return BackgroundSpec(
+      type: BackgroundType.values.firstWhere(
+        (v) => v.name == json['type'],
+        orElse: () => BackgroundType.gradient,
+      ),
+      presetIdOrPath: json['presetIdOrPath'] as String?,
+      primaryColor: json['primaryColor'] is int
+          ? Color(json['primaryColor'] as int)
+          : fallback.primaryColor,
+      secondaryColor: json['secondaryColor'] is int
+          ? Color(json['secondaryColor'] as int)
+          : fallback.secondaryColor,
+      accentColor: json['accentColor'] is int
+          ? Color(json['accentColor'] as int)
+          : fallback.accentColor,
+      speed: (json['speed'] as num?)?.toDouble() ?? 1.0,
+      intensity: (json['intensity'] as num?)?.toDouble() ?? 1.0,
+    );
+  }
+
   static const BackgroundSpec royalSanctuary = BackgroundSpec(
     type: BackgroundType.gradient,
     presetIdOrPath: 'royal_sanctuary',
@@ -208,6 +240,43 @@ class ProjectionSlide {
           chordTransposeSemitones ?? this.chordTransposeSemitones,
       annotations: annotations ?? this.annotations,
       background: background ?? this.background,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'category': category.name,
+        'header': header,
+        'body': body,
+        'footer': footer,
+        if (verseNumber != null) 'verseNumber': verseNumber,
+        if (stanzaTag != null) 'stanzaTag': stanzaTag,
+        'showChords': showChords,
+        'chordTransposeSemitones': chordTransposeSemitones,
+        'annotations': annotations.map((a) => a.toJson()).toList(),
+        'background': background.toJson(),
+      };
+
+  factory ProjectionSlide.fromJson(Map<String, dynamic> json) {
+    return ProjectionSlide(
+      id: json['id'] as String,
+      category: SlideCategory.values.firstWhere(
+        (v) => v.name == json['category'],
+        orElse: () => SlideCategory.custom,
+      ),
+      header: json['header'] as String? ?? '',
+      body: json['body'] as String? ?? '',
+      footer: json['footer'] as String? ?? '',
+      verseNumber: json['verseNumber'] as int?,
+      stanzaTag: json['stanzaTag'] as String?,
+      showChords: json['showChords'] as bool? ?? false,
+      chordTransposeSemitones: json['chordTransposeSemitones'] as int? ?? 0,
+      annotations: (json['annotations'] as List<dynamic>? ?? const [])
+          .map((a) => VerseAnnotation.fromJson(a as Map<String, dynamic>))
+          .toList(),
+      background: json['background'] is Map<String, dynamic>
+          ? BackgroundSpec.fromJson(json['background'] as Map<String, dynamic>)
+          : BackgroundSpec.shaderAurora,
     );
   }
 }

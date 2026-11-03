@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/foundation.dart';
@@ -8,6 +9,8 @@ import 'package:sqlite3/sqlite3.dart';
 import '../../core/config/app_branding.dart';
 import '../../domain/models/bible_models.dart';
 import '../../domain/models/custom_shader_spec.dart';
+import '../../domain/models/service_playlist.dart';
+import '../../domain/models/service_plan.dart';
 import '../../domain/models/song_models.dart';
 import '../../rendering/shaders/procedural_shader_manager.dart';
 import 'bible_service.dart';
@@ -215,6 +218,30 @@ class AppDatabase {
           created_at INTEGER NOT NULL,
           updated_at INTEGER NOT NULL
       );
+
+      -- Saved Service Plans (Milestone 9)
+      CREATE TABLE IF NOT EXISTS service_plans (
+          id TEXT PRIMARY KEY,
+          title TEXT NOT NULL,
+          service_date INTEGER,
+          notes TEXT NOT NULL DEFAULT '',
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS service_plan_items (
+          id TEXT NOT NULL,
+          plan_id TEXT NOT NULL REFERENCES service_plans(id) ON DELETE CASCADE,
+          sequence_index INTEGER NOT NULL,
+          category TEXT NOT NULL,
+          title TEXT NOT NULL,
+          subtitle TEXT,
+          payload_json TEXT NOT NULL,
+          PRIMARY KEY (plan_id, sequence_index)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_service_plan_items_plan
+          ON service_plan_items(plan_id, sequence_index);
     ''');
   }
 
@@ -764,6 +791,149 @@ class AppDatabase {
       updatedAt: DateTime.fromMillisecondsSinceEpoch(r['updated_at'] as int),
     );
   }
+
+  // ==========================================
+  // Service Plans (Milestone 9)
+  // ==========================================
+
+  /// Inserts or replaces a [ServicePlan] and its ordered items atomically.
+  void upsertServicePlan(ServicePlan plan) {
+    _db.execute('BEGIN;');
+    try {
+      _db.execute(
+        '''
+        INSERT INTO service_plans (id, title, service_date, notes, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          title = excluded.title,
+          service_date = excluded.service_date,
+          notes = excluded.notes,
+          updated_at = excluded.updated_at;
+        ''',
+        [
+          plan.id,
+          plan.title,
+          plan.serviceDate?.millisecondsSinceEpoch,
+          plan.notes,
+          plan.createdAt.millisecondsSinceEpoch,
+          plan.updatedAt.millisecondsSinceEpoch,
+        ],
+      );
+      _db.execute('DELETE FROM service_plan_items WHERE plan_id = ?;', [plan.id]);
+      final stmt = _db.prepare(
+        '''
+        INSERT INTO service_plan_items
+          (id, plan_id, sequence_index, category, title, subtitle, payload_json)
+        VALUES (?, ?, ?, ?, ?, ?, ?);
+        ''',
+      );
+      try {
+        for (var i = 0; i < plan.items.length; i++) {
+          final item = plan.items[i];
+          stmt.execute([
+            item.id,
+            plan.id,
+            i,
+            item.category.name,
+            item.title,
+            item.subtitle,
+            jsonEncode(item.toJson()),
+          ]);
+        }
+      } finally {
+        stmt.close();
+      }
+      _db.execute('COMMIT;');
+    } catch (_) {
+      _db.execute('ROLLBACK;');
+      rethrow;
+    }
+  }
+
+  /// Lightweight plan summaries (no items), newest first.
+  List<ServicePlanSummary> listServicePlans() {
+    final rows = _db.select(
+      '''
+      SELECT p.id, p.title, p.service_date, p.updated_at,
+             (SELECT COUNT(*) FROM service_plan_items i WHERE i.plan_id = p.id) AS item_count
+      FROM service_plans p
+      ORDER BY p.updated_at DESC;
+      ''',
+    );
+    return rows
+        .map(
+          (r) => ServicePlanSummary(
+            id: r['id'] as String,
+            title: r['title'] as String,
+            serviceDate: r['service_date'] != null
+                ? DateTime.fromMillisecondsSinceEpoch(r['service_date'] as int)
+                : null,
+            itemCount: r['item_count'] as int,
+            updatedAt:
+                DateTime.fromMillisecondsSinceEpoch(r['updated_at'] as int),
+          ),
+        )
+        .toList();
+  }
+
+  /// Loads a full [ServicePlan] with ordered items, or null if missing.
+  ServicePlan? getServicePlanById(String id) {
+    final rows = _db.select(
+      '''
+      SELECT id, title, service_date, notes, created_at, updated_at
+      FROM service_plans WHERE id = ? LIMIT 1;
+      ''',
+      [id],
+    );
+    if (rows.isEmpty) return null;
+    final r = rows.first;
+    final itemRows = _db.select(
+      '''
+      SELECT payload_json FROM service_plan_items
+      WHERE plan_id = ? ORDER BY sequence_index ASC;
+      ''',
+      [id],
+    );
+    return ServicePlan(
+      id: r['id'] as String,
+      title: r['title'] as String,
+      serviceDate: r['service_date'] != null
+          ? DateTime.fromMillisecondsSinceEpoch(r['service_date'] as int)
+          : null,
+      notes: r['notes'] as String? ?? '',
+      items: itemRows
+          .map(
+            (ir) => PlaylistItem.fromJson(
+              jsonDecode(ir['payload_json'] as String) as Map<String, dynamic>,
+            ),
+          )
+          .toList(),
+      createdAt: DateTime.fromMillisecondsSinceEpoch(r['created_at'] as int),
+      updatedAt: DateTime.fromMillisecondsSinceEpoch(r['updated_at'] as int),
+    );
+  }
+
+  void deleteServicePlan(String id) {
+    _db.execute('DELETE FROM service_plan_items WHERE plan_id = ?;', [id]);
+    _db.execute('DELETE FROM service_plans WHERE id = ?;', [id]);
+  }
+}
+
+/// Summary row for the Service Plan manager list.
+class ServicePlanSummary {
+  final String id;
+  final String title;
+  final DateTime? serviceDate;
+  final int itemCount;
+  final DateTime updatedAt;
+
+  const ServicePlanSummary({
+    required this.id,
+    required this.title,
+    this.serviceDate,
+    required this.itemCount,
+    required this.updatedAt,
+  });
 }
 
 /// Unified Library Repository combining the disk-backed SQLite database
@@ -795,5 +965,28 @@ class LibraryRepository {
 
   void deleteCustomShader(String id) {
     database.deleteCustomShader(id);
+  }
+
+  void saveServicePlan(ServicePlan plan) => database.upsertServicePlan(plan);
+
+  List<ServicePlanSummary> listServicePlans() => database.listServicePlans();
+
+  ServicePlan? loadServicePlan(String id) => database.getServicePlanById(id);
+
+  void deleteServicePlan(String id) => database.deleteServicePlan(id);
+
+  /// Copies a saved plan under a new id and title (used as a template).
+  ServicePlan? duplicateServicePlan(String id, {String? title}) {
+    final source = database.getServicePlanById(id);
+    if (source == null) return null;
+    final now = DateTime.now();
+    final copy = source.copyWith(
+      id: 'plan_${now.microsecondsSinceEpoch}',
+      title: title ?? '${source.title} (Copy)',
+      createdAt: now,
+      updatedAt: now,
+    );
+    database.upsertServicePlan(copy);
+    return copy;
   }
 }

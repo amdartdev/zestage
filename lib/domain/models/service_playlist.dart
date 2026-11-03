@@ -41,6 +41,29 @@ class PlaylistItem {
       slides: slides ?? this.slides,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'category': category.name,
+        'title': title,
+        'subtitle': subtitle,
+        'slides': slides.map((s) => s.toJson()).toList(),
+      };
+
+  factory PlaylistItem.fromJson(Map<String, dynamic> json) {
+    return PlaylistItem(
+      id: json['id'] as String,
+      category: SlideCategory.values.firstWhere(
+        (v) => v.name == json['category'],
+        orElse: () => SlideCategory.custom,
+      ),
+      title: json['title'] as String? ?? '',
+      subtitle: json['subtitle'] as String? ?? '',
+      slides: (json['slides'] as List<dynamic>? ?? const [])
+          .map((s) => ProjectionSlide.fromJson(s as Map<String, dynamic>))
+          .toList(),
+    );
+  }
 }
 
 /// Manages the live service queue, allowing operators to order songs,
@@ -186,5 +209,32 @@ class ServicePlaylist extends ChangeNotifier {
     _currentItemIndex = 0;
     _currentSlideIndex = 0;
     notifyListeners();
+  }
+
+  /// Replaces the name and all items in one notification (used when loading
+  /// a saved service plan).
+  void replaceWith(String name, List<PlaylistItem> items) {
+    _name = name;
+    _items
+      ..clear()
+      ..addAll(items);
+    _currentItemIndex = 0;
+    _currentSlideIndex = 0;
+    notifyListeners();
+  }
+
+  Map<String, dynamic> toJson() => {
+        'name': _name,
+        'items': _items.map((i) => i.toJson()).toList(),
+      };
+
+  /// Loads items from [json] into this playlist, replacing current content.
+  void loadFromJson(Map<String, dynamic> json) {
+    replaceWith(
+      json['name'] as String? ?? _name,
+      (json['items'] as List<dynamic>? ?? const [])
+          .map((i) => PlaylistItem.fromJson(i as Map<String, dynamic>))
+          .toList(),
+    );
   }
 }
