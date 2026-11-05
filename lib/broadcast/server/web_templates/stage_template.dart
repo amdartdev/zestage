@@ -66,6 +66,69 @@ class StageWebTemplate {
       color: #4BE277;
       letter-spacing: 1px;
     }
+    .timer-badge {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: #1E293B;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 6px 14px;
+    }
+    .timer-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1.2px;
+      color: #94A3B8;
+      text-transform: uppercase;
+    }
+    .timer-value {
+      font-family: monospace;
+      font-size: 24px;
+      font-weight: 700;
+      color: #4BE277;
+      letter-spacing: 1px;
+    }
+    .timer-value.warning {
+      color: #F59E0B;
+    }
+    .timer-value.critical {
+      color: #EF4444;
+      animation: pulse 1s infinite;
+    }
+    .timer-value.overtime {
+      color: #FFFFFF;
+      background: #EF4444;
+      padding: 2px 8px;
+      border-radius: 4px;
+      animation: pulse 0.8s infinite;
+    }
+    .speaker-notes-card {
+      background: #111827;
+      border: 1px solid #1F2937;
+      border-left: 4px solid #4BE277;
+      border-radius: 8px;
+      padding: 14px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 14px;
+    }
+    .notes-header {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1.2px;
+      color: #4BE277;
+      text-transform: uppercase;
+    }
+    .speaker-notes-body {
+      font-size: 18px;
+      line-height: 1.4;
+      color: #F3F4F6;
+      white-space: pre-wrap;
+      max-height: 120px;
+      overflow-y: auto;
+    }
     /* Alert Banner */
     .alert-banner {
       display: none;
@@ -205,7 +268,13 @@ class StageWebTemplate {
         <div id="statusDot" class="status-dot"></div>
         <div class="stage-title">CONFIDENCE DISPLAY</div>
       </div>
-      <div id="clock" class="live-clock">--:--:--</div>
+      <div style="display: flex; align-items: center; gap: 16px;">
+        <div id="timerContainer" class="timer-badge">
+          <span id="timerLabel" class="timer-label">SERMON</span>
+          <span id="stageTimer" class="timer-value">30:00</span>
+        </div>
+        <div id="clock" class="live-clock">--:--:--</div>
+      </div>
     </div>
 
     <!-- Alert Banner -->
@@ -220,6 +289,10 @@ class StageWebTemplate {
           <div id="currentHeader" class="slide-header">READY</div>
         </div>
         <div id="currentBody" class="slide-body">No Slide Projected</div>
+        <div id="speakerNotesCard" class="speaker-notes-card" style="display: none;">
+          <div class="notes-header">SPEAKER NOTES (PRIVATE)</div>
+          <div id="speakerNotesBody" class="speaker-notes-body"></div>
+        </div>
         <div id="currentFooter" class="slide-footer">Zestage Studio</div>
       </div>
 
@@ -238,11 +311,15 @@ class StageWebTemplate {
   <script>
     const statusDot = document.getElementById('statusDot');
     const clock = document.getElementById('clock');
+    const timerLabel = document.getElementById('timerLabel');
+    const stageTimer = document.getElementById('stageTimer');
     const alertBanner = document.getElementById('alertBanner');
     const currentCard = document.getElementById('currentCard');
     const currentHeader = document.getElementById('currentHeader');
     const currentBody = document.getElementById('currentBody');
     const currentFooter = document.getElementById('currentFooter');
+    const speakerNotesCard = document.getElementById('speakerNotesCard');
+    const speakerNotesBody = document.getElementById('speakerNotesBody');
     const nextHeader = document.getElementById('nextHeader');
     const nextBody = document.getElementById('nextBody');
 
@@ -257,6 +334,30 @@ class StageWebTemplate {
     setInterval(updateClock, 1000);
     updateClock();
 
+    function formatSeconds(sec) {
+      const isNegative = sec < 0;
+      const absSec = Math.abs(sec);
+      const m = Math.floor(absSec / 60);
+      const s = absSec % 60;
+      const formatted = String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+      return isNegative ? '-' + formatted : formatted;
+    }
+
+    function updateTimer(timer) {
+      if (!timer) return;
+      timerLabel.textContent = timer.label || 'TIMER';
+      stageTimer.textContent = formatSeconds(timer.remainingSeconds);
+
+      stageTimer.className = 'timer-value';
+      if (timer.remainingSeconds <= 0) {
+        stageTimer.classList.add('overtime');
+      } else if (timer.remainingSeconds <= (timer.criticalThresholdSeconds || 60)) {
+        stageTimer.classList.add('critical');
+      } else if (timer.remainingSeconds <= (timer.warningThresholdSeconds || 300)) {
+        stageTimer.classList.add('warning');
+      }
+    }
+
     function escapeHtml(s) {
       return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
@@ -270,6 +371,10 @@ class StageWebTemplate {
 
     function updateState(packet) {
       if (!packet) return;
+
+      if (packet.timer) {
+        updateTimer(packet.timer);
+      }
 
       if (packet.alert) {
         alertBanner.textContent = packet.alert;
@@ -290,10 +395,18 @@ class StageWebTemplate {
         currentHeader.textContent = packet.slide.header || 'ZESTAGE WORSHIP';
         currentBody.innerHTML = formatTextWithChords(packet.slide.body);
         currentFooter.textContent = packet.slide.footer || '';
+
+        if (packet.slide.speakerNotes && packet.slide.speakerNotes.trim().length > 0) {
+          speakerNotesBody.textContent = packet.slide.speakerNotes;
+          speakerNotesCard.style.display = 'flex';
+        } else {
+          speakerNotesCard.style.display = 'none';
+        }
       } else {
         currentHeader.textContent = 'STAGE READY';
         currentBody.textContent = 'Waiting for cue...';
         currentFooter.textContent = '';
+        speakerNotesCard.style.display = 'none';
       }
 
       if (packet.nextSlide) {
@@ -319,7 +432,9 @@ class StageWebTemplate {
           const rawType = (packet.type || '').toUpperCase();
           const normalized = rawType.replace(/_/g, '');
 
-          if (rawType === 'SLIDE_UPDATE' || normalized === 'SLIDEUPDATE' || rawType === 'ALERT') {
+          if (rawType === 'TIMER_UPDATE' || normalized === 'TIMERUPDATE') {
+            updateTimer(packet.timer);
+          } else if (rawType === 'SLIDE_UPDATE' || normalized === 'SLIDEUPDATE' || rawType === 'ALERT') {
             updateState(packet);
           }
         } catch (e) {

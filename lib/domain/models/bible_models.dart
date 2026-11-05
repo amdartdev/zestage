@@ -150,8 +150,8 @@ class BibleVerseItem {
   final String text;
 
   const BibleVerseItem({
-    required this.id,
-    required this.translationId,
+    this.id = '',
+    this.translationId = '',
     required this.translationAbbrev,
     required this.bookNumber,
     required this.bookName,

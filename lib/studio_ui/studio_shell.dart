@@ -19,7 +19,7 @@ import '../domain/models/verse_annotation.dart';
 
 import 'components/canvas/sanctuary_preview_canvas.dart';
 import 'components/canvas/workspace_header.dart';
-import 'components/common/custom_slide_dialog.dart';
+import 'components/slide_studio/slide_studio_modal.dart';
 import 'components/common/import_archive_dialog.dart';
 import 'components/library/bible_translations_dialog.dart';
 import 'components/library/content_library_panel.dart';
@@ -659,8 +659,45 @@ class _StudioShellState extends State<StudioShell> {
     final item = _currentPlaylistItem;
     if (item == null || item.slides.isEmpty) return;
 
+    final currentSlide = _currentSlide;
+    // Handle progressive bullet reveal within current slide
+    if (currentSlide != null &&
+        (currentSlide.isProgressiveReveal || currentSlide.visibleStep > 0) &&
+        currentSlide.hasBullets) {
+      if (delta > 0 && currentSlide.visibleStep < currentSlide.totalSteps) {
+        final updatedSlide = currentSlide.copyWith(
+          visibleStep: currentSlide.visibleStep + 1,
+        );
+        _updateSlideAtIndex(_activeSlideIndex, updatedSlide);
+        widget.hub.projectSlide(
+          updatedSlide,
+          nextSlide: _computeNextSlide(_activeItemIndex, _activeSlideIndex),
+        );
+        setState(() {});
+        return;
+      } else if (delta < 0 && currentSlide.visibleStep > 1) {
+        final updatedSlide = currentSlide.copyWith(
+          visibleStep: currentSlide.visibleStep - 1,
+        );
+        _updateSlideAtIndex(_activeSlideIndex, updatedSlide);
+        widget.hub.projectSlide(
+          updatedSlide,
+          nextSlide: _computeNextSlide(_activeItemIndex, _activeSlideIndex),
+        );
+        setState(() {});
+        return;
+      }
+    }
+
     final targetIndex = _activeSlideIndex + delta;
     if (targetIndex >= 0 && targetIndex < item.slides.length) {
+      final targetSlide = item.slides[targetIndex];
+      if (targetSlide.isProgressiveReveal && targetSlide.hasBullets) {
+        final preparedSlide = targetSlide.copyWith(
+          visibleStep: delta > 0 ? 1 : targetSlide.totalSteps,
+        );
+        _updateSlideAtIndex(targetIndex, preparedSlide);
+      }
       _selectSlide(targetIndex);
     } else if (_standalonePreviewItem == null) {
       if (targetIndex >= item.slides.length &&
@@ -819,9 +856,11 @@ class _StudioShellState extends State<StudioShell> {
   }
 
   void _showCreateCustomSlideDialog() {
-    CustomSlideDialog.show(
+    SlideStudioModal.show(
       context: context,
-      onSlideCreated: (item) {
+      repository: widget.repository,
+      bibleService: widget.repository.bibleService,
+      onSaveToService: (item) {
         _playlist.addItem(item);
         final newIdx = _playlist.items.length - 1;
         _selectPlaylistItem(newIdx);

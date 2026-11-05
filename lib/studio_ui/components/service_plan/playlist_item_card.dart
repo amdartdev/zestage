@@ -79,6 +79,8 @@ class _PlaylistItemCardState extends State<PlaylistItemCard> {
         return Icons.slideshow_rounded;
       case SlideCategory.section:
         return Icons.view_agenda_outlined;
+      case SlideCategory.presentation:
+        return Icons.co_present_rounded;
     }
   }
 

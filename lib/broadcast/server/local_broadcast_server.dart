@@ -146,6 +146,7 @@ class LocalBroadcastServer {
     ProjectionSlide? nextSlide,
     BroadcastTypographySpec? typography,
     OutputLayoutConfig? layout,
+    StageTimerState? timer,
   }) {
     _sequence++;
     final packet = LiveBroadcastPacket.slideUpdate(
@@ -155,6 +156,7 @@ class LocalBroadcastServer {
       nextSlide: nextSlide,
       typography: typography,
       layout: layout,
+      timer: timer,
     );
     _lastPacket = packet;
     _sendToAll(packet.toJsonString());
@@ -204,6 +206,18 @@ class LocalBroadcastServer {
       message: alertMessage,
       screenState: state,
     );
+    _sendToAll(packet.toJsonString());
+  }
+
+  /// Broadcasts a segment countdown timer update to all connected stage displays.
+  void broadcastTimer(StageTimerState timer) {
+    _sequence++;
+    final packet = LiveBroadcastPacket.timerUpdate(
+      sequence: _sequence,
+      timer: timer,
+      screenState: _lastPacket?.screenState ?? ScreenDisplayState.displayed,
+    );
+    _lastPacket = packet;
     _sendToAll(packet.toJsonString());
   }
 

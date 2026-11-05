@@ -23,6 +23,7 @@ class VirtualSlideCanvas extends StatelessWidget {
   final BroadcastTypographySpec typography;
   final BackgroundSpec? backgroundOverride;
   final OutputLayoutConfig? layoutConfig;
+  OutputLayoutConfig? get layout => layoutConfig;
 
   const VirtualSlideCanvas({
     super.key,
@@ -32,8 +33,9 @@ class VirtualSlideCanvas extends StatelessWidget {
     this.isEcoMode = false,
     this.typography = const BroadcastTypographySpec(),
     this.backgroundOverride,
-    this.layoutConfig,
-  });
+    OutputLayoutConfig? layoutConfig,
+    OutputLayoutConfig? layout,
+  }) : layoutConfig = layoutConfig ?? layout;
 
   @override
   Widget build(BuildContext context) {
@@ -47,10 +49,15 @@ class VirtualSlideCanvas extends StatelessWidget {
             ? OutputLayoutConfig.defaultOverlay
             : OutputLayoutConfig.standard);
 
-    final hasSlideContent = slide != null && slide!.body.trim().isNotEmpty;
-    final cleanText = hasSlideContent
+    final hasSlideContent = slide != null &&
+        (slide!.body.trim().isNotEmpty ||
+            slide!.header.trim().isNotEmpty ||
+            slide!.bullets.isNotEmpty);
+    final cleanText = (slide != null && slide!.body.trim().isNotEmpty)
         ? ChordParser.stripChords(slide!.body)
-        : 'Standby';
+        : (slide != null && slide!.bullets.isNotEmpty
+            ? slide!.bullets.join('\n')
+            : (hasSlideContent ? '' : 'Standby'));
     final headerText = hasSlideContent && slide!.header.trim().isNotEmpty
         ? slide!.header.trim()
         : (hasSlideContent ? '' : 'NO SLIDE CUED');
@@ -156,6 +163,21 @@ class VirtualSlideCanvas extends StatelessWidget {
                           ],
                         ),
                       ),
+                      if (slide?.subHeader != null &&
+                          slide!.subHeader!.isNotEmpty) ...[
+                        SizedBox(height: 3 * scaleFactor),
+                        Text(
+                          slide!.subHeader!,
+                          textAlign: spec.alignment,
+                          style: TextStyle(
+                            fontFamily: typography.fontFamily,
+                            fontSize: (titleFontSize * 0.7)
+                                .clamp(7.0 * scaleFactor, 24.0 * scaleFactor),
+                            fontWeight: FontWeight.w400,
+                            color: Colors.white70,
+                          ),
+                        ),
+                      ],
                       if (spec.showAccentBar) ...[
                         SizedBox(height: 4 * scaleFactor),
                         Container(
@@ -182,16 +204,167 @@ class VirtualSlideCanvas extends StatelessWidget {
 
               case SlideElement.body:
                 final spec = effectiveLayout.bodySpec;
-                if (!spec.visible || cleanText.isEmpty) break;
+                if (!spec.visible) break;
+                if (slide?.template == SlideTemplate.blankCanvas) break;
+
+                Widget bodyContent;
+                if (slide != null && slide!.hasBullets) {
+                  final bullets = slide!.bullets;
+                  final isProgressive =
+                      slide!.isProgressiveReveal && slide!.visibleStep > 0;
+                  final visibleCount = isProgressive
+                      ? slide!.visibleStep.clamp(1, bullets.length)
+                      : bullets.length;
+
+                  bodyContent = Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: _crossAxisFromAlign(spec.alignment),
+                    children: [
+                      for (var idx = 0; idx < visibleCount; idx++) ...[
+                        Builder(builder: (context) {
+                          final isCurrent =
+                              isProgressive && (idx == visibleCount - 1);
+                          final opacity =
+                              isProgressive ? (isCurrent ? 1.0 : 0.35) : 1.0;
+                          return Opacity(
+                            opacity: opacity,
+                            child: Padding(
+                              padding: EdgeInsets.symmetric(
+                                  vertical: 3.0 * scaleFactor),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    '• ',
+                                    style: TextStyle(
+                                      fontFamily: typography.fontFamily,
+                                      fontSize: baseBodyFontSize,
+                                      fontWeight: FontWeight.bold,
+                                      color:
+                                          isCurrent ? colors.lime : Colors.white,
+                                    ),
+                                  ),
+                                  Flexible(
+                                    child: Text(
+                                      bullets[idx],
+                                      style: TextStyle(
+                                        fontFamily: typography.fontFamily,
+                                        fontSize: baseBodyFontSize,
+                                        fontWeight: isCurrent
+                                            ? FontWeight.w600
+                                            : FontWeight.w400,
+                                        color: Colors.white,
+                                        height: 1.25,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }),
+                      ],
+                    ],
+                  );
+                } else if (slide != null &&
+                    slide!.template == SlideTemplate.twoColumn &&
+                    slide!.secondaryBody != null &&
+                    slide!.secondaryBody!.isNotEmpty) {
+                  bodyContent = Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          cleanText,
+                          textAlign: TextAlign.left,
+                          style: TextStyle(
+                            fontFamily: typography.fontFamily,
+                            fontSize: baseBodyFontSize * 0.9,
+                            color: Colors.white,
+                            height: 1.25,
+                          ),
+                        ),
+                      ),
+                      SizedBox(width: 20 * scaleFactor),
+                      Container(
+                        width: 1.5 * scaleFactor,
+                        height: 80 * scaleFactor,
+                        color: Colors.white24,
+                      ),
+                      SizedBox(width: 20 * scaleFactor),
+                      Flexible(
+                        child: Text(
+                          slide!.secondaryBody!,
+                          textAlign: TextAlign.left,
+                          style: TextStyle(
+                            fontFamily: typography.fontFamily,
+                            fontSize: baseBodyFontSize * 0.9,
+                            color: Colors.white70,
+                            height: 1.25,
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                } else if (slide != null &&
+                    slide!.template == SlideTemplate.keyQuote) {
+                  bodyContent = Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '“$cleanText”',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: typography.fontFamily,
+                          fontSize: baseBodyFontSize * 1.15,
+                          fontStyle: FontStyle.italic,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                          height: 1.3,
+                        ),
+                      ),
+                    ],
+                  );
+                } else if (slide != null &&
+                    slide!.template == SlideTemplate.scriptureCallout) {
+                  bodyContent = Container(
+                    decoration: BoxDecoration(
+                      border: Border(
+                        left: BorderSide(
+                          color: colors.lime,
+                          width: 3.5 * scaleFactor,
+                        ),
+                      ),
+                    ),
+                    padding: EdgeInsets.only(left: 14 * scaleFactor),
+                    child: Text(
+                      '“$cleanText”',
+                      textAlign: TextAlign.left,
+                      style: TextStyle(
+                        fontFamily: typography.fontFamily,
+                        fontSize: baseBodyFontSize * 1.05,
+                        fontStyle: FontStyle.italic,
+                        color: Colors.white.withValues(alpha: 0.95),
+                        height: 1.3,
+                      ),
+                    ),
+                  );
+                } else {
+                  if (cleanText.isEmpty) break;
+                  bodyContent = Text.rich(
+                    TextSpan(children: textSpans),
+                    textAlign: spec.alignment,
+                  );
+                }
+
                 elementWidgets.add(
                   Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: _crossAxisFromAlign(spec.alignment),
                     children: [
-                      Text.rich(
-                        TextSpan(children: textSpans),
-                        textAlign: spec.alignment,
-                      ),
+                      bodyContent,
                       if (spec.showAccentBar) ...[
                         SizedBox(height: 6 * scaleFactor),
                         Container(

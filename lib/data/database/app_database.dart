@@ -9,6 +9,8 @@ import 'package:sqlite3/sqlite3.dart';
 import '../../core/config/app_branding.dart';
 import '../../domain/models/bible_models.dart';
 import '../../domain/models/custom_shader_spec.dart';
+import '../../domain/models/presentation_deck.dart';
+import '../../domain/models/projection_slide.dart';
 import '../../domain/models/service_playlist.dart';
 import '../../domain/models/service_plan.dart';
 import '../../domain/models/song_models.dart';
@@ -242,6 +244,29 @@ class AppDatabase {
 
       CREATE INDEX IF NOT EXISTS idx_service_plan_items_plan
           ON service_plan_items(plan_id, sequence_index);
+
+      -- Saved Presentation Decks (Milestone 10)
+      CREATE TABLE IF NOT EXISTS presentations (
+          id TEXT PRIMARY KEY,
+          title TEXT NOT NULL,
+          speaker TEXT NOT NULL DEFAULT '',
+          description TEXT NOT NULL DEFAULT '',
+          tags TEXT NOT NULL DEFAULT '',
+          default_background_json TEXT,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS presentation_slides (
+          id TEXT NOT NULL,
+          presentation_id TEXT NOT NULL REFERENCES presentations(id) ON DELETE CASCADE,
+          sequence_index INTEGER NOT NULL,
+          payload_json TEXT NOT NULL,
+          PRIMARY KEY (presentation_id, sequence_index)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_presentation_slides_deck
+          ON presentation_slides(presentation_id, sequence_index);
     ''');
   }
 
@@ -917,6 +942,207 @@ class AppDatabase {
     _db.execute('DELETE FROM service_plan_items WHERE plan_id = ?;', [id]);
     _db.execute('DELETE FROM service_plans WHERE id = ?;', [id]);
   }
+
+  void upsertPresentation(PresentationDeck deck) {
+    _db.execute('BEGIN;');
+    try {
+      _db.execute(
+        '''
+        INSERT INTO presentations (id, title, speaker, description, tags, default_background_json, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          title = excluded.title,
+          speaker = excluded.speaker,
+          description = excluded.description,
+          tags = excluded.tags,
+          default_background_json = excluded.default_background_json,
+          updated_at = excluded.updated_at;
+        ''',
+        [
+          deck.id,
+          deck.title,
+          deck.speaker,
+          deck.description,
+          jsonEncode(deck.tags),
+          deck.defaultBackground != null
+              ? jsonEncode(deck.defaultBackground!.toJson())
+              : null,
+          deck.createdAt.millisecondsSinceEpoch,
+          deck.updatedAt.millisecondsSinceEpoch,
+        ],
+      );
+
+      _db.execute(
+        'DELETE FROM presentation_slides WHERE presentation_id = ?;',
+        [deck.id],
+      );
+
+      final stmt = _db.prepare(
+        '''
+        INSERT INTO presentation_slides (id, presentation_id, sequence_index, payload_json)
+        VALUES (?, ?, ?, ?);
+        ''',
+      );
+      try {
+        for (var i = 0; i < deck.slides.length; i++) {
+          final slide = deck.slides[i];
+          stmt.execute([
+            slide.id,
+            deck.id,
+            i,
+            jsonEncode(slide.toJson()),
+          ]);
+        }
+      } finally {
+        stmt.close();
+      }
+      _db.execute('COMMIT;');
+    } catch (_) {
+      _db.execute('ROLLBACK;');
+      rethrow;
+    }
+  }
+
+  List<PresentationSummary> listPresentations({String? query}) {
+    final sql = (query != null && query.trim().isNotEmpty)
+        ? '''
+          SELECT p.id, p.title, p.speaker, p.description, p.tags, p.updated_at,
+                 (SELECT COUNT(*) FROM presentation_slides s WHERE s.presentation_id = p.id) AS slide_count
+          FROM presentations p
+          WHERE p.title LIKE ? OR p.speaker LIKE ? OR p.tags LIKE ?
+          ORDER BY p.updated_at DESC;
+          '''
+        : '''
+          SELECT p.id, p.title, p.speaker, p.description, p.tags, p.updated_at,
+                 (SELECT COUNT(*) FROM presentation_slides s WHERE s.presentation_id = p.id) AS slide_count
+          FROM presentations p
+          ORDER BY p.updated_at DESC;
+          ''';
+
+    final params = (query != null && query.trim().isNotEmpty)
+        ? ['%$query%', '%$query%', '%$query%']
+        : const <Object?>[];
+
+    final rows = _db.select(sql, params);
+    return rows.map((r) {
+      List<String> tagsList = const [];
+      try {
+        tagsList = (jsonDecode(r['tags'] as String? ?? '[]') as List<dynamic>)
+            .map((e) => e.toString())
+            .toList();
+      } catch (_) {}
+
+      return PresentationSummary(
+        id: r['id'] as String,
+        title: r['title'] as String,
+        speaker: r['speaker'] as String? ?? '',
+        description: r['description'] as String? ?? '',
+        tags: tagsList,
+        slideCount: r['slide_count'] as int,
+        updatedAt: DateTime.fromMillisecondsSinceEpoch(r['updated_at'] as int),
+      );
+    }).toList();
+  }
+
+  PresentationDeck? getPresentationById(String id) {
+    final rows = _db.select(
+      '''
+      SELECT id, title, speaker, description, tags, default_background_json, created_at, updated_at
+      FROM presentations WHERE id = ? LIMIT 1;
+      ''',
+      [id],
+    );
+    if (rows.isEmpty) return null;
+    final r = rows.first;
+
+    final slideRows = _db.select(
+      '''
+      SELECT payload_json FROM presentation_slides
+      WHERE presentation_id = ? ORDER BY sequence_index ASC;
+      ''',
+      [id],
+    );
+
+    List<String> tagsList = const [];
+    try {
+      tagsList = (jsonDecode(r['tags'] as String? ?? '[]') as List<dynamic>)
+          .map((e) => e.toString())
+          .toList();
+    } catch (_) {}
+
+    BackgroundSpec? defaultBg;
+    if (r['default_background_json'] != null) {
+      try {
+        defaultBg = BackgroundSpec.fromJson(
+          jsonDecode(r['default_background_json'] as String)
+              as Map<String, dynamic>,
+        );
+      } catch (_) {}
+    }
+
+    return PresentationDeck(
+      id: r['id'] as String,
+      title: r['title'] as String,
+      speaker: r['speaker'] as String? ?? '',
+      description: r['description'] as String? ?? '',
+      tags: tagsList,
+      slides: slideRows.map((sr) {
+        try {
+          return ProjectionSlide.fromJson(
+            jsonDecode(sr['payload_json'] as String) as Map<String, dynamic>,
+          );
+        } catch (_) {
+          return null;
+        }
+      }).whereType<ProjectionSlide>().toList(),
+      defaultBackground: defaultBg,
+      createdAt: DateTime.fromMillisecondsSinceEpoch(r['created_at'] as int),
+      updatedAt: DateTime.fromMillisecondsSinceEpoch(r['updated_at'] as int),
+    );
+  }
+
+  void deletePresentation(String id) {
+    _db.execute(
+      'DELETE FROM presentation_slides WHERE presentation_id = ?;',
+      [id],
+    );
+    _db.execute('DELETE FROM presentations WHERE id = ?;', [id]);
+  }
+
+  PresentationDeck? duplicatePresentation(String id, {String? title}) {
+    final source = getPresentationById(id);
+    if (source == null) return null;
+    final now = DateTime.now();
+    final copy = source.copyWith(
+      id: 'deck_${now.microsecondsSinceEpoch}',
+      title: title ?? '${source.title} (Copy)',
+      createdAt: now,
+      updatedAt: now,
+    );
+    upsertPresentation(copy);
+    return copy;
+  }
+}
+
+/// Summary row for saved Presentation Decks in the Library.
+class PresentationSummary {
+  final String id;
+  final String title;
+  final String speaker;
+  final String description;
+  final List<String> tags;
+  final int slideCount;
+  final DateTime updatedAt;
+
+  const PresentationSummary({
+    required this.id,
+    required this.title,
+    this.speaker = '',
+    this.description = '',
+    this.tags = const [],
+    required this.slideCount,
+    required this.updatedAt,
+  });
 }
 
 /// Summary row for the Service Plan manager list.
@@ -989,4 +1215,18 @@ class LibraryRepository {
     database.upsertServicePlan(copy);
     return copy;
   }
+
+  void savePresentation(PresentationDeck deck) =>
+      database.upsertPresentation(deck);
+
+  List<PresentationSummary> listPresentations({String? query}) =>
+      database.listPresentations(query: query);
+
+  PresentationDeck? loadPresentation(String id) =>
+      database.getPresentationById(id);
+
+  void deletePresentation(String id) => database.deletePresentation(id);
+
+  PresentationDeck? duplicatePresentation(String id, {String? title}) =>
+      database.duplicatePresentation(id, title: title);
 }

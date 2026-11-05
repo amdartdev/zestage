@@ -162,6 +162,9 @@ class OutputLayoutConfig {
   /// Standard projection layout (Title top with accent line, Body centered, Footer bottom).
   static const OutputLayoutConfig standard = OutputLayoutConfig();
 
+  /// Standard 16:9 widescreen layout alias.
+  static const OutputLayoutConfig widescreen16x9 = standard;
+
   /// Worship Lyrics Centered (Body center stage, subtle Title top, Footer bottom).
   static const OutputLayoutConfig lyricsCentered = OutputLayoutConfig(
     id: 'lyrics_centered',

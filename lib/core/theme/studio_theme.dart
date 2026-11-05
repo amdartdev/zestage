@@ -137,6 +137,8 @@ abstract final class StudioLightColors {
 }
 
 /// Unified reactive palette contract provided via [ThemeExtension].
+typedef StudioThemeColors = StudioPalette;
+
 @immutable
 class StudioPalette extends ThemeExtension<StudioPalette> {
   final Brightness brightness;

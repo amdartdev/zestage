@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../domain/models/output_layout_config.dart';
 import '../domain/models/projection_slide.dart';
 import '../domain/models/verse_annotation.dart';
+import 'models/broadcast_packet.dart';
 import 'ndi/ndi_sender_service.dart';
 import 'server/local_broadcast_server.dart';
 
@@ -17,6 +19,8 @@ class BroadcastTypographySpec {
   final bool isStrikethrough;
   final TextAlign textAlign;
   final Color? customTextColor;
+
+  static const sanctuaryDefault = BroadcastTypographySpec();
 
   const BroadcastTypographySpec({
     this.fontFamily = 'Cormorant Garamond',
@@ -122,6 +126,8 @@ class BroadcastHub extends ChangeNotifier {
   bool _ndiOutputEnabled = false;
   bool _obsServerEnabled = true;
   bool _lowSpecEcoMode = false;
+  StageTimerState _timerState = const StageTimerState();
+  Timer? _countdownTimer;
   final LocalBroadcastServer _server;
   final NdiSenderService _ndiSender;
 
@@ -188,6 +194,7 @@ class BroadcastHub extends ChangeNotifier {
         nextSlide: _nextSlide,
         typography: _typography,
         layout: _overlayLayout,
+        timer: _timerState,
       );
     }
   }
@@ -427,8 +434,93 @@ class BroadcastHub extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Current synchronized state of the segment countdown timer.
+  StageTimerState get timerState => _timerState;
+
+  /// Starts or resumes the segment countdown timer with 1-second periodic updates.
+  void startTimer() {
+    if (_timerState.isRunning) return;
+    _timerState = _timerState.copyWith(isRunning: true);
+    _countdownTimer?.cancel();
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      _timerState = _timerState.copyWith(
+        remainingSeconds: _timerState.remainingSeconds - 1,
+      );
+      _broadcastTimer();
+      notifyListeners();
+    });
+    _broadcastTimer();
+    notifyListeners();
+  }
+
+  /// Pauses the running segment countdown timer.
+  void pauseTimer() {
+    if (!_timerState.isRunning) return;
+    _countdownTimer?.cancel();
+    _countdownTimer = null;
+    _timerState = _timerState.copyWith(isRunning: false);
+    _broadcastTimer();
+    notifyListeners();
+  }
+
+  /// Resets the countdown timer back to its total duration or an optional [seconds] target.
+  void resetTimer({int? seconds}) {
+    _countdownTimer?.cancel();
+    _countdownTimer = null;
+    final target = seconds ?? _timerState.totalSeconds;
+    _timerState = _timerState.copyWith(
+      totalSeconds: target,
+      remainingSeconds: target,
+      isRunning: false,
+    );
+    _broadcastTimer();
+    notifyListeners();
+  }
+
+  /// Sets one of the standard segment timer presets (e.g. 15m, 20m, 30m, 45m).
+  void setTimerPreset(int minutes, {String label = 'Sermon'}) {
+    _countdownTimer?.cancel();
+    _countdownTimer = null;
+    final totalSec = minutes * 60;
+    _timerState = StageTimerState(
+      label: label,
+      totalSeconds: totalSec,
+      remainingSeconds: totalSec,
+      isRunning: false,
+    );
+    _broadcastTimer();
+    notifyListeners();
+  }
+
+  /// Increments or decrements remaining timer seconds by [deltaSeconds].
+  void adjustTimer(int deltaSeconds) {
+    _timerState = _timerState.copyWith(
+      remainingSeconds: _timerState.remainingSeconds + deltaSeconds,
+    );
+    _broadcastTimer();
+    notifyListeners();
+  }
+
+  /// Replaces timer state directly.
+  void setTimerState(StageTimerState newState) {
+    _timerState = newState;
+    if (!newState.isRunning) {
+      _countdownTimer?.cancel();
+      _countdownTimer = null;
+    }
+    _broadcastTimer();
+    notifyListeners();
+  }
+
+  void _broadcastTimer() {
+    if (_server.isRunning) {
+      _server.broadcastTimer(_timerState);
+    }
+  }
+
   @override
   void dispose() {
+    _countdownTimer?.cancel();
     _server.stop();
     _ndiSender.dispose();
     super.dispose();

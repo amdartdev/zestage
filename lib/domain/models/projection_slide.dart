@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
+export 'slide_template.dart';
+import 'slide_template.dart';
 import 'verse_annotation.dart';
 
 /// Category of the currently projected slide.
-enum SlideCategory { bible, song, announcement, custom, section }
+enum SlideCategory { bible, song, announcement, custom, section, presentation }
 
 /// Live projector output state (controls panic states like Blackout, Clear Text, Freeze).
 enum ScreenDisplayState {
@@ -190,9 +192,17 @@ class BackgroundSpec {
 class ProjectionSlide {
   final String id;
   final SlideCategory category;
+  final SlideTemplate template;
   final String header;
+  final String? subHeader;
   final String body;
+  final String? secondaryBody;
   final String footer;
+  final String speakerNotes;
+  final List<String> bullets;
+  final int visibleStep;
+  final int totalSteps;
+  final bool isProgressiveReveal;
   final int? verseNumber;
   final String? stanzaTag;
   final bool showChords;
@@ -203,9 +213,17 @@ class ProjectionSlide {
   const ProjectionSlide({
     required this.id,
     required this.category,
+    this.template = SlideTemplate.titleSubtitle,
     required this.header,
+    this.subHeader,
     required this.body,
+    this.secondaryBody,
     required this.footer,
+    this.speakerNotes = '',
+    this.bullets = const [],
+    this.visibleStep = 0,
+    this.totalSteps = 0,
+    this.isProgressiveReveal = false,
     this.verseNumber,
     this.stanzaTag,
     this.showChords = false,
@@ -214,12 +232,26 @@ class ProjectionSlide {
     this.background = BackgroundSpec.shaderAurora,
   });
 
+  bool get hasBullets => bullets.isNotEmpty;
+  bool get isProgressiveRevealActive =>
+      isProgressiveReveal && totalSteps > 0 && visibleStep < totalSteps;
+  bool get isFullyRevealed =>
+      !isProgressiveReveal || totalSteps == 0 || visibleStep >= totalSteps;
+
   ProjectionSlide copyWith({
     String? id,
     SlideCategory? category,
+    SlideTemplate? template,
     String? header,
+    String? subHeader,
     String? body,
+    String? secondaryBody,
     String? footer,
+    String? speakerNotes,
+    List<String>? bullets,
+    int? visibleStep,
+    int? totalSteps,
+    bool? isProgressiveReveal,
     int? verseNumber,
     String? stanzaTag,
     bool? showChords,
@@ -230,9 +262,17 @@ class ProjectionSlide {
     return ProjectionSlide(
       id: id ?? this.id,
       category: category ?? this.category,
+      template: template ?? this.template,
       header: header ?? this.header,
+      subHeader: subHeader ?? this.subHeader,
       body: body ?? this.body,
+      secondaryBody: secondaryBody ?? this.secondaryBody,
       footer: footer ?? this.footer,
+      speakerNotes: speakerNotes ?? this.speakerNotes,
+      bullets: bullets ?? this.bullets,
+      visibleStep: visibleStep ?? this.visibleStep,
+      totalSteps: totalSteps ?? this.totalSteps,
+      isProgressiveReveal: isProgressiveReveal ?? this.isProgressiveReveal,
       verseNumber: verseNumber ?? this.verseNumber,
       stanzaTag: stanzaTag ?? this.stanzaTag,
       showChords: showChords ?? this.showChords,
@@ -246,9 +286,18 @@ class ProjectionSlide {
   Map<String, dynamic> toJson() => {
         'id': id,
         'category': category.name,
+        'template': template.id,
         'header': header,
+        if (subHeader != null && subHeader!.isNotEmpty) 'subHeader': subHeader,
         'body': body,
+        if (secondaryBody != null && secondaryBody!.isNotEmpty)
+          'secondaryBody': secondaryBody,
         'footer': footer,
+        if (speakerNotes.isNotEmpty) 'speakerNotes': speakerNotes,
+        if (bullets.isNotEmpty) 'bullets': bullets,
+        'visibleStep': visibleStep,
+        'totalSteps': totalSteps,
+        'isProgressiveReveal': isProgressiveReveal,
         if (verseNumber != null) 'verseNumber': verseNumber,
         if (stanzaTag != null) 'stanzaTag': stanzaTag,
         'showChords': showChords,
@@ -258,15 +307,41 @@ class ProjectionSlide {
       };
 
   factory ProjectionSlide.fromJson(Map<String, dynamic> json) {
+    final bulletsRaw = (json['bullets'] as List<dynamic>? ?? const [])
+        .map((e) => e.toString())
+        .toList();
+
+    final templateRaw = json['template'] as String?;
+    final template = templateRaw != null
+        ? SlideTemplate.fromId(templateRaw)
+        : (bulletsRaw.isNotEmpty
+            ? SlideTemplate.headingBullets
+            : SlideTemplate.titleSubtitle);
+
+    final totalSteps =
+        (json['totalSteps'] as num?)?.toInt() ?? bulletsRaw.length;
+    final visibleStep = (json['visibleStep'] as num?)?.toInt() ??
+        (bulletsRaw.isNotEmpty ? 1 : 0);
+    final isProgressive = (json['isProgressiveReveal'] as bool?) ??
+        (bulletsRaw.length > 1);
+
     return ProjectionSlide(
       id: json['id'] as String,
       category: SlideCategory.values.firstWhere(
         (v) => v.name == json['category'],
         orElse: () => SlideCategory.custom,
       ),
+      template: template,
       header: json['header'] as String? ?? '',
+      subHeader: json['subHeader'] as String?,
       body: json['body'] as String? ?? '',
+      secondaryBody: json['secondaryBody'] as String?,
       footer: json['footer'] as String? ?? '',
+      speakerNotes: json['speakerNotes'] as String? ?? '',
+      bullets: bulletsRaw,
+      visibleStep: visibleStep,
+      totalSteps: totalSteps,
+      isProgressiveReveal: isProgressive,
       verseNumber: json['verseNumber'] as int?,
       stanzaTag: json['stanzaTag'] as String?,
       showChords: json['showChords'] as bool? ?? false,

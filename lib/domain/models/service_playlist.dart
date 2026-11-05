@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'presentation_deck.dart';
 import 'projection_slide.dart';
 
 /// An individual item in the live Sunday Service Order / Playlist.
@@ -9,6 +10,7 @@ class PlaylistItem {
   final String title;
   final String subtitle;
   final List<ProjectionSlide> slides;
+  final String? presentationDeckId;
 
   PlaylistItem({
     required this.id,
@@ -16,6 +18,7 @@ class PlaylistItem {
     required this.title,
     required this.subtitle,
     required this.slides,
+    this.presentationDeckId,
   });
 
   static int _sectionDividerCounter = 0;
@@ -37,6 +40,20 @@ class PlaylistItem {
     );
   }
 
+  /// Factory constructor to create a playlist item from a [PresentationDeck].
+  factory PlaylistItem.fromPresentationDeck(PresentationDeck deck) {
+    return PlaylistItem(
+      id: 'pl_${deck.id}',
+      category: SlideCategory.presentation,
+      title: deck.title,
+      subtitle: deck.speaker.isNotEmpty
+          ? '${deck.speaker} • ${deck.slides.length} slides'
+          : '${deck.slides.length} slides',
+      slides: deck.slides,
+      presentationDeckId: deck.id,
+    );
+  }
+
   bool get isSectionDivider => category == SlideCategory.section;
 
   ProjectionSlide get primarySlide => slides.isNotEmpty
@@ -55,6 +72,7 @@ class PlaylistItem {
     String? title,
     String? subtitle,
     List<ProjectionSlide>? slides,
+    String? presentationDeckId,
   }) {
     return PlaylistItem(
       id: id ?? this.id,
@@ -62,6 +80,7 @@ class PlaylistItem {
       title: title ?? this.title,
       subtitle: subtitle ?? this.subtitle,
       slides: slides ?? this.slides,
+      presentationDeckId: presentationDeckId ?? this.presentationDeckId,
     );
   }
 
@@ -71,6 +90,7 @@ class PlaylistItem {
     'title': title,
     'subtitle': subtitle,
     'slides': slides.map((s) => s.toJson()).toList(),
+    if (presentationDeckId != null) 'presentationDeckId': presentationDeckId,
   };
 
   factory PlaylistItem.fromJson(Map<String, dynamic> json) {
@@ -85,6 +105,7 @@ class PlaylistItem {
       slides: (json['slides'] as List<dynamic>? ?? const [])
           .map((s) => ProjectionSlide.fromJson(s as Map<String, dynamic>))
           .toList(),
+      presentationDeckId: json['presentationDeckId'] as String?,
     );
   }
 }
@@ -159,13 +180,7 @@ class ServicePlaylist extends ChangeNotifier {
       if (slideIndex >= 0 && slideIndex < item.slides.length) {
         final newSlides = List<ProjectionSlide>.from(item.slides);
         newSlides[slideIndex] = updatedSlide;
-        _items[itemIndex] = PlaylistItem(
-          id: item.id,
-          category: item.category,
-          title: item.title,
-          subtitle: item.subtitle,
-          slides: newSlides,
-        );
+        _items[itemIndex] = item.copyWith(slides: newSlides);
         notifyListeners();
       }
     }
@@ -194,28 +209,70 @@ class ServicePlaylist extends ChangeNotifier {
     }
   }
 
-  /// Advances to the next slide or the next playlist item.
+  /// Advances to the next progressive step, next slide, or next playlist item.
   ProjectionSlide? advanceNext() {
     final item = currentItem;
     if (item == null) return null;
 
+    final current = currentSlide;
+    if (current != null &&
+        (current.isProgressiveReveal || current.visibleStep > 0) &&
+        current.hasBullets &&
+        current.visibleStep < current.totalSteps) {
+      final updated = current.copyWith(visibleStep: current.visibleStep + 1);
+      updateSlide(_currentItemIndex, _currentSlideIndex, updated);
+      return currentSlide;
+    }
+
     if (_currentSlideIndex + 1 < item.slides.length) {
       _currentSlideIndex++;
+      final next = currentSlide;
+      if (next != null &&
+          next.hasBullets &&
+          next.isProgressiveReveal &&
+          next.visibleStep == 0) {
+        updateSlide(
+          _currentItemIndex,
+          _currentSlideIndex,
+          next.copyWith(visibleStep: 1),
+        );
+      }
       notifyListeners();
       return currentSlide;
     } else if (_currentItemIndex + 1 < _items.length) {
       _currentItemIndex++;
       _currentSlideIndex = 0;
+      final next = currentSlide;
+      if (next != null &&
+          next.hasBullets &&
+          next.isProgressiveReveal &&
+          next.visibleStep == 0) {
+        updateSlide(
+          _currentItemIndex,
+          _currentSlideIndex,
+          next.copyWith(visibleStep: 1),
+        );
+      }
       notifyListeners();
       return currentSlide;
     }
     return null;
   }
 
-  /// Goes back to previous slide or previous playlist item.
+  /// Goes back to previous progressive step, previous slide, or previous playlist item.
   ProjectionSlide? advancePrevious() {
     final item = currentItem;
     if (item == null) return null;
+
+    final current = currentSlide;
+    if (current != null &&
+        (current.isProgressiveReveal || current.visibleStep > 0) &&
+        current.hasBullets &&
+        current.visibleStep > 1) {
+      final updated = current.copyWith(visibleStep: current.visibleStep - 1);
+      updateSlide(_currentItemIndex, _currentSlideIndex, updated);
+      return currentSlide;
+    }
 
     if (_currentSlideIndex > 0) {
       _currentSlideIndex--;

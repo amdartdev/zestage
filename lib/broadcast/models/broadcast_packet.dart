@@ -13,6 +13,7 @@ enum BroadcastPacketType {
   heartbeat,
   typographyUpdate,
   layoutUpdate,
+  timerUpdate,
 }
 
 /// Extension to map packet types to standardized wire protocol names.
@@ -31,6 +32,8 @@ extension BroadcastPacketTypeWire on BroadcastPacketType {
         return 'TYPOGRAPHY_UPDATE';
       case BroadcastPacketType.layoutUpdate:
         return 'LAYOUT_UPDATE';
+      case BroadcastPacketType.timerUpdate:
+        return 'TIMER_UPDATE';
     }
   }
 
@@ -60,6 +63,7 @@ class LiveBroadcastPacket {
   final String? alertMessage;
   final BroadcastTypographySpec? typography;
   final OutputLayoutConfig? layout;
+  final StageTimerState? timer;
 
   const LiveBroadcastPacket({
     required this.type,
@@ -72,6 +76,7 @@ class LiveBroadcastPacket {
     this.alertMessage,
     this.typography,
     this.layout,
+    this.timer,
   });
 
   /// Creates a [LiveBroadcastPacket] for full slide transitions.
@@ -82,6 +87,7 @@ class LiveBroadcastPacket {
     ProjectionSlide? nextSlide,
     BroadcastTypographySpec? typography,
     OutputLayoutConfig? layout,
+    StageTimerState? timer,
   }) {
     return LiveBroadcastPacket(
       type: BroadcastPacketType.slideUpdate,
@@ -93,6 +99,7 @@ class LiveBroadcastPacket {
       annotations: slide.annotations,
       typography: typography,
       layout: layout,
+      timer: timer,
     );
   }
 
@@ -156,6 +163,21 @@ class LiveBroadcastPacket {
     );
   }
 
+  /// Creates a [LiveBroadcastPacket] for segment countdown timer updates.
+  factory LiveBroadcastPacket.timerUpdate({
+    required int sequence,
+    required StageTimerState timer,
+    ScreenDisplayState screenState = ScreenDisplayState.displayed,
+  }) {
+    return LiveBroadcastPacket(
+      type: BroadcastPacketType.timerUpdate,
+      sequence: sequence,
+      timestamp: DateTime.now().millisecondsSinceEpoch,
+      screenState: screenState,
+      timer: timer,
+    );
+  }
+
   Map<String, dynamic> toJson() {
     return {
       'type': type.wireName,
@@ -168,6 +190,7 @@ class LiveBroadcastPacket {
       if (alertMessage != null) 'alert': alertMessage,
       if (typography != null) 'typography': typography!.toJson(),
       if (layout != null) 'layout': layout!.toJson(),
+      if (timer != null) 'timer': timer!.toJson(),
     };
   }
 
@@ -210,6 +233,9 @@ class LiveBroadcastPacket {
               json['layout'] as Map<String, dynamic>,
             )
           : null,
+      timer: json['timer'] != null
+          ? StageTimerState.fromJson(json['timer'] as Map<String, dynamic>)
+          : null,
     );
   }
 
@@ -217,15 +243,26 @@ class LiveBroadcastPacket {
     return {
       'id': s.id,
       'category': s.category.name.toUpperCase(),
+      'template': s.template.id,
       'header': s.header,
+      if (s.subHeader != null && s.subHeader!.isNotEmpty)
+        'subHeader': s.subHeader,
       'body': s.body,
+      if (s.secondaryBody != null && s.secondaryBody!.isNotEmpty)
+        'secondaryBody': s.secondaryBody,
       'footer': s.footer,
+      'speakerNotes': s.speakerNotes,
+      'bullets': s.bullets,
+      'visibleStep': s.visibleStep,
+      'totalSteps': s.totalSteps,
+      'isProgressiveReveal': s.isProgressiveReveal,
       if (s.verseNumber != null) 'verseNumber': s.verseNumber,
       if (s.stanzaTag != null) 'stanzaTag': s.stanzaTag,
       'showChords': s.showChords,
       'chordTransposeSemitones': s.chordTransposeSemitones,
       'background': {
         'type': s.background.type.name,
+        'presetIdOrPath': s.background.presetIdOrPath,
         'primaryColor': s.background.primaryColor.toARGB32(),
         'secondaryColor': s.background.secondaryColor.toARGB32(),
       },
@@ -239,6 +276,17 @@ class LiveBroadcastPacket {
       orElse: () => SlideCategory.custom,
     );
 
+    final bulletsRaw = (m['bullets'] as List<dynamic>? ?? const [])
+        .map((e) => e.toString())
+        .toList();
+
+    final templateRaw = m['template'] as String?;
+    final template = templateRaw != null
+        ? SlideTemplate.fromId(templateRaw)
+        : (bulletsRaw.isNotEmpty
+            ? SlideTemplate.headingBullets
+            : SlideTemplate.titleSubtitle);
+
     final bgMap = m['background'] as Map<String, dynamic>?;
     final primaryColor = bgMap?['primaryColor'] != null
         ? Color((bgMap!['primaryColor'] as num).toInt())
@@ -250,14 +298,30 @@ class LiveBroadcastPacket {
     return ProjectionSlide(
       id: m['id'] as String? ?? 'slide',
       category: category,
+      template: template,
       header: m['header'] as String? ?? '',
+      subHeader: m['subHeader'] as String?,
       body: m['body'] as String? ?? '',
+      secondaryBody: m['secondaryBody'] as String?,
       footer: m['footer'] as String? ?? '',
+      speakerNotes: m['speakerNotes'] as String? ?? '',
+      bullets: bulletsRaw,
+      visibleStep: (m['visibleStep'] as num?)?.toInt() ??
+          (bulletsRaw.isNotEmpty ? 1 : 0),
+      totalSteps: (m['totalSteps'] as num?)?.toInt() ?? bulletsRaw.length,
+      isProgressiveReveal:
+          (m['isProgressiveReveal'] as bool?) ?? (bulletsRaw.length > 1),
       verseNumber: (m['verseNumber'] as num?)?.toInt(),
       stanzaTag: m['stanzaTag'] as String?,
       showChords: m['showChords'] as bool? ?? false,
-      chordTransposeSemitones: (m['chordTransposeSemitones'] as num?)?.toInt() ?? 0,
+      chordTransposeSemitones:
+          (m['chordTransposeSemitones'] as num?)?.toInt() ?? 0,
       background: BackgroundSpec(
+        type: BackgroundType.values.firstWhere(
+          (t) => t.name == bgMap?['type'],
+          orElse: () => BackgroundType.gradient,
+        ),
+        presetIdOrPath: bgMap?['presetIdOrPath'] as String?,
         primaryColor: primaryColor,
         secondaryColor: secondaryColor,
       ),
@@ -296,4 +360,80 @@ class LiveBroadcastPacket {
       createdAt: DateTime.now(),
     );
   }
+}
+
+/// Represents the live state of a segment countdown timer synced across
+/// the Operator Console and the Stage Confidence Monitor.
+@immutable
+class StageTimerState {
+  final String label;
+  final int totalSeconds;
+  final int remainingSeconds;
+  final bool isRunning;
+  final int warningThresholdSeconds;
+  final int criticalThresholdSeconds;
+  final bool countUp;
+
+  const StageTimerState({
+    this.label = 'Sermon',
+    this.totalSeconds = 1800,
+    this.remainingSeconds = 1800,
+    this.isRunning = false,
+    this.warningThresholdSeconds = 300,
+    this.criticalThresholdSeconds = 60,
+    this.countUp = false,
+  });
+
+  bool get isWarning =>
+      remainingSeconds <= warningThresholdSeconds &&
+      remainingSeconds > criticalThresholdSeconds;
+  bool get isCritical =>
+      remainingSeconds <= criticalThresholdSeconds && remainingSeconds > 0;
+  bool get isOvertime => remainingSeconds <= 0;
+
+  StageTimerState copyWith({
+    String? label,
+    int? totalSeconds,
+    int? remainingSeconds,
+    bool? isRunning,
+    int? warningThresholdSeconds,
+    int? criticalThresholdSeconds,
+    bool? countUp,
+  }) {
+    return StageTimerState(
+      label: label ?? this.label,
+      totalSeconds: totalSeconds ?? this.totalSeconds,
+      remainingSeconds: remainingSeconds ?? this.remainingSeconds,
+      isRunning: isRunning ?? this.isRunning,
+      warningThresholdSeconds:
+          warningThresholdSeconds ?? this.warningThresholdSeconds,
+      criticalThresholdSeconds:
+          criticalThresholdSeconds ?? this.criticalThresholdSeconds,
+      countUp: countUp ?? this.countUp,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'label': label,
+        'totalSeconds': totalSeconds,
+        'remainingSeconds': remainingSeconds,
+        'isRunning': isRunning,
+        'warningThresholdSeconds': warningThresholdSeconds,
+        'criticalThresholdSeconds': criticalThresholdSeconds,
+        'isOvertime': isOvertime,
+        'countUp': countUp,
+      };
+
+  factory StageTimerState.fromJson(Map<String, dynamic> json) =>
+      StageTimerState(
+        label: json['label'] as String? ?? 'Sermon',
+        totalSeconds: (json['totalSeconds'] as num?)?.toInt() ?? 1800,
+        remainingSeconds: (json['remainingSeconds'] as num?)?.toInt() ?? 1800,
+        isRunning: json['isRunning'] as bool? ?? false,
+        warningThresholdSeconds:
+            (json['warningThresholdSeconds'] as num?)?.toInt() ?? 300,
+        criticalThresholdSeconds:
+            (json['criticalThresholdSeconds'] as num?)?.toInt() ?? 60,
+        countUp: json['countUp'] as bool? ?? false,
+      );
 }
