@@ -10,8 +10,10 @@ import '../broadcast/projector_output_window.dart';
 import '../core/theme/studio_theme.dart';
 import '../data/database/app_database.dart';
 import '../data/database/bible_service.dart';
+import '../data/services/media_storage_service.dart';
 import '../data/services/service_plan_asset_verifier.dart';
 import '../domain/models/custom_shader_spec.dart';
+import '../domain/models/presentation_deck.dart';
 import '../domain/models/projection_slide.dart';
 import '../domain/models/service_plan.dart';
 import '../domain/models/service_playlist.dart';
@@ -23,6 +25,7 @@ import 'components/slide_studio/slide_studio_modal.dart';
 import 'components/common/import_archive_dialog.dart';
 import 'components/library/bible_translations_dialog.dart';
 import 'components/library/content_library_panel.dart';
+import 'components/media/media_manager_view.dart';
 import 'components/navigation/left_navigation_rail.dart';
 import 'components/navigation/top_header_bar.dart';
 import 'components/playback/playback_control_bar.dart';
@@ -105,6 +108,7 @@ class _StudioShellState extends State<StudioShell> {
 
   late final DisplayManager _displayManager;
   late final SettingsController _settingsController;
+  late final MediaStorageService _mediaStorageService;
 
   ProjectionSlide? get _currentSlide {
     final item = _currentPlaylistItem;
@@ -121,6 +125,7 @@ class _StudioShellState extends State<StudioShell> {
     _playlist =
         widget.playlist ?? ServicePlaylist(name: 'Sunday Morning Service');
     _bibleService = widget.bibleService ?? BibleService();
+    _mediaStorageService = MediaStorageService(repository: widget.repository);
     _displayManager = widget.displayManager ?? DisplayManager();
     _settingsController =
         widget.settingsController ??
@@ -855,11 +860,17 @@ class _StudioShellState extends State<StudioShell> {
     });
   }
 
-  void _showCreateCustomSlideDialog() {
+  void _showCreateCustomSlideDialog({String? presentationId}) {
+    PresentationDeck? initialDeck;
+    if (presentationId != null) {
+      initialDeck = widget.repository.loadPresentation(presentationId);
+    }
+
     SlideStudioModal.show(
       context: context,
       repository: widget.repository,
       bibleService: widget.repository.bibleService,
+      initialDeck: initialDeck,
       onSaveToService: (item) {
         _playlist.addItem(item);
         final newIdx = _playlist.items.length - 1;
@@ -873,7 +884,11 @@ class _StudioShellState extends State<StudioShell> {
           ),
         );
       },
-    );
+    ).then((_) {
+      if (mounted) {
+        setState(() {});
+      }
+    });
   }
 
   void _handleShareNetworkUrls() {
@@ -1003,71 +1018,99 @@ class _StudioShellState extends State<StudioShell> {
                                 LeftNavigationRail(
                                   selectedIndex: _activeRailIndex,
                                   onDestinationSelected: (idx) {
+                                    if (idx == 3) {
+                                      _openSettings();
+                                      return;
+                                    }
                                     setState(() {
                                       _activeRailIndex = idx;
                                       if (idx == 0) {
                                         _selectedLibraryTab = 0;
-                                      } else if (idx == 1) {
-                                        _selectedLibraryTab = 1;
-                                      } else if (idx == 2) {
-                                        _selectedLibraryTab = 2;
                                       }
                                     });
-                                    if (idx == 3) {
-                                      _openSettings();
-                                    }
                                   },
                                   onSettingsPressed: _openSettings,
                                 ),
 
-                                // Column 1: Content Library (280px)
-                                ContentLibraryPanel(
-                                  repository: widget.repository,
-                                  bibleService: _bibleService,
-                                  selectedTabIndex: _selectedLibraryTab,
-                                  searchQuery: _searchQuery,
-                                  searchController: _searchController,
-                                  onTabSelected: (idx) {
-                                    setState(() => _selectedLibraryTab = idx);
-                                  },
-                                  onSearchQueryChanged: (query) {
-                                    setState(() => _searchQuery = query);
-                                  },
-                                  onClearSearch: () {
-                                    setState(() => _searchQuery = '');
-                                  },
-                                  onPreviewItem: _previewLibraryItem,
-                                  activeBackground: widget.hub.activeBackground,
-                                  onSelectBackground:
-                                      _selectBroadcastBackground,
-                                  onAddItemToService: (item) {
-                                    final wasEmpty = _playlist.items.isEmpty;
-                                    _playlist.addItem(item);
-                                    if (wasEmpty &&
-                                        _standalonePreviewItem == null) {
-                                      _selectPlaylistItem(0);
-                                    } else {
-                                      setState(() {});
-                                    }
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          'Added "${item.title}" to Service Plan',
+                                if (_activeRailIndex == 2)
+                                  Expanded(
+                                    child: MediaManagerView(
+                                      hub: widget.hub,
+                                      repository: widget.repository,
+                                      mediaService: _mediaStorageService,
+                                      onAddItemToService: (item) {
+                                        final wasEmpty = _playlist.items.isEmpty;
+                                        _playlist.addItem(item);
+                                        if (wasEmpty &&
+                                            _standalonePreviewItem == null) {
+                                          _selectPlaylistItem(0);
+                                        } else {
+                                          setState(() {});
+                                        }
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                              'Added "${item.title}" to Service Plan',
+                                            ),
+                                            duration: const Duration(
+                                              milliseconds: 1500,
+                                            ),
+                                            backgroundColor: colors.deepGreen,
+                                          ),
+                                        );
+                                      },
+                                      onOpenShaderStudio: _showShaderStudioDialog,
+                                      onBackToService: () =>
+                                          setState(() => _activeRailIndex = 0),
+                                    ),
+                                  )
+                                else ...[
+                                  // Column 1: Content Library (280px)
+                                  ContentLibraryPanel(
+                                    repository: widget.repository,
+                                    bibleService: _bibleService,
+                                    selectedTabIndex: _selectedLibraryTab,
+                                    searchQuery: _searchQuery,
+                                    searchController: _searchController,
+                                    onTabSelected: (idx) {
+                                      setState(() => _selectedLibraryTab = idx);
+                                    },
+                                    onSearchQueryChanged: (query) {
+                                      setState(() => _searchQuery = query);
+                                    },
+                                    onClearSearch: () {
+                                      setState(() => _searchQuery = '');
+                                    },
+                                    onPreviewItem: _previewLibraryItem,
+                                    onAddItemToService: (item) {
+                                      final wasEmpty = _playlist.items.isEmpty;
+                                      _playlist.addItem(item);
+                                      if (wasEmpty &&
+                                          _standalonePreviewItem == null) {
+                                        _selectPlaylistItem(0);
+                                      } else {
+                                        setState(() {});
+                                      }
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            'Added "${item.title}" to Service Plan',
+                                          ),
+                                          duration: const Duration(
+                                            milliseconds: 1500,
+                                          ),
+                                          backgroundColor: colors.deepGreen,
                                         ),
-                                        duration: const Duration(
-                                          milliseconds: 1500,
-                                        ),
-                                        backgroundColor: colors.deepGreen,
-                                      ),
-                                    );
-                                  },
-                                  onImportPressed: _showImportDialog,
-                                  onManageBiblesPressed:
-                                      _showManageBiblesDialog,
-                                  onOpenShaderStudio: _showShaderStudioDialog,
-                                  onEditShader: (shader) =>
-                                      _showShaderStudioDialog(shader: shader),
-                                ),
+                                      );
+                                    },
+                                    onImportPressed: _showImportDialog,
+                                    onManageBiblesPressed:
+                                        _showManageBiblesDialog,
+                                    onOpenSlideStudio: ({presentationId}) =>
+                                        _showCreateCustomSlideDialog(
+                                      presentationId: presentationId,
+                                    ),
+                                  ),
 
                                 // Right Working Area: Top Elevated Preview Monitor + Dual Sub-Columns Below
                                 Expanded(
@@ -1374,7 +1417,8 @@ class _StudioShellState extends State<StudioShell> {
                                   ),
                                 ),
                               ],
-                            ),
+                            ],
+                          ),
                           ),
                         ],
                       ),

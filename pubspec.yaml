@@ -27,6 +27,7 @@ dependencies:
   ffi: ^2.1.4
   bible_json_db:
     path: ../bible-db/Bible-json-main
+  file_selector: ^1.0.3
 
 dev_dependencies:
   flutter_test:

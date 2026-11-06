@@ -4,18 +4,17 @@ import '../../../core/theme/studio_theme.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/database/bible_service.dart';
 import '../../../data/database/smart_search_parser.dart';
-import '../../../domain/models/custom_shader_spec.dart';
 import '../../../domain/models/projection_slide.dart';
 import '../../../domain/models/service_playlist.dart';
 import '../../../domain/models/song_models.dart';
-import '../../../rendering/layers/background_layer.dart';
 import '../common/search_input_field.dart';
+import '../slide_studio/slide_studio_modal.dart';
 import 'content_filter_tab_bar.dart';
 import 'library_item_tile.dart';
 import 'scripture_explorer_panel.dart';
 import 'sync_status_footer.dart';
 
-/// 280px left dock managing searchable database items (Songs, Scripture, Media).
+/// 280px left dock managing searchable database items (Songs, Sermon Decks, Scripture).
 class ContentLibraryPanel extends StatelessWidget {
   final LibraryRepository repository;
   final BibleService? bibleService;
@@ -27,12 +26,9 @@ class ContentLibraryPanel extends StatelessWidget {
   final VoidCallback onClearSearch;
   final ValueChanged<PlaylistItem> onAddItemToService;
   final ValueChanged<PlaylistItem>? onPreviewItem;
-  final BackgroundSpec? activeBackground;
-  final ValueChanged<BackgroundSpec>? onSelectBackground;
   final VoidCallback onImportPressed;
   final VoidCallback? onManageBiblesPressed;
-  final VoidCallback? onOpenShaderStudio;
-  final ValueChanged<CustomShaderSpec>? onEditShader;
+  final void Function({String? presentationId})? onOpenSlideStudio;
 
   const ContentLibraryPanel({
     super.key,
@@ -46,12 +42,9 @@ class ContentLibraryPanel extends StatelessWidget {
     required this.onClearSearch,
     required this.onAddItemToService,
     this.onPreviewItem,
-    this.activeBackground,
-    this.onSelectBackground,
     required this.onImportPressed,
     this.onManageBiblesPressed,
-    this.onOpenShaderStudio,
-    this.onEditShader,
+    this.onOpenSlideStudio,
   });
 
   @override
@@ -81,15 +74,18 @@ class ContentLibraryPanel extends StatelessWidget {
     }
 
     final totalSongCount = repository.database.songCount;
+    final sermonDecks = repository.listPresentations(
+      query: selectedTabIndex == 1 ? searchQuery : null,
+    );
     final colors = context.studioColors;
 
     String searchHint;
     switch (selectedTabIndex) {
       case 1:
-        searchHint = 'e.g. jn 3 16, ps23, 1co 13, love...';
+        searchHint = 'Search sermon decks...';
         break;
       case 2:
-        searchHint = 'Search motion backgrounds...';
+        searchHint = 'e.g. jn 3 16, ps23, 1co 13, love...';
         break;
       default:
         searchHint = 'Search songs or #number...';
@@ -102,74 +98,133 @@ class ContentLibraryPanel extends StatelessWidget {
         border: Border(right: BorderSide(color: colors.border)),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header: LIBRARY • Content Repository
+          // Row 1: Section Header with Database Indicators & Action Buttons
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: colors.panel,
+              color: colors.elevated,
               border: Border(bottom: BorderSide(color: colors.border)),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'LIBRARY',
-                        style: TextStyle(
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.8,
-                          color: colors.textSecondary,
+                Row(
+                  children: [
+                    Icon(
+                      Icons.folder_copy_rounded,
+                      size: 15,
+                      color: colors.lime,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'CONTENT LIBRARY',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (selectedTabIndex == 1) ...[
+                      Tooltip(
+                        message: 'New Sermon Deck / Presentation',
+                        child: InkWell(
+                          onTap: () {
+                            if (onOpenSlideStudio != null) {
+                              onOpenSlideStudio!();
+                            } else if (bibleService != null) {
+                              SlideStudioModal.show(
+                                context: context,
+                                repository: repository,
+                                bibleService: bibleService!,
+                              );
+                            }
+                          },
+                          borderRadius: BorderRadius.circular(4),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.lime.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(4),
+                              border: Border.all(
+                                color: colors.lime.withValues(alpha: 0.3),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.add_rounded,
+                                  size: 13,
+                                  color: colors.lime,
+                                ),
+                                const SizedBox(width: 2),
+                                Text(
+                                  'New',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: colors.lime,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
-                      Text(
-                        'Content Repository',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: colors.textPrimary,
+                      const SizedBox(width: 4),
+                    ],
+                    if (selectedTabIndex == 2 &&
+                        onManageBiblesPressed != null) ...[
+                      Tooltip(
+                        message: 'Manage Bible Translations (Catalog)',
+                        child: InkWell(
+                          onTap: onManageBiblesPressed,
+                          borderRadius: BorderRadius.circular(4),
+                          child: Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: Icon(
+                              Icons.menu_book_rounded,
+                              size: 15,
+                              color: colors.textSecondary,
+                            ),
+                          ),
                         ),
                       ),
                     ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                IconButton(
-                  onPressed: onImportPressed,
-                  icon: Icon(Icons.add_rounded, color: colors.lime, size: 18),
-                  style: IconButton.styleFrom(
-                    backgroundColor: colors.card,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      side: BorderSide(color: colors.borderLight),
+                    Tooltip(
+                      message: 'Import Legacy VideoPsalm Archive (.vpc)',
+                      child: InkWell(
+                        onTap: onImportPressed,
+                        borderRadius: BorderRadius.circular(4),
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: Icon(
+                            Icons.file_upload_outlined,
+                            size: 15,
+                            color: colors.textSecondary,
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                  tooltip: 'Import or Add Content',
+                  ],
                 ),
               ],
             ),
           ),
 
-          // Tabs: Songs / Scripture / Media
-          ContentFilterTabBar(
-            selectedTabIndex: selectedTabIndex,
-            songsCount: songs.length,
-            scriptureCount: scriptureCount,
-            onTabSelected: onTabSelected,
-          ),
-          Divider(height: 1, thickness: 1, color: colors.border),
-
-          // Search Bar
+          // Row 2: Universal Smart Search Field
           Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
             child: SearchInputField(
               controller: searchController,
               hintText: searchHint,
@@ -178,10 +233,27 @@ class ContentLibraryPanel extends StatelessWidget {
             ),
           ),
 
-          // Content List based on selected tab
-          Expanded(child: _buildTabList(context, songs, totalSongCount)),
+          // Row 3: Filter Tab Bar (Songs | Sermon Decks | Scripture)
+          ContentFilterTabBar(
+            selectedTabIndex: selectedTabIndex,
+            songsCount: totalSongCount,
+            sermonDecksCount: sermonDecks.length,
+            scriptureCount: scriptureCount,
+            onTabSelected: onTabSelected,
+          ),
+          const SizedBox(height: 6),
 
-          // Pinned Footer
+          // Row 4: Primary Content List Area
+          Expanded(
+            child: _buildTabContent(
+              context: context,
+              songs: songs,
+              sermonDecks: sermonDecks,
+              colors: colors,
+            ),
+          ),
+
+          // Row 5: Database Connection & Sync Status Footer
           SyncStatusFooter(
             songCount: totalSongCount,
             bibleCount: installedBibles.length,
@@ -191,121 +263,59 @@ class ContentLibraryPanel extends StatelessWidget {
     );
   }
 
-  Widget _buildTabList(
-    BuildContext context,
-    List<SongItem> songs,
-    int totalSongCount,
-  ) {
-    final colors = context.studioColors;
+  Widget _buildTabContent({
+    required BuildContext context,
+    required List<SongItem> songs,
+    required List<PresentationSummary> sermonDecks,
+    required StudioPalette colors,
+  }) {
     if (selectedTabIndex == 0) {
-      if (totalSongCount == 0) {
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: colors.card,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: colors.borderLight),
-                  ),
-                  child: Icon(
-                    Icons.library_music_outlined,
-                    size: 22,
-                    color: colors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'No songbooks installed',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: colors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Import a VideoPsalm (.vpc) archive or JSON songbook to browse and project lyrics.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    height: 1.4,
-                    color: colors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                ElevatedButton.icon(
-                  onPressed: onImportPressed,
-                  icon: const Icon(Icons.file_upload_outlined, size: 15),
-                  label: const Text('Import Songbook (.vpc)'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: colors.lime,
-                    foregroundColor: const Color(0xFF0F172A),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                    textStyle: const TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w800,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      }
-
       if (songs.isEmpty) {
-        return Padding(
-          padding: const EdgeInsets.all(20),
-          child: Center(
+        return Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
             child: Column(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(
-                  Icons.search_off_rounded,
-                  size: 28,
+                  Icons.music_off_outlined,
+                  size: 32,
                   color: colors.textMuted,
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 Text(
-                  'No matching songs found',
-                  textAlign: TextAlign.center,
+                  searchQuery.isEmpty ? 'No songs found' : 'No matching songs',
                   style: TextStyle(
-                    color: colors.textPrimary,
-                    fontSize: 12.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.w600,
+                    color: colors.textSecondary,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'No songs match "$searchQuery"',
+                  searchQuery.isEmpty
+                      ? 'Import a .vpc archive using the button above'
+                      : 'Try searching by a different title, lyric, or number',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: colors.textSecondary, fontSize: 11),
-                ),
-                const SizedBox(height: 12),
-                TextButton(
-                  onPressed: onClearSearch,
-                  style: TextButton.styleFrom(foregroundColor: colors.lime),
-                  child: const Text(
-                    'Clear Search',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                    ),
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: colors.textMuted,
                   ),
                 ),
+                if (searchQuery.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  TextButton(
+                    onPressed: onClearSearch,
+                    style: TextButton.styleFrom(foregroundColor: colors.lime),
+                    child: const Text(
+                      'Clear Search',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -317,22 +327,22 @@ class ContentLibraryPanel extends StatelessWidget {
         itemBuilder: (context, idx) {
           final song = songs[idx];
           PlaylistItem songToPlaylistItem() => PlaylistItem(
-            id: 'pl_${song.id}_${DateTime.now().millisecondsSinceEpoch}',
-            category: SlideCategory.song,
-            title: song.title,
-            subtitle: song.author,
-            slides: song.verses
-                .map(
-                  (v) => ProjectionSlide(
-                    id: '${song.id}_${v.id}',
-                    category: SlideCategory.song,
-                    header: '${song.title} - ${v.label}',
-                    body: v.rawLyrics,
-                    footer: song.author,
-                  ),
-                )
-                .toList(),
-          );
+                id: 'pl_${song.id}_${DateTime.now().millisecondsSinceEpoch}',
+                category: SlideCategory.song,
+                title: song.title,
+                subtitle: song.author,
+                slides: song.verses
+                    .map(
+                      (v) => ProjectionSlide(
+                        id: '${song.id}_${v.id}',
+                        category: SlideCategory.song,
+                        header: '${song.title} - ${v.label}',
+                        body: v.rawLyrics,
+                        footer: song.author,
+                      ),
+                    )
+                    .toList(),
+              );
 
           return LibraryItemTile(
             title: song.title,
@@ -354,6 +364,10 @@ class ContentLibraryPanel extends StatelessWidget {
         },
       );
     } else if (selectedTabIndex == 1) {
+      // Tab 1: Sermon Decks
+      return _buildSermonDecksView(context, sermonDecks, colors);
+    } else {
+      // Tab 2: Scripture
       return ScriptureExplorerPanel(
         bibleService: bibleService,
         repository: repository,
@@ -365,371 +379,254 @@ class ContentLibraryPanel extends StatelessWidget {
         onImportPressed: onImportPressed,
         onManageBiblesPressed: onManageBiblesPressed,
       );
-    } else {
-      // Media Tab
-      PlaylistItem buildMediaPresetItem({
-        required String idSuffix,
-        required String title,
-        required String description,
-        required BackgroundSpec background,
-      }) {
-        final timestamp = DateTime.now().millisecondsSinceEpoch;
-        return PlaylistItem(
-          id: 'pl_media_${idSuffix}_$timestamp',
-          category: SlideCategory.custom,
-          title: title,
-          subtitle: description,
-          slides: [
-            ProjectionSlide(
-              id: 'slide_media_${idSuffix}_$timestamp',
-              category: SlideCategory.custom,
-              header: title,
-              body: title,
-              footer: description,
-              stanzaTag: 'BACKGROUND',
-              background: background,
-            ),
-          ],
-        );
-      }
+    }
+  }
 
-      final customShaders = repository.getAllCustomShaders();
-
-      final presets = [
-        (
-          id: 'aurora',
-          title: 'Northern Lights Aurora',
-          description: 'GLSL Procedural Shader • 60fps',
-          color: const Color(0xFF0A2540),
-          background: BackgroundSpec.shaderAurora,
-          customSpec: null as CustomShaderSpec?,
-        ),
-        (
-          id: 'bokeh',
-          title: 'Warm Floating Bokeh',
-          description: 'GLSL Procedural Shader • 60fps',
-          color: const Color(0xFF381507),
-          background: BackgroundSpec.shaderWarmBokeh,
-          customSpec: null as CustomShaderSpec?,
-        ),
-        (
-          id: 'light_rays',
-          title: 'Heavenly God Rays',
-          description: 'GLSL Procedural Shader • 60fps',
-          color: const Color(0xFF1E293B),
-          background: BackgroundSpec.shaderLightRays,
-          customSpec: null as CustomShaderSpec?,
-        ),
-        (
-          id: 'ocean',
-          title: 'Deep Ocean Waves',
-          description: 'GLSL Procedural Shader • 60fps',
-          color: const Color(0xFF0A192F),
-          background: BackgroundSpec.shaderDeepOcean,
-          customSpec: null as CustomShaderSpec?,
-        ),
-        (
-          id: 'particles',
-          title: 'Starlight Particles',
-          description: 'GLSL Procedural Shader • 60fps',
-          color: const Color(0xFF1A1B2E),
-          background: BackgroundSpec.shaderParticles,
-          customSpec: null as CustomShaderSpec?,
-        ),
-      ];
-
-      final customItems = customShaders.map((cs) {
-        return (
-          id: cs.id,
-          title: cs.name,
-          description: '${cs.basePreset.displayName} • ${cs.speed.toStringAsFixed(1)}x',
-          color: cs.primaryColor,
-          background: cs.toBackgroundSpec(),
-          customSpec: cs as CustomShaderSpec?,
-        );
-      }).toList();
-
-      final allItems = [...customItems, ...presets];
-
-      final query = searchQuery.trim().toLowerCase();
-      final filteredItems = allItems.where((p) {
-        if (query.isEmpty) return true;
-        return p.title.toLowerCase().contains(query) ||
-            p.description.toLowerCase().contains(query) ||
-            p.id.toLowerCase().contains(query);
-      }).toList();
-
-      if (filteredItems.isEmpty) {
-        return Center(
-          child: Text(
-            'No motion backgrounds match "$searchQuery"',
-            style: TextStyle(color: colors.textSecondary, fontSize: 12),
-          ),
-        );
-      }
-
-      return Column(
-        children: [
-          // Header action bar with "+ New Shader"
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            decoration: BoxDecoration(
-              color: colors.card,
-              border: Border(bottom: BorderSide(color: colors.borderLight)),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'SHADERS',
-                    style: TextStyle(
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.8,
-                      color: colors.textSecondary,
-                    ),
+  Widget _buildSermonDecksView(
+    BuildContext context,
+    List<PresentationSummary> sermonDecks,
+    StudioPalette colors,
+  ) {
+    if (sermonDecks.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.co_present_rounded,
+                size: 34,
+                color: colors.textMuted,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                searchQuery.isEmpty
+                    ? 'No Sermon Decks yet'
+                    : 'No matching sermon decks',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: colors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                searchQuery.isEmpty
+                    ? 'Build slides or smart-paste sermon outlines into multi-slide presentations.'
+                    : 'Try searching by a different title or speaker name',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: colors.textMuted,
+                ),
+              ),
+              const SizedBox(height: 14),
+              ElevatedButton.icon(
+                onPressed: () {
+                  if (onOpenSlideStudio != null) {
+                    onOpenSlideStudio!();
+                  } else if (bibleService != null) {
+                    SlideStudioModal.show(
+                      context: context,
+                      repository: repository,
+                      bibleService: bibleService!,
+                    );
+                  }
+                },
+                icon: const Icon(Icons.add_rounded, size: 16),
+                label: const Text('Create Sermon Deck'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: colors.lime,
+                  foregroundColor: colors.limeDark,
+                  textStyle: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
                   ),
                 ),
-                if (onOpenShaderStudio != null)
-                  InkWell(
-                    onTap: onOpenShaderStudio,
-                    borderRadius: BorderRadius.circular(6),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3.5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colors.lime.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                          color: colors.lime.withValues(alpha: 0.4),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.add_rounded, size: 13, color: colors.lime),
-                          const SizedBox(width: 4),
-                          Text(
-                            'New Shader',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              color: colors.lime,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+              ),
+            ],
           ),
-          Expanded(
-            child: ListView.separated(
-              padding: const EdgeInsets.all(10),
-              itemCount: filteredItems.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 8),
-              itemBuilder: (context, idx) {
-                final preset = filteredItems[idx];
-                final isSelected =
-                    activeBackground?.presetIdOrPath ==
-                    preset.background.presetIdOrPath;
-                return _MediaPresetCard(
-                  title: preset.title,
-                  description: preset.description,
-                  background: preset.background,
-                  isSelected: isSelected,
-                  onEdit: preset.customSpec != null && onEditShader != null
-                      ? () => onEditShader!(preset.customSpec!)
-                      : null,
-                  onTap: () {
-                    if (onSelectBackground != null) {
-                      onSelectBackground!(preset.background);
-                    } else {
-                      final item = buildMediaPresetItem(
-                        idSuffix: preset.id,
-                        title: preset.title,
-                        description: preset.description,
-                        background: preset.background,
-                      );
-                      if (onPreviewItem != null) {
-                        onPreviewItem!(item);
-                      } else {
-                        onAddItemToService(item);
-                      }
-                    }
-                  },
-                  onAdd: () {
-                    if (onSelectBackground != null) {
-                      onSelectBackground!(preset.background);
-                    }
-                    final item = buildMediaPresetItem(
-                      idSuffix: preset.id,
-                      title: preset.title,
-                      description: preset.description,
-                      background: preset.background,
-                    );
-                    onAddItemToService(item);
-                  },
-                );
-              },
-            ),
-          ),
-        ],
+        ),
       );
     }
+
+    return ListView.builder(
+      itemCount: sermonDecks.length,
+      padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 6),
+      itemBuilder: (context, idx) {
+        final deckSummary = sermonDecks[idx];
+
+        return _SermonDeckCard(
+          summary: deckSummary,
+          onTap: () {
+            final loadedDeck = repository.loadPresentation(deckSummary.id);
+            if (loadedDeck != null) {
+              final playlistItem = loadedDeck.toPlaylistItem();
+              if (onPreviewItem != null) {
+                onPreviewItem!(playlistItem);
+              } else {
+                onAddItemToService(playlistItem);
+              }
+            }
+          },
+          onAddPressed: () {
+            final loadedDeck = repository.loadPresentation(deckSummary.id);
+            if (loadedDeck != null) {
+              onAddItemToService(loadedDeck.toPlaylistItem());
+            }
+          },
+          onEditPressed: () {
+            if (onOpenSlideStudio != null) {
+              onOpenSlideStudio!(presentationId: deckSummary.id);
+            } else if (bibleService != null) {
+              final loadedDeck = repository.loadPresentation(deckSummary.id);
+              SlideStudioModal.show(
+                context: context,
+                repository: repository,
+                bibleService: bibleService!,
+                initialDeck: loadedDeck,
+              );
+            }
+          },
+        );
+      },
+    );
   }
 }
 
-class _MediaPresetCard extends StatelessWidget {
-  final String title;
-  final String description;
-  final BackgroundSpec background;
-  final bool isSelected;
+class _SermonDeckCard extends StatelessWidget {
+  final PresentationSummary summary;
   final VoidCallback onTap;
-  final VoidCallback onAdd;
-  final VoidCallback? onEdit;
+  final VoidCallback onAddPressed;
+  final VoidCallback onEditPressed;
 
-  const _MediaPresetCard({
-    required this.title,
-    required this.description,
-    required this.background,
-    this.isSelected = false,
+  const _SermonDeckCard({
+    required this.summary,
     required this.onTap,
-    required this.onAdd,
-    this.onEdit,
+    required this.onAddPressed,
+    required this.onEditPressed,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.studioColors;
 
-    return Material(
-      color: isSelected ? colors.selectedItemBg : colors.card,
-      borderRadius: BorderRadius.circular(8),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: isSelected ? colors.lime : colors.borderLight,
-              width: isSelected ? 1.5 : 1.0,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Material(
+        color: colors.card,
+        borderRadius: BorderRadius.circular(6),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(6),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              border: Border.all(color: colors.borderLight),
+              borderRadius: BorderRadius.circular(6),
             ),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 48,
-                height: 32,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(
-                    color: isSelected ? colors.lime : colors.borderActive,
+            child: Row(
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: colors.lime.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Center(
+                    child: Icon(
+                      Icons.slideshow_rounded,
+                      color: colors.lime,
+                      size: 18,
+                    ),
                   ),
                 ),
-                clipBehavior: Clip.antiAlias,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    BackgroundLayer(background: background, isEcoMode: true),
-                    Center(
-                      child: Icon(
-                        isSelected
-                            ? Icons.check_circle_rounded
-                            : Icons.auto_awesome_motion_rounded,
-                        size: 14,
-                        color: isSelected ? colors.lime : Colors.white70,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: isSelected
-                                  ? colors.lime
-                                  : colors.textPrimary,
-                            ),
-                          ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        summary.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: colors.textPrimary,
                         ),
-                        if (isSelected)
-                          Container(
-                            margin: const EdgeInsets.only(left: 4),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 5,
-                              vertical: 1.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: colors.lime.withValues(alpha: 0.16),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: Text(
-                              'ACTIVE',
-                              style: TextStyle(
-                                fontSize: 8.5,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.5,
-                                color: colors.lime,
+                      ),
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
+                          if (summary.speaker.isNotEmpty) ...[
+                            Flexible(
+                              child: Text(
+                                summary.speaker,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  color: colors.textSecondary,
+                                ),
                               ),
                             ),
+                            const Text(' • '),
+                          ],
+                          Text(
+                            '${summary.slideCount} slides',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              color: colors.lime,
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
-                      ],
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Tooltip(
+                      message: 'Edit in Slide Studio',
+                      child: IconButton(
+                        icon: Icon(
+                          Icons.edit_outlined,
+                          size: 16,
+                          color: colors.textSecondary,
+                        ),
+                        onPressed: onEditPressed,
+                        padding: const EdgeInsets.all(4),
+                        constraints: const BoxConstraints(),
+                      ),
                     ),
-                    Text(
-                      description,
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        color: colors.textSecondary,
+                    const SizedBox(width: 4),
+                    Tooltip(
+                      message: 'Add to Service Plan',
+                      child: IconButton(
+                        icon: Icon(
+                          Icons.add_circle_outline_rounded,
+                          size: 18,
+                          color: colors.lime,
+                        ),
+                        onPressed: onAddPressed,
+                        padding: const EdgeInsets.all(4),
+                        constraints: const BoxConstraints(),
                       ),
                     ),
                   ],
                 ),
-              ),
-              if (onEdit != null)
-                IconButton(
-                  onPressed: onEdit,
-                  tooltip: 'Edit Custom Shader',
-                  icon: Icon(
-                    Icons.tune_rounded,
-                    color: colors.textSecondary,
-                    size: 16,
-                  ),
-                  splashRadius: 16,
-                  padding: EdgeInsets.zero,
-                  constraints:
-                      const BoxConstraints(minWidth: 28, minHeight: 28),
-                ),
-              IconButton(
-                onPressed: onAdd,
-                tooltip: 'Add shader slide to Service Plan',
-                icon: Icon(
-                  Icons.add_circle_outline_rounded,
-                  color: colors.lime,
-                  size: 18,
-                ),
-                splashRadius: 16,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

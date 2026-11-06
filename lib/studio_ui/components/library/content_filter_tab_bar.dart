@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/studio_theme.dart';
 
-/// Segmented tab selector switching between Songs, Scripture, and Media catalogs.
+/// Segmented tab selector switching between Songs, Sermon Decks, and Scripture catalogs.
 /// Prevents layout overflow by dynamically adapting tab labels and using flexible layout.
 class ContentFilterTabBar extends StatelessWidget {
   final int selectedTabIndex;
   final int songsCount;
+  final int sermonDecksCount;
   final int scriptureCount;
   final ValueChanged<int> onTabSelected;
 
@@ -13,6 +14,7 @@ class ContentFilterTabBar extends StatelessWidget {
     super.key,
     required this.selectedTabIndex,
     required this.songsCount,
+    this.sermonDecksCount = 0,
     required this.scriptureCount,
     required this.onTabSelected,
   });
@@ -33,16 +35,16 @@ class ContentFilterTabBar extends StatelessWidget {
           ),
           Expanded(
             child: _TabItem(
-              label: 'Scripture',
-              count: scriptureCount,
+              label: 'Sermon Decks',
+              count: sermonDecksCount,
               isSelected: selectedTabIndex == 1,
               onTap: () => onTabSelected(1),
             ),
           ),
           Expanded(
             child: _TabItem(
-              label: 'Media',
-              count: null,
+              label: 'Scripture',
+              count: scriptureCount,
               isSelected: selectedTabIndex == 2,
               onTap: () => onTabSelected(2),
             ),
@@ -94,32 +96,32 @@ class _TabItem extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 11.5,
+                  fontSize: 11.0,
                   fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                   color: isSelected
                       ? colors.textPrimary
-                      : colors.textSecondary,
+                      : colors.textSecondary.withValues(alpha: 0.8),
                 ),
               ),
             ),
-            if (count != null) ...[
+            if (count != null && count! > 0) ...[
               const SizedBox(width: 4),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                 decoration: BoxDecoration(
                   color: isSelected
-                      ? colors.deepGreen
-                      : (colors.isDark ? colors.card : colors.subPanel),
-                  borderRadius: BorderRadius.circular(10),
+                      ? colors.lime.withValues(alpha: 0.15)
+                      : colors.border.withValues(alpha: 0.3),
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  count! > 99 ? '99+' : '$count',
+                  count! > 999 ? '999+' : count.toString(),
                   style: TextStyle(
-                    fontSize: 9.0,
+                    fontSize: 9.5,
                     fontWeight: FontWeight.w600,
                     color: isSelected
-                        ? (colors.isDark ? colors.lime : const Color(0xFF15803D))
-                        : colors.textMuted,
+                        ? colors.lime
+                        : colors.textSecondary.withValues(alpha: 0.7),
                   ),
                 ),
               ),

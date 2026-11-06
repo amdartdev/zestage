@@ -9,6 +9,7 @@ import 'package:sqlite3/sqlite3.dart';
 import '../../core/config/app_branding.dart';
 import '../../domain/models/bible_models.dart';
 import '../../domain/models/custom_shader_spec.dart';
+import '../../domain/models/media_item.dart';
 import '../../domain/models/presentation_deck.dart';
 import '../../domain/models/projection_slide.dart';
 import '../../domain/models/service_playlist.dart';
@@ -267,6 +268,19 @@ class AppDatabase {
 
       CREATE INDEX IF NOT EXISTS idx_presentation_slides_deck
           ON presentation_slides(presentation_id, sequence_index);
+
+      -- Uploaded Media Assets (Media Manager)
+      CREATE TABLE IF NOT EXISTS uploaded_media (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          file_path TEXT NOT NULL,
+          media_type TEXT NOT NULL,
+          file_size INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_uploaded_media_type
+          ON uploaded_media(media_type);
     ''');
   }
 
@@ -1122,6 +1136,84 @@ class AppDatabase {
     upsertPresentation(copy);
     return copy;
   }
+
+  // ---------------------------------------------------------------------------
+  // Uploaded Media Management
+  // ---------------------------------------------------------------------------
+
+  void insertUploadedMedia(UploadedMediaItem item) {
+    _db.execute(
+      '''
+      INSERT OR REPLACE INTO uploaded_media (id, name, file_path, media_type, file_size, created_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ''',
+      [
+        item.id,
+        item.name,
+        item.filePath,
+        item.mediaType.name,
+        item.fileSizeBytes,
+        item.createdAt.toIso8601String(),
+      ],
+    );
+  }
+
+  List<UploadedMediaItem> listUploadedMedia({String? query, MediaType? typeFilter}) {
+    final conditions = <String>[];
+    final params = <Object?>[];
+
+    if (query != null && query.trim().isNotEmpty) {
+      conditions.add('name LIKE ?');
+      params.add('%${query.trim()}%');
+    }
+
+    if (typeFilter != null) {
+      conditions.add('media_type = ?');
+      params.add(typeFilter.name);
+    }
+
+    final whereClause =
+        conditions.isNotEmpty ? 'WHERE ${conditions.join(' AND ')}' : '';
+    final sql =
+        'SELECT id, name, file_path, media_type, file_size, created_at FROM uploaded_media $whereClause ORDER BY created_at DESC';
+
+    final rows = _db.select(sql, params);
+    return rows.map((r) {
+      return UploadedMediaItem(
+        id: r['id'] as String,
+        name: r['name'] as String,
+        filePath: r['file_path'] as String,
+        mediaType: (r['media_type'] as String) == 'video'
+            ? MediaType.video
+            : MediaType.image,
+        fileSizeBytes: (r['file_size'] as num?)?.toInt() ?? 0,
+        createdAt: DateTime.tryParse(r['created_at'] as String) ?? DateTime.now(),
+      );
+    }).toList();
+  }
+
+  UploadedMediaItem? getUploadedMediaById(String id) {
+    final rows = _db.select(
+      'SELECT id, name, file_path, media_type, file_size, created_at FROM uploaded_media WHERE id = ? LIMIT 1',
+      [id],
+    );
+    if (rows.isEmpty) return null;
+    final r = rows.first;
+    return UploadedMediaItem(
+      id: r['id'] as String,
+      name: r['name'] as String,
+      filePath: r['file_path'] as String,
+      mediaType: (r['media_type'] as String) == 'video'
+          ? MediaType.video
+          : MediaType.image,
+      fileSizeBytes: (r['file_size'] as num?)?.toInt() ?? 0,
+      createdAt: DateTime.tryParse(r['created_at'] as String) ?? DateTime.now(),
+    );
+  }
+
+  void deleteUploadedMedia(String id) {
+    _db.execute('DELETE FROM uploaded_media WHERE id = ?', [id]);
+  }
 }
 
 /// Summary row for saved Presentation Decks in the Library.
@@ -1229,4 +1321,16 @@ class LibraryRepository {
 
   PresentationDeck? duplicatePresentation(String id, {String? title}) =>
       database.duplicatePresentation(id, title: title);
+
+  void saveUploadedMedia(UploadedMediaItem item) =>
+      database.insertUploadedMedia(item);
+
+  List<UploadedMediaItem> getUploadedMedia({String? query, MediaType? typeFilter}) =>
+      database.listUploadedMedia(query: query, typeFilter: typeFilter);
+
+  UploadedMediaItem? getUploadedMediaById(String id) =>
+      database.getUploadedMediaById(id);
+
+  void deleteUploadedMedia(String id) =>
+      database.deleteUploadedMedia(id);
 }
