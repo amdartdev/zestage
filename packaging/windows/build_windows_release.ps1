@@ -4,7 +4,7 @@
 # ==============================================================================
 
 param(
-    [string]$Version = "1.0.0",
+    [string]$Version = "1.0.0-beta.1",
     [switch]$SkipInstaller = $false,
     [switch]$Obfuscate = $false
 )
@@ -43,8 +43,21 @@ try {
         $BuildArgs += "--obfuscate"
     }
 
-    Write-Host "Executing: flutter $($BuildArgs -join ' ')" -ForegroundColor DarkGray
-    & flutter @BuildArgs
+    $FlutterCmd = (Get-Command "flutter" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source)
+    if (-not $FlutterCmd) {
+        $Candidates = @(
+            "C:\frameworks\flutter\bin\flutter.bat",
+            "$env:LOCALAPPDATA\Programs\flutter\bin\flutter.bat",
+            "C:\src\flutter\bin\flutter.bat"
+        )
+        $FlutterCmd = $Candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+    }
+    if (-not $FlutterCmd) {
+        $FlutterCmd = "flutter"
+    }
+
+    Write-Host "Executing: $FlutterCmd $($BuildArgs -join ' ')" -ForegroundColor DarkGray
+    & $FlutterCmd @BuildArgs
     if ($LASTEXITCODE -ne 0) {
         throw "Flutter build failed with exit code $LASTEXITCODE"
     }
