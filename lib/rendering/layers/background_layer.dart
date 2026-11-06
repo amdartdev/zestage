@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:video_player/video_player.dart';
 
 import '../../domain/models/projection_slide.dart';
 import '../../domain/models/slide_style.dart';
@@ -17,12 +18,14 @@ class BackgroundLayer extends StatelessWidget {
   final BackgroundSpec background;
   final OutputTemplateMode templateMode;
   final bool isEcoMode;
+  final bool isMuted;
 
   const BackgroundLayer({
     super.key,
     required this.background,
     this.templateMode = OutputTemplateMode.fullScreen,
     this.isEcoMode = false,
+    this.isMuted = false,
   });
 
   @override
@@ -58,6 +61,7 @@ class BackgroundLayer extends StatelessWidget {
           fallbackSecondary: background.secondaryColor,
           fallbackAccent: background.accentColor,
           isEcoMode: isEcoMode,
+          isMuted: isMuted,
         );
 
       case BackgroundType.gradient:
@@ -130,17 +134,20 @@ class _ImageBackgroundSurface extends StatelessWidget {
   }
 }
 
-/// Hardware-accelerated looping video background surface.
+/// Hardware-accelerated looping video background surface using [VideoPlayerController].
 ///
-/// Designed with standard mpv flags: `hwdec: 'auto-safe'` and `--loop-file=inf`.
-/// Automatically renders an ambient pulsating gradient backdrop if the video
-/// file is buffering, missing, or undergoing hot reload.
-class _VideoLoopBackgroundSurface extends StatelessWidget {
+/// Features:
+/// - Windows Media Foundation hardware acceleration (low CPU/GPU overhead)
+/// - Continuous seamless video loop playback (`setLooping(true)`)
+/// - Aspect ratio cover (`BoxFit.cover`) to fully fill projection outputs
+/// - Automatic fallback gradient if the file is buffering, missing, or undergoing reload
+class _VideoLoopBackgroundSurface extends StatefulWidget {
   final String? videoPath;
   final Color fallbackPrimary;
   final Color fallbackSecondary;
   final Color fallbackAccent;
   final bool isEcoMode;
+  final bool isMuted;
 
   const _VideoLoopBackgroundSurface({
     this.videoPath,
@@ -148,28 +155,116 @@ class _VideoLoopBackgroundSurface extends StatelessWidget {
     required this.fallbackSecondary,
     required this.fallbackAccent,
     this.isEcoMode = false,
+    this.isMuted = false,
   });
 
   @override
+  State<_VideoLoopBackgroundSurface> createState() =>
+      _VideoLoopBackgroundSurfaceState();
+}
+
+class _VideoLoopBackgroundSurfaceState
+    extends State<_VideoLoopBackgroundSurface> {
+  VideoPlayerController? _controller;
+  bool _isInitialized = false;
+  bool _hasError = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _initPlayer();
+  }
+
+  @override
+  void didUpdateWidget(_VideoLoopBackgroundSurface oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.videoPath != widget.videoPath) {
+      _disposePlayer();
+      _initPlayer();
+    } else if (oldWidget.isMuted != widget.isMuted) {
+      _controller?.setVolume(widget.isMuted ? 0.0 : 1.0);
+    }
+  }
+
+  void _disposePlayer() {
+    _controller?.dispose();
+    _controller = null;
+    _isInitialized = false;
+    _hasError = false;
+  }
+
+  Future<void> _initPlayer() async {
+    final path = widget.videoPath;
+    if (path == null || path.isEmpty) {
+      return;
+    }
+
+    final file = File(path);
+    if (!file.existsSync()) {
+      if (mounted) setState(() => _hasError = true);
+      return;
+    }
+
+    try {
+      final controller = VideoPlayerController.file(file);
+      _controller = controller;
+
+      await controller.initialize();
+      if (!mounted || _controller != controller) {
+        controller.dispose();
+        return;
+      }
+
+      await controller.setLooping(true);
+      await controller.setVolume(widget.isMuted ? 0.0 : 1.0);
+      await controller.play();
+
+      if (mounted) {
+        setState(() {
+          _isInitialized = true;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _hasError = true);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposePlayer();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    // If running in Eco Mode on operator preview, render efficient ambient backdrop
+    Widget videoWidget;
+
+    if (_isInitialized &&
+        _controller != null &&
+        !_hasError &&
+        !_controller!.value.hasError) {
+      final size = _controller!.value.size;
+      videoWidget = SizedBox.expand(
+        child: FittedBox(
+          fit: BoxFit.cover,
+          child: SizedBox(
+            width: size.width > 0 ? size.width : 16,
+            height: size.height > 0 ? size.height : 9,
+            child: VideoPlayer(_controller!),
+          ),
+        ),
+      );
+    } else {
+      videoWidget = _buildFallback();
+    }
+
     return Stack(
       fit: StackFit.expand,
       children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: RadialGradient(
-              center: const Alignment(0, -0.2),
-              radius: 1.2,
-              colors: [
-                fallbackAccent.withValues(alpha: 0.35),
-                fallbackSecondary,
-                fallbackPrimary,
-              ],
-            ),
-          ),
-        ),
-        if (isEcoMode)
+        videoWidget,
+        if (widget.isEcoMode)
           Positioned(
             bottom: 8,
             right: 8,
@@ -191,6 +286,22 @@ class _VideoLoopBackgroundSurface extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+
+  Widget _buildFallback() {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: RadialGradient(
+          center: const Alignment(0, -0.2),
+          radius: 1.2,
+          colors: [
+            widget.fallbackAccent.withValues(alpha: 0.35),
+            widget.fallbackSecondary,
+            widget.fallbackPrimary,
+          ],
+        ),
+      ),
     );
   }
 }

@@ -80,6 +80,7 @@ class SanctuaryPreviewCanvas extends StatelessWidget {
                       ? ScreenDisplayState.blackScreen
                       : ScreenDisplayState.displayed,
                   isEcoMode: isEcoMode,
+                  isMuted: true,
                 ),
               ),
 

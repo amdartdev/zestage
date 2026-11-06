@@ -755,6 +755,7 @@ class _MediaManagerViewState extends State<MediaManagerView> {
                       slide: activeSlide,
                       backgroundOverride: activeBg,
                       isEcoMode: false,
+                      isMuted: true,
                     ),
                   ),
                   Positioned(
@@ -1068,6 +1069,7 @@ class _TemplatePresetCard extends StatelessWidget {
                       ),
                       backgroundOverride: background,
                       isEcoMode: true,
+                      isMuted: true,
                     ),
                   ),
                   if (isLive)

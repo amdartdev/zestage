@@ -8,6 +8,7 @@ import 'package:zestage/domain/models/media_item.dart';
 import 'package:zestage/domain/models/presentation_deck.dart';
 import 'package:zestage/domain/models/projection_slide.dart';
 import 'package:zestage/domain/models/service_playlist.dart';
+import 'package:zestage/rendering/layers/background_layer.dart';
 import 'package:zestage/studio_ui/components/library/content_filter_tab_bar.dart';
 import 'package:zestage/studio_ui/components/library/content_library_panel.dart';
 import 'package:zestage/studio_ui/components/media/media_manager_view.dart';
@@ -452,6 +453,89 @@ void main() {
         hub.liveSlide.background.presetIdOrPath,
         equals('C:/assets/majestic_mountains.jpg'),
       );
+    });
+
+    testWidgets('double clicking uploaded video sends video loop to live output and renders BackgroundLayer',
+        (tester) async {
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.physicalSize = const Size(1280, 800);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final videoMedia = UploadedMediaItem(
+        id: 'vid_1',
+        name: 'Worship Motion Loop.mp4',
+        filePath: 'C:/assets/worship_motion_loop.mp4',
+        mediaType: MediaType.video,
+        fileSizeBytes: 10485760,
+        createdAt: DateTime.now(),
+      );
+      repository.saveUploadedMedia(videoMedia);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: Scaffold(
+            body: SizedBox(
+              width: 1200,
+              height: 800,
+              child: MediaManagerView(
+                hub: hub,
+                repository: repository,
+                mediaService: mediaService,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // Switch to Videos tab
+      await tester.tap(find.text('Videos'));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.text('Worship Motion Loop.mp4'), findsOneWidget);
+
+      // Double tap video card to project live
+      await tester.tap(find.text('Worship Motion Loop.mp4'));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(find.text('Worship Motion Loop.mp4'));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // Verify hub live slide has videoLoop background
+      expect(hub.liveSlide.header, equals('Worship Motion Loop.mp4'));
+      expect(hub.liveSlide.background.type, equals(BackgroundType.videoLoop));
+      expect(
+        hub.liveSlide.background.presetIdOrPath,
+        equals('C:/assets/worship_motion_loop.mp4'),
+      );
+      expect(hub.activeBackground.type, equals(BackgroundType.videoLoop));
+    });
+  });
+
+  group('BackgroundLayer VideoLoop Tests', () {
+    testWidgets('renders videoLoop BackgroundLayer without crashing and uses fallback gracefully if file not present',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 640,
+              height: 360,
+              child: BackgroundLayer(
+                background: const BackgroundSpec(
+                  type: BackgroundType.videoLoop,
+                  presetIdOrPath: 'C:/assets/test_video.mp4',
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byType(BackgroundLayer), findsOneWidget);
     });
   });
 }

@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:video_player_win/video_player_win_plugin.dart';
 
 import 'broadcast/broadcast_hub.dart';
 import 'broadcast/display_manager.dart';
@@ -15,6 +17,11 @@ import 'studio_ui/studio_shell.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Register native Windows video player implementation
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
+    WindowsVideoPlayer.registerWith();
+  }
 
   // 0. Pre-warm all 5 procedural GLSL background shaders and font catalog
   await ProceduralShaderManager.instance.prewarmAll();

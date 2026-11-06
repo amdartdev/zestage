@@ -20,6 +20,7 @@ class VirtualSlideCanvas extends StatelessWidget {
   final SlideStyle style;
   final ScreenDisplayState displayState;
   final bool isEcoMode;
+  final bool isMuted;
   final BroadcastTypographySpec typography;
   final BackgroundSpec? backgroundOverride;
   final OutputLayoutConfig? layoutConfig;
@@ -31,6 +32,7 @@ class VirtualSlideCanvas extends StatelessWidget {
     this.style = SlideStyle.fullScreenDefault,
     this.displayState = ScreenDisplayState.displayed,
     this.isEcoMode = false,
+    this.isMuted = false,
     this.typography = const BroadcastTypographySpec(),
     this.backgroundOverride,
     OutputLayoutConfig? layoutConfig,
@@ -480,6 +482,7 @@ class VirtualSlideCanvas extends StatelessWidget {
                     background: effectiveBackground,
                     templateMode: style.templateMode,
                     isEcoMode: isEcoMode,
+                    isMuted: isMuted,
                   ),
                 ),
 
