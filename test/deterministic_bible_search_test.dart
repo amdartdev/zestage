@@ -356,7 +356,7 @@ void main() {
               body: ContentLibraryPanel(
                 repository: repository,
                 bibleService: bibleService,
-                selectedTabIndex: 1, // Scripture tab
+                selectedTabIndex: 2, // Scripture tab
                 searchQuery: 'jn 3 16',
                 searchController: searchController,
                 onTabSelected: (_) {},
@@ -447,6 +447,82 @@ void main() {
           find.textContaining('In the beginning God created'),
           findsOneWidget,
         );
+      },
+    );
+
+    testWidgets(
+      'Typing in ContentLibraryPanel on Scripture tab immediately auto-fills the search input field when options determine exactly one match',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        final searchController = TextEditingController();
+        String currentQuery = '';
+
+        await tester.pumpWidget(
+          StatefulBuilder(
+            builder: (context, setState) {
+              return MaterialApp(
+                theme: StudioTheme.darkTheme,
+                home: Scaffold(
+                  body: ContentLibraryPanel(
+                    repository: repository,
+                    bibleService: bibleService,
+                    selectedTabIndex: 2, // Scripture tab
+                    searchQuery: currentQuery,
+                    searchController: searchController,
+                    onTabSelected: (_) {},
+                    onSearchQueryChanged: (q) {
+                      setState(() {
+                        currentQuery = q;
+                      });
+                    },
+                    onClearSearch: () {
+                      setState(() {
+                        currentQuery = '';
+                      });
+                    },
+                    onAddItemToService: (_) {},
+                    onImportPressed: () {},
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final searchField = find.byType(TextField);
+        expect(searchField, findsOneWidget);
+
+        // 1. User types 'J' -> ambiguous (8 options) -> does NOT auto-fill
+        await tester.enterText(searchField, 'J');
+        await tester.pumpAndSettle();
+        expect(searchController.text, equals('J'));
+
+        // 2. User types 'o' -> 'Jo' -> ambiguous (5 options) -> does NOT auto-fill
+        await tester.enterText(searchField, 'Jo');
+        await tester.pumpAndSettle();
+        expect(searchController.text, equals('Jo'));
+
+        // 3. User types 'h' -> 'Joh' -> undoubtedly John (1 option) -> AUTOMATICALLY FILLS 'John '
+        await tester.enterText(searchField, 'Joh');
+        await tester.pumpAndSettle();
+        expect(searchController.text, equals('John '));
+        expect(currentQuery, equals('John '));
+
+        // 4. User types '1ch' -> undoubtedly 1 Chronicles -> AUTOMATICALLY FILLS '1 Chronicles '
+        await tester.enterText(searchField, '1ch');
+        await tester.pumpAndSettle();
+        expect(searchController.text, equals('1 Chronicles '));
+        expect(currentQuery, equals('1 Chronicles '));
+
+        // 5. User types 'second cor' -> undoubtedly 2 Corinthians -> AUTOMATICALLY FILLS '2 Corinthians '
+        await tester.enterText(searchField, 'second cor');
+        await tester.pumpAndSettle();
+        expect(searchController.text, equals('2 Corinthians '));
+        expect(currentQuery, equals('2 Corinthians '));
       },
     );
   });

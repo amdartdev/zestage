@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/studio_theme.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/database/bible_service.dart';
+import '../../../data/database/deterministic_bible_autocomplete.dart';
 import '../../../data/database/smart_search_parser.dart';
 import '../../../domain/models/projection_slide.dart';
 import '../../../domain/models/service_playlist.dart';
@@ -15,7 +16,7 @@ import 'scripture_explorer_panel.dart';
 import 'sync_status_footer.dart';
 
 /// 280px left dock managing searchable database items (Songs, Sermon Decks, Scripture).
-class ContentLibraryPanel extends StatelessWidget {
+class ContentLibraryPanel extends StatefulWidget {
   final LibraryRepository repository;
   final BibleService? bibleService;
   final int selectedTabIndex;
@@ -48,39 +49,105 @@ class ContentLibraryPanel extends StatelessWidget {
   });
 
   @override
+  State<ContentLibraryPanel> createState() => _ContentLibraryPanelState();
+}
+
+class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
+  String _previousSearchQuery = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _previousSearchQuery = widget.searchController.text;
+  }
+
+  @override
+  void didUpdateWidget(covariant ContentLibraryPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.searchQuery != oldWidget.searchQuery) {
+      _previousSearchQuery = widget.searchQuery;
+    }
+  }
+
+  void _handleSearchQueryChanged(String query) {
+    // When on Scripture tab (index 2), auto-complete deterministically as soon as
+    // exactly one canonical Bible book matches undoubtedly.
+    if (widget.selectedTabIndex == 2) {
+      final completed = DeterministicBibleAutocomplete.tryAutocomplete(
+        query,
+        previousInput: _previousSearchQuery,
+      );
+      if (completed != null && completed != query) {
+        _previousSearchQuery = completed;
+        widget.searchController.value = TextEditingValue(
+          text: completed,
+          selection: TextSelection.collapsed(offset: completed.length),
+        );
+        widget.onSearchQueryChanged(completed);
+        return;
+      }
+    }
+    _previousSearchQuery = query;
+    widget.onSearchQueryChanged(query);
+  }
+
+  void _handleClearSearch() {
+    _previousSearchQuery = '';
+    widget.onClearSearch();
+  }
+
+  void _handleTabSelected(int idx) {
+    if (idx == 2 && widget.searchController.text.trim().isNotEmpty) {
+      final completed = DeterministicBibleAutocomplete.tryAutocomplete(
+        widget.searchController.text,
+        previousInput: _previousSearchQuery,
+      );
+      if (completed != null && completed != widget.searchController.text) {
+        _previousSearchQuery = completed;
+        widget.searchController.value = TextEditingValue(
+          text: completed,
+          selection: TextSelection.collapsed(offset: completed.length),
+        );
+        widget.onSearchQueryChanged(completed);
+      }
+    }
+    widget.onTabSelected(idx);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final List<SongItem> songs;
-    final installedBibles = bibleService?.installedVersions ?? const [];
+    final installedBibles = widget.bibleService?.installedVersions ?? const [];
     int scriptureCount = 0;
 
-    if (searchQuery.trim().isEmpty) {
-      songs = repository.searchSongs('');
+    if (widget.searchQuery.trim().isEmpty) {
+      songs = widget.repository.searchSongs('');
       if (installedBibles.isNotEmpty) {
-        final activeBooksCount = bibleService?.activeVersion?.books.length ?? 0;
+        final activeBooksCount = widget.bibleService?.activeVersion?.books.length ?? 0;
         scriptureCount = activeBooksCount > 0 ? activeBooksCount : 66;
       } else {
         scriptureCount = 0;
       }
     } else {
-      songs = repository.searchSongs(searchQuery);
-      if (bibleService != null && installedBibles.isNotEmpty) {
+      songs = widget.repository.searchSongs(widget.searchQuery);
+      if (widget.bibleService != null && installedBibles.isNotEmpty) {
         final res = SmartSearchParser.executeSearch(
-          rawQuery: searchQuery,
-          bibleService: bibleService!,
-          repository: repository,
+          rawQuery: widget.searchQuery,
+          bibleService: widget.bibleService!,
+          repository: widget.repository,
         );
         scriptureCount = res.bibleVerses.length;
       }
     }
 
-    final totalSongCount = repository.database.songCount;
-    final sermonDecks = repository.listPresentations(
-      query: selectedTabIndex == 1 ? searchQuery : null,
+    final totalSongCount = widget.repository.database.songCount;
+    final sermonDecks = widget.repository.listPresentations(
+      query: widget.selectedTabIndex == 1 ? widget.searchQuery : null,
     );
     final colors = context.studioColors;
 
     String searchHint;
-    switch (selectedTabIndex) {
+    switch (widget.selectedTabIndex) {
       case 1:
         searchHint = 'Search sermon decks...';
         break;
@@ -109,40 +176,46 @@ class ContentLibraryPanel extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.folder_copy_rounded,
-                      size: 15,
-                      color: colors.lime,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'CONTENT LIBRARY',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.8,
-                        color: colors.textPrimary,
+                Expanded(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.folder_copy_rounded,
+                        size: 15,
+                        color: colors.lime,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          'CONTENT LIBRARY',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.8,
+                            color: colors.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (selectedTabIndex == 1) ...[
+                    if (widget.selectedTabIndex == 1) ...[
                       Tooltip(
                         message: 'New Sermon Deck / Presentation',
                         child: InkWell(
                           onTap: () {
-                            if (onOpenSlideStudio != null) {
-                              onOpenSlideStudio!();
-                            } else if (bibleService != null) {
+                            if (widget.onOpenSlideStudio != null) {
+                              widget.onOpenSlideStudio!();
+                            } else if (widget.bibleService != null) {
                               SlideStudioModal.show(
                                 context: context,
-                                repository: repository,
-                                bibleService: bibleService!,
+                                repository: widget.repository,
+                                bibleService: widget.bibleService!,
                               );
                             }
                           },
@@ -183,12 +256,12 @@ class ContentLibraryPanel extends StatelessWidget {
                       ),
                       const SizedBox(width: 4),
                     ],
-                    if (selectedTabIndex == 2 &&
-                        onManageBiblesPressed != null) ...[
+                    if (widget.selectedTabIndex == 2 &&
+                        widget.onManageBiblesPressed != null) ...[
                       Tooltip(
                         message: 'Manage Bible Translations (Catalog)',
                         child: InkWell(
-                          onTap: onManageBiblesPressed,
+                          onTap: widget.onManageBiblesPressed,
                           borderRadius: BorderRadius.circular(4),
                           child: Padding(
                             padding: const EdgeInsets.all(4),
@@ -204,7 +277,7 @@ class ContentLibraryPanel extends StatelessWidget {
                     Tooltip(
                       message: 'Import Legacy VideoPsalm Archive (.vpc)',
                       child: InkWell(
-                        onTap: onImportPressed,
+                        onTap: widget.onImportPressed,
                         borderRadius: BorderRadius.circular(4),
                         child: Padding(
                           padding: const EdgeInsets.all(4),
@@ -226,20 +299,20 @@ class ContentLibraryPanel extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
             child: SearchInputField(
-              controller: searchController,
+              controller: widget.searchController,
               hintText: searchHint,
-              onChanged: onSearchQueryChanged,
-              onClear: onClearSearch,
+              onChanged: _handleSearchQueryChanged,
+              onClear: _handleClearSearch,
             ),
           ),
 
           // Row 3: Filter Tab Bar (Songs | Sermon Decks | Scripture)
           ContentFilterTabBar(
-            selectedTabIndex: selectedTabIndex,
+            selectedTabIndex: widget.selectedTabIndex,
             songsCount: totalSongCount,
             sermonDecksCount: sermonDecks.length,
             scriptureCount: scriptureCount,
-            onTabSelected: onTabSelected,
+            onTabSelected: _handleTabSelected,
           ),
           const SizedBox(height: 6),
 
@@ -269,7 +342,7 @@ class ContentLibraryPanel extends StatelessWidget {
     required List<PresentationSummary> sermonDecks,
     required StudioPalette colors,
   }) {
-    if (selectedTabIndex == 0) {
+    if (widget.selectedTabIndex == 0) {
       if (songs.isEmpty) {
         return Center(
           child: Padding(
@@ -284,7 +357,7 @@ class ContentLibraryPanel extends StatelessWidget {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  searchQuery.isEmpty ? 'No songs found' : 'No matching songs',
+                  widget.searchQuery.isEmpty ? 'No songs found' : 'No matching songs',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -293,7 +366,7 @@ class ContentLibraryPanel extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  searchQuery.isEmpty
+                  widget.searchQuery.isEmpty
                       ? 'Import a .vpc archive using the button above'
                       : 'Try searching by a different title, lyric, or number',
                   textAlign: TextAlign.center,
@@ -302,10 +375,10 @@ class ContentLibraryPanel extends StatelessWidget {
                     color: colors.textMuted,
                   ),
                 ),
-                if (searchQuery.isNotEmpty) ...[
+                if (widget.searchQuery.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   TextButton(
-                    onPressed: onClearSearch,
+                    onPressed: _handleClearSearch,
                     style: TextButton.styleFrom(foregroundColor: colors.lime),
                     child: const Text(
                       'Clear Search',
@@ -350,34 +423,34 @@ class ContentLibraryPanel extends StatelessWidget {
             badgeText: song.number != null ? '#${song.number}' : 'S',
             onTap: () {
               final playlistItem = songToPlaylistItem();
-              if (onPreviewItem != null) {
-                onPreviewItem!(playlistItem);
+              if (widget.onPreviewItem != null) {
+                widget.onPreviewItem!(playlistItem);
               } else {
-                onAddItemToService(playlistItem);
+                widget.onAddItemToService(playlistItem);
               }
             },
             onAddPressed: () {
               final playlistItem = songToPlaylistItem();
-              onAddItemToService(playlistItem);
+              widget.onAddItemToService(playlistItem);
             },
           );
         },
       );
-    } else if (selectedTabIndex == 1) {
+    } else if (widget.selectedTabIndex == 1) {
       // Tab 1: Sermon Decks
       return _buildSermonDecksView(context, sermonDecks, colors);
     } else {
       // Tab 2: Scripture
       return ScriptureExplorerPanel(
-        bibleService: bibleService,
-        repository: repository,
-        searchQuery: searchQuery,
-        searchController: searchController,
-        onSearchQueryChanged: onSearchQueryChanged,
-        onAddItemToService: onAddItemToService,
-        onPreviewItem: onPreviewItem,
-        onImportPressed: onImportPressed,
-        onManageBiblesPressed: onManageBiblesPressed,
+        bibleService: widget.bibleService,
+        repository: widget.repository,
+        searchQuery: widget.searchQuery,
+        searchController: widget.searchController,
+        onSearchQueryChanged: _handleSearchQueryChanged,
+        onAddItemToService: widget.onAddItemToService,
+        onPreviewItem: widget.onPreviewItem,
+        onImportPressed: widget.onImportPressed,
+        onManageBiblesPressed: widget.onManageBiblesPressed,
       );
     }
   }
@@ -401,7 +474,7 @@ class ContentLibraryPanel extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               Text(
-                searchQuery.isEmpty
+                widget.searchQuery.isEmpty
                     ? 'No Sermon Decks yet'
                     : 'No matching sermon decks',
                 style: TextStyle(
@@ -412,7 +485,7 @@ class ContentLibraryPanel extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                searchQuery.isEmpty
+                widget.searchQuery.isEmpty
                     ? 'Build slides or smart-paste sermon outlines into multi-slide presentations.'
                     : 'Try searching by a different title or speaker name',
                 textAlign: TextAlign.center,
@@ -424,13 +497,13 @@ class ContentLibraryPanel extends StatelessWidget {
               const SizedBox(height: 14),
               ElevatedButton.icon(
                 onPressed: () {
-                  if (onOpenSlideStudio != null) {
-                    onOpenSlideStudio!();
-                  } else if (bibleService != null) {
+                  if (widget.onOpenSlideStudio != null) {
+                    widget.onOpenSlideStudio!();
+                  } else if (widget.bibleService != null) {
                     SlideStudioModal.show(
                       context: context,
-                      repository: repository,
-                      bibleService: bibleService!,
+                      repository: widget.repository,
+                      bibleService: widget.bibleService!,
                     );
                   }
                 },
@@ -464,31 +537,31 @@ class ContentLibraryPanel extends StatelessWidget {
         return _SermonDeckCard(
           summary: deckSummary,
           onTap: () {
-            final loadedDeck = repository.loadPresentation(deckSummary.id);
+            final loadedDeck = widget.repository.loadPresentation(deckSummary.id);
             if (loadedDeck != null) {
               final playlistItem = loadedDeck.toPlaylistItem();
-              if (onPreviewItem != null) {
-                onPreviewItem!(playlistItem);
+              if (widget.onPreviewItem != null) {
+                widget.onPreviewItem!(playlistItem);
               } else {
-                onAddItemToService(playlistItem);
+                widget.onAddItemToService(playlistItem);
               }
             }
           },
           onAddPressed: () {
-            final loadedDeck = repository.loadPresentation(deckSummary.id);
+            final loadedDeck = widget.repository.loadPresentation(deckSummary.id);
             if (loadedDeck != null) {
-              onAddItemToService(loadedDeck.toPlaylistItem());
+              widget.onAddItemToService(loadedDeck.toPlaylistItem());
             }
           },
           onEditPressed: () {
-            if (onOpenSlideStudio != null) {
-              onOpenSlideStudio!(presentationId: deckSummary.id);
-            } else if (bibleService != null) {
-              final loadedDeck = repository.loadPresentation(deckSummary.id);
+            if (widget.onOpenSlideStudio != null) {
+              widget.onOpenSlideStudio!(presentationId: deckSummary.id);
+            } else if (widget.bibleService != null) {
+              final loadedDeck = widget.repository.loadPresentation(deckSummary.id);
               SlideStudioModal.show(
                 context: context,
-                repository: repository,
-                bibleService: bibleService!,
+                repository: widget.repository,
+                bibleService: widget.bibleService!,
                 initialDeck: loadedDeck,
               );
             }

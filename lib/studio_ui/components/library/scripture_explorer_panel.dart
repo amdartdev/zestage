@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/studio_theme.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/database/bible_service.dart';
+import '../../../data/database/deterministic_bible_autocomplete.dart';
 import '../../../data/database/smart_search_parser.dart';
 import '../../../domain/models/bible_models.dart';
 import '../../../domain/models/projection_slide.dart';
@@ -66,6 +67,20 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
       if (widget.searchQuery.trim().isNotEmpty) {
         _forceBrowseMode = false;
         _autoSyncSearchReference(widget.searchQuery);
+
+        // Deterministic auto-fill: the moment candidate options yield exactly 1 match,
+        // automatically fill the search input field with that completed option!
+        final completed = DeterministicBibleAutocomplete.tryAutocomplete(
+          widget.searchQuery,
+          previousInput: oldWidget.searchQuery,
+        );
+        if (completed != null && widget.searchController.text != completed) {
+          widget.searchController.value = TextEditingValue(
+            text: completed,
+            selection: TextSelection.collapsed(offset: completed.length),
+          );
+          widget.onSearchQueryChanged(completed);
+        }
       }
     }
   }

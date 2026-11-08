@@ -3,6 +3,7 @@ import '../../domain/models/bible_models.dart';
 import '../../domain/models/song_models.dart';
 import 'bible_service.dart';
 import 'app_database.dart';
+import 'deterministic_bible_autocomplete.dart';
 
 enum SearchIntentType { scriptureReference, songNumber, fullTextSearch }
 
@@ -156,9 +157,19 @@ abstract final class SmartSearchParser {
     );
   }
 
-  /// Returns candidate books that match [query] for autocomplete chips.
+  /// Returns candidate books that match [query] for autocomplete chips and suggestions.
   static List<CanonicalBookInfo> suggestBooks(String query) {
+    final norm = DeterministicBibleAutocomplete.normalizePrefix(query);
+    final deterministicMatches = DeterministicBibleAutocomplete.findMatches(norm);
+    if (deterministicMatches.isNotEmpty) {
+      return deterministicMatches;
+    }
     return CanonicalBibleBooks.findMatchingBooks(query);
+  }
+
+  /// Attempts to deterministically auto-complete [input] if exactly one canonical book matches.
+  static String? tryDeterministicAutocomplete(String input, {String? previousInput}) {
+    return DeterministicBibleAutocomplete.tryAutocomplete(input, previousInput: previousInput);
   }
 
   /// Executes smart unified search across the physical Bible file and SQLite FTS5 songs.
