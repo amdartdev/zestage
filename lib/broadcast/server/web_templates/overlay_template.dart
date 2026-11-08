@@ -340,6 +340,7 @@ class OverlayWebTemplate {
       const bodyScale = (currentLayout && currentLayout.bodySpec && currentLayout.bodySpec.fontSizeScale) ? currentLayout.bodySpec.fontSizeScale : 1.0;
       const baseBodySize = typo.fontSize || 24;
       if (body) {
+        console.log("bodyScale: " + bodyScale);
         body.style.fontSize = Math.round(baseBodySize * bodyScale) + 'px';
         if (typo.isBold !== undefined) {
           body.style.fontWeight = typo.isBold ? '700' : '500';

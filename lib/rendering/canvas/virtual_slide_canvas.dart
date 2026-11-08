@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../broadcast/broadcast_hub.dart';
 import '../../core/config/app_branding.dart';
 import '../../core/theme/studio_theme.dart';
@@ -42,24 +43,25 @@ class VirtualSlideCanvas extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.studioColors;
-    final effectiveBackground = backgroundOverride ??
-        slide?.background ??
-        BackgroundSpec.shaderAurora;
+    final effectiveBackground =
+        backgroundOverride ?? slide?.background ?? BackgroundSpec.shaderAurora;
 
-    final effectiveLayout = layoutConfig ??
+    final effectiveLayout =
+        layoutConfig ??
         (style.templateMode == OutputTemplateMode.lowerThirdOverlay
             ? OutputLayoutConfig.defaultOverlay
             : OutputLayoutConfig.standard);
 
-    final hasSlideContent = slide != null &&
+    final hasSlideContent =
+        slide != null &&
         (slide!.body.trim().isNotEmpty ||
             slide!.header.trim().isNotEmpty ||
             slide!.bullets.isNotEmpty);
     final cleanText = (slide != null && slide!.body.trim().isNotEmpty)
         ? ChordParser.stripChords(slide!.body)
         : (slide != null && slide!.bullets.isNotEmpty
-            ? slide!.bullets.join('\n')
-            : (hasSlideContent ? '' : 'Standby'));
+              ? slide!.bullets.join('\n')
+              : (hasSlideContent ? '' : 'Standby'));
     final headerText = hasSlideContent && slide!.header.trim().isNotEmpty
         ? slide!.header.trim()
         : (hasSlideContent ? '' : 'NO SLIDE CUED');
@@ -80,7 +82,8 @@ class VirtualSlideCanvas extends StatelessWidget {
 
           final isBlackout = displayState == ScreenDisplayState.blackScreen;
           final isLogoScreen = displayState == ScreenDisplayState.logoScreen;
-          final isTextHidden = isBlackout ||
+          final isTextHidden =
+              isBlackout ||
               isLogoScreen ||
               displayState == ScreenDisplayState.textCleared;
 
@@ -96,11 +99,13 @@ class VirtualSlideCanvas extends StatelessWidget {
                 seg.isStrikethrough || typography.isStrikethrough;
             final isUnderlined = seg.isUnderlined;
             final isDimmed = seg.isDimmedBySpotlight;
-            final baseColor = seg.foregroundColor ??
+            final baseColor =
+                seg.foregroundColor ??
                 typography.customTextColor ??
                 Colors.white;
-            final effectiveColor =
-                isDimmed ? baseColor.withValues(alpha: 0.35) : baseColor;
+            final effectiveColor = isDimmed
+                ? baseColor.withValues(alpha: 0.35)
+                : baseColor;
 
             return TextSpan(
               text: seg.text,
@@ -116,8 +121,8 @@ class VirtualSlideCanvas extends StatelessWidget {
                 color: effectiveColor,
                 backgroundColor: seg.isHighlighted
                     ? (seg.highlightColor ??
-                            const Color(StudioColors.highlightGoldArgb))
-                        .withValues(alpha: 0.4)
+                              const Color(StudioColors.highlightGoldArgb))
+                          .withValues(alpha: 0.4)
                     : null,
                 height: 1.25,
                 shadows: [
@@ -152,8 +157,13 @@ class VirtualSlideCanvas extends StatelessWidget {
                         textAlign: spec.alignment,
                         style: TextStyle(
                           fontFamily: typography.fontFamily,
-                          fontSize: titleFontSize.clamp(8.0 * scaleFactor, 48.0 * scaleFactor),
-                          fontWeight: spec.isBold ? FontWeight.bold : FontWeight.w600,
+                          fontSize: titleFontSize.clamp(
+                            8.0 * scaleFactor,
+                            48.0 * scaleFactor,
+                          ),
+                          fontWeight: spec.isBold
+                              ? FontWeight.bold
+                              : FontWeight.w600,
                           letterSpacing: 2.0 * scaleFactor,
                           color: const Color(0xFF6EE7B7).withValues(alpha: 0.9),
                           shadows: [
@@ -173,8 +183,10 @@ class VirtualSlideCanvas extends StatelessWidget {
                           textAlign: spec.alignment,
                           style: TextStyle(
                             fontFamily: typography.fontFamily,
-                            fontSize: (titleFontSize * 0.7)
-                                .clamp(7.0 * scaleFactor, 24.0 * scaleFactor),
+                            fontSize: (titleFontSize * 0.7).clamp(
+                              7.0 * scaleFactor,
+                              24.0 * scaleFactor,
+                            ),
                             fontWeight: FontWeight.w400,
                             color: Colors.white70,
                           ),
@@ -187,7 +199,9 @@ class VirtualSlideCanvas extends StatelessWidget {
                           height: 2 * scaleFactor,
                           decoration: BoxDecoration(
                             color: colors.lime,
-                            borderRadius: BorderRadius.circular(2 * scaleFactor),
+                            borderRadius: BorderRadius.circular(
+                              2 * scaleFactor,
+                            ),
                             boxShadow: [
                               BoxShadow(
                                 color: colors.lime.withValues(alpha: 0.6),
@@ -223,49 +237,54 @@ class VirtualSlideCanvas extends StatelessWidget {
                     crossAxisAlignment: _crossAxisFromAlign(spec.alignment),
                     children: [
                       for (var idx = 0; idx < visibleCount; idx++) ...[
-                        Builder(builder: (context) {
-                          final isCurrent =
-                              isProgressive && (idx == visibleCount - 1);
-                          final opacity =
-                              isProgressive ? (isCurrent ? 1.0 : 0.35) : 1.0;
-                          return Opacity(
-                            opacity: opacity,
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(
-                                  vertical: 3.0 * scaleFactor),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    '• ',
-                                    style: TextStyle(
-                                      fontFamily: typography.fontFamily,
-                                      fontSize: baseBodyFontSize,
-                                      fontWeight: FontWeight.bold,
-                                      color:
-                                          isCurrent ? colors.lime : Colors.white,
-                                    ),
-                                  ),
-                                  Flexible(
-                                    child: Text(
-                                      bullets[idx],
+                        Builder(
+                          builder: (context) {
+                            final isCurrent =
+                                isProgressive && (idx == visibleCount - 1);
+                            final opacity = isProgressive
+                                ? (isCurrent ? 1.0 : 0.35)
+                                : 1.0;
+                            return Opacity(
+                              opacity: opacity,
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(
+                                  vertical: 9.0 * scaleFactor,
+                                ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      '• ',
                                       style: TextStyle(
                                         fontFamily: typography.fontFamily,
                                         fontSize: baseBodyFontSize,
-                                        fontWeight: isCurrent
-                                            ? FontWeight.w600
-                                            : FontWeight.w400,
-                                        color: Colors.white,
-                                        height: 1.25,
+                                        fontWeight: FontWeight.bold,
+                                        color: isCurrent
+                                            ? colors.lime
+                                            : Colors.white,
                                       ),
                                     ),
-                                  ),
-                                ],
+                                    Flexible(
+                                      child: Text(
+                                        bullets[idx],
+                                        style: TextStyle(
+                                          fontFamily: typography.fontFamily,
+                                          fontSize: baseBodyFontSize,
+                                          fontWeight: isCurrent
+                                              ? FontWeight.w600
+                                              : FontWeight.w400,
+                                          color: Colors.white,
+                                          height: 1.25,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-                          );
-                        }),
+                            );
+                          },
+                        ),
                       ],
                     ],
                   );
@@ -316,7 +335,7 @@ class VirtualSlideCanvas extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        '“$cleanText”',
+                        '“$cleanText” 5656',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontFamily: typography.fontFamily,
@@ -398,8 +417,13 @@ class VirtualSlideCanvas extends StatelessWidget {
                         textAlign: spec.alignment,
                         style: TextStyle(
                           fontFamily: typography.fontFamily,
-                          fontSize: footerFontSize.clamp(7.0 * scaleFactor, 36.0 * scaleFactor),
-                          fontWeight: spec.isBold ? FontWeight.bold : FontWeight.w500,
+                          fontSize: footerFontSize.clamp(
+                            7.0 * scaleFactor,
+                            36.0 * scaleFactor,
+                          ),
+                          fontWeight: spec.isBold
+                              ? FontWeight.bold
+                              : FontWeight.w500,
                           letterSpacing: 1.2 * scaleFactor,
                           color: Colors.white70,
                           shadows: [
@@ -428,7 +452,8 @@ class VirtualSlideCanvas extends StatelessWidget {
             }
           }
 
-          final isLowerThird = effectiveLayout.isLowerThird ||
+          final isLowerThird =
+              effectiveLayout.isLowerThird ||
               style.templateMode == OutputTemplateMode.lowerThirdOverlay;
 
           Widget contentBox = ConstrainedBox(
@@ -446,7 +471,8 @@ class VirtualSlideCanvas extends StatelessWidget {
           if (effectiveLayout.cardBackgroundOpacity > 0.0) {
             contentBox = Container(
               padding: EdgeInsets.symmetric(
-                horizontal: effectiveLayout.paddingHorizontal * 0.6 * scaleFactor,
+                horizontal:
+                    effectiveLayout.paddingHorizontal * 0.6 * scaleFactor,
                 vertical: effectiveLayout.paddingVertical * 0.5 * scaleFactor,
               ),
               decoration: BoxDecoration(
@@ -493,17 +519,27 @@ class VirtualSlideCanvas extends StatelessWidget {
                     opacity: isTextHidden ? 0.0 : 1.0,
                     child: Padding(
                       padding: EdgeInsets.only(
-                        top: (isLowerThird ? 110 : effectiveLayout.paddingVertical) *
+                        left: 0,
+                        right: 0,
+                        top:
+                            (isLowerThird
+                                ? 110
+                                : effectiveLayout.paddingVertical) *
                             scaleFactor,
-                        bottom: (isLowerThird ? 16 : effectiveLayout.paddingVertical) *
+                        bottom:
+                            (isLowerThird
+                                ? 16
+                                : effectiveLayout.paddingVertical) *
                             scaleFactor,
-                        left: effectiveLayout.paddingHorizontal * scaleFactor,
-                        right: effectiveLayout.paddingHorizontal * scaleFactor,
+                        // left: effectiveLayout.paddingHorizontal * scaleFactor,
+                        // right: effectiveLayout.paddingHorizontal * scaleFactor,
                       ),
                       child: Align(
                         alignment: isLowerThird
                             ? Alignment.bottomCenter
-                            : _alignmentFromVAlign(effectiveLayout.verticalAlignment),
+                            : _alignmentFromVAlign(
+                                effectiveLayout.verticalAlignment,
+                              ),
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
                           child: contentBox,
