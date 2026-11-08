@@ -123,7 +123,8 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
     if (widget.searchQuery.trim().isEmpty) {
       songs = widget.repository.searchSongs('');
       if (installedBibles.isNotEmpty) {
-        final activeBooksCount = widget.bibleService?.activeVersion?.books.length ?? 0;
+        final activeBooksCount =
+            widget.bibleService?.activeVersion?.books.length ?? 0;
         scriptureCount = activeBooksCount > 0 ? activeBooksCount : 66;
       } else {
         scriptureCount = 0;
@@ -357,7 +358,9 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  widget.searchQuery.isEmpty ? 'No songs found' : 'No matching songs',
+                  widget.searchQuery.isEmpty
+                      ? 'No songs found'
+                      : 'No matching songs',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -370,10 +373,7 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
                       ? 'Import a .vpc archive using the button above'
                       : 'Try searching by a different title, lyric, or number',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: colors.textMuted,
-                  ),
+                  style: TextStyle(fontSize: 11, color: colors.textMuted),
                 ),
                 if (widget.searchQuery.isNotEmpty) ...[
                   const SizedBox(height: 10),
@@ -400,22 +400,22 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
         itemBuilder: (context, idx) {
           final song = songs[idx];
           PlaylistItem songToPlaylistItem() => PlaylistItem(
-                id: 'pl_${song.id}_${DateTime.now().millisecondsSinceEpoch}',
-                category: SlideCategory.song,
-                title: song.title,
-                subtitle: song.author,
-                slides: song.verses
-                    .map(
-                      (v) => ProjectionSlide(
-                        id: '${song.id}_${v.id}',
-                        category: SlideCategory.song,
-                        header: '${song.title} - ${v.label}',
-                        body: v.rawLyrics,
-                        footer: song.author,
-                      ),
-                    )
-                    .toList(),
-              );
+            id: 'pl_${song.id}_${DateTime.now().millisecondsSinceEpoch}',
+            category: SlideCategory.song,
+            title: song.title,
+            subtitle: song.author,
+            slides: song.verses
+                .map(
+                  (v) => ProjectionSlide(
+                    id: '${song.id}_${v.id}',
+                    category: SlideCategory.song,
+                    header: '${song.title} - ${v.label}',
+                    body: v.rawLyrics,
+                    footer: song.author,
+                  ),
+                )
+                .toList(),
+          );
 
           return LibraryItemTile(
             title: song.title,
@@ -467,11 +467,7 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(
-                Icons.co_present_rounded,
-                size: 34,
-                color: colors.textMuted,
-              ),
+              Icon(Icons.co_present_rounded, size: 34, color: colors.textMuted),
               const SizedBox(height: 12),
               Text(
                 widget.searchQuery.isEmpty
@@ -489,10 +485,7 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
                     ? 'Build slides or smart-paste sermon outlines into multi-slide presentations.'
                     : 'Try searching by a different title or speaker name',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: colors.textMuted,
-                ),
+                style: TextStyle(fontSize: 11, color: colors.textMuted),
               ),
               const SizedBox(height: 14),
               ElevatedButton.icon(
@@ -537,7 +530,9 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
         return _SermonDeckCard(
           summary: deckSummary,
           onTap: () {
-            final loadedDeck = widget.repository.loadPresentation(deckSummary.id);
+            final loadedDeck = widget.repository.loadPresentation(
+              deckSummary.id,
+            );
             if (loadedDeck != null) {
               final playlistItem = loadedDeck.toPlaylistItem();
               if (widget.onPreviewItem != null) {
@@ -548,7 +543,9 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
             }
           },
           onAddPressed: () {
-            final loadedDeck = widget.repository.loadPresentation(deckSummary.id);
+            final loadedDeck = widget.repository.loadPresentation(
+              deckSummary.id,
+            );
             if (loadedDeck != null) {
               widget.onAddItemToService(loadedDeck.toPlaylistItem());
             }
@@ -557,7 +554,9 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
             if (widget.onOpenSlideStudio != null) {
               widget.onOpenSlideStudio!(presentationId: deckSummary.id);
             } else if (widget.bibleService != null) {
-              final loadedDeck = widget.repository.loadPresentation(deckSummary.id);
+              final loadedDeck = widget.repository.loadPresentation(
+                deckSummary.id,
+              );
               SlideStudioModal.show(
                 context: context,
                 repository: widget.repository,
