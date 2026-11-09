@@ -31,6 +31,11 @@ class TopHeaderBar extends StatelessWidget {
   final ValueChanged<String>? onSelectRecentPlan;
   final List<ServicePlanSummary> recentPlans;
 
+  // Milestone 11 Dynamic Shortcut Hints
+  final String? prevShortcutHint;
+  final String? nextShortcutHint;
+  final String? projectorShortcutHint;
+
   const TopHeaderBar({
     super.key,
     this.serviceCategory = 'SUNDAY SERVICE',
@@ -54,6 +59,9 @@ class TopHeaderBar extends StatelessWidget {
     this.onRenamePlan,
     this.onSelectRecentPlan,
     this.recentPlans = const [],
+    this.prevShortcutHint,
+    this.nextShortcutHint,
+    this.projectorShortcutHint,
   });
 
   void _handleFileAction(String val) {
@@ -361,14 +369,14 @@ class TopHeaderBar extends StatelessWidget {
               StudioButton(
                 label: 'Prev',
                 icon: Icons.arrow_back,
-                shortcutHint: 'PgUp',
+                shortcutHint: prevShortcutHint ?? 'PgUp',
                 onPressed: onStepPrevious,
               ),
               const SizedBox(width: 6),
               StudioButton(
                 label: 'Next',
                 icon: Icons.arrow_forward,
-                shortcutHint: 'PgDn',
+                shortcutHint: nextShortcutHint ?? 'PgDn',
                 onPressed: onStepNext,
               ),
               const SizedBox(width: 6),
@@ -386,7 +394,7 @@ class TopHeaderBar extends StatelessWidget {
                       ? StudioButtonVariant.primary
                       : StudioButtonVariant.secondary,
                   dense: true,
-                  shortcutHint: 'F5',
+                  shortcutHint: projectorShortcutHint ?? 'F5',
                   onPressed: onToggleProjector,
                 ),
               ],

@@ -9,6 +9,8 @@ import '../../core/theme/studio_theme.dart';
 import '../../rendering/shaders/procedural_shader_manager.dart';
 import '../models/app_settings.dart';
 import '../services/settings_controller.dart';
+import '../../core/shortcuts/shortcut_controller.dart';
+import 'shortcuts_settings_tab.dart';
 import 'output_layout_designer_dialog.dart';
 import 'overlay_layout_designer_dialog.dart';
 
@@ -18,12 +20,14 @@ class SettingsDialog extends StatefulWidget {
   final SettingsController settingsController;
   final DisplayManager displayManager;
   final BroadcastHub? hub;
+  final ShortcutController? shortcutController;
 
   const SettingsDialog({
     super.key,
     required this.settingsController,
     required this.displayManager,
     this.hub,
+    this.shortcutController,
   });
 
   static Future<void> show({
@@ -31,6 +35,7 @@ class SettingsDialog extends StatefulWidget {
     required SettingsController settingsController,
     required DisplayManager displayManager,
     BroadcastHub? hub,
+    ShortcutController? shortcutController,
   }) {
     return showDialog<void>(
       context: context,
@@ -39,6 +44,7 @@ class SettingsDialog extends StatefulWidget {
         settingsController: settingsController,
         displayManager: displayManager,
         hub: hub,
+        shortcutController: shortcutController,
       ),
     );
   }
@@ -52,15 +58,20 @@ class _SettingsDialogState extends State<SettingsDialog>
   late TabController _tabController;
   late AppSettings _draft;
   late final TextEditingController _ndiSourceNameController;
+  late final ShortcutController _shortcutController;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
+    _tabController = TabController(length: 5, vsync: this);
     _draft = widget.settingsController.settings;
     _ndiSourceNameController = TextEditingController(
       text: _draft.ndiSourceName,
     );
+    _shortcutController = widget.shortcutController ??
+        ShortcutController(
+          initialRawJson: _draft.customShortcutsJson,
+        );
   }
 
   @override
@@ -73,6 +84,9 @@ class _SettingsDialogState extends State<SettingsDialog>
   void _saveAndClose() {
     _draft = _draft.copyWith(
       ndiSourceName: _ndiSourceNameController.text.trim(),
+      customShortcutsJson: _shortcutController.isAnyCustomized
+          ? _shortcutController.toRawJson()
+          : null,
     );
     widget.settingsController.updateSettings(_draft);
     Navigator.of(context).pop();
@@ -181,6 +195,7 @@ class _SettingsDialogState extends State<SettingsDialog>
                   ),
                   Tab(icon: Icon(Icons.cell_tower_rounded), text: 'Broadcast'),
                   Tab(icon: Icon(Icons.palette_outlined), text: 'Appearance'),
+                  Tab(icon: Icon(Icons.keyboard_rounded), text: 'Shortcuts'),
                 ],
               ),
             ),
@@ -195,6 +210,13 @@ class _SettingsDialogState extends State<SettingsDialog>
                   _buildProjectionTab(palette),
                   _buildBroadcastTab(palette),
                   _buildAppearanceTab(palette),
+                  ShortcutsSettingsTab(
+                    shortcutController: _shortcutController,
+                    onShortcutsSaved: (json) {
+                      _draft = _draft.copyWith(customShortcutsJson: json);
+                      widget.settingsController.updateCustomShortcuts(json);
+                    },
+                  ),
                 ],
               ),
             ),
@@ -212,6 +234,7 @@ class _SettingsDialogState extends State<SettingsDialog>
                       _draft = AppSettings.defaults;
                       _ndiSourceNameController.text = _draft.ndiSourceName;
                     });
+                    _shortcutController.resetAllToDefaults();
                     widget.settingsController.updateSettings(_draft);
                   },
                   icon: Icon(
