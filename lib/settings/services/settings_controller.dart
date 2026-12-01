@@ -170,6 +170,14 @@ class SettingsController extends ChangeNotifier {
     await updateSettings(_settings.copyWith(defaultFontFamily: family));
   }
 
+  /// Updates custom keyboard shortcuts mapping.
+  Future<void> updateCustomShortcuts(String? shortcutsJson) async {
+    await updateSettings(_settings.copyWith(
+      customShortcutsJson: shortcutsJson,
+      clearCustomShortcuts: shortcutsJson == null,
+    ));
+  }
+
   /// Resets all settings to factory defaults.
   Future<void> resetToDefaults() async {
     await updateSettings(AppSettings.defaults);

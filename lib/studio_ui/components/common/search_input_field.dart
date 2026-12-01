@@ -10,6 +10,7 @@ class SearchInputField extends StatelessWidget {
   final ValueChanged<String>? onChanged;
   final VoidCallback? onClear;
   final String? shortcutHint;
+  final FocusNode? focusNode;
 
   const SearchInputField({
     super.key,
@@ -18,6 +19,7 @@ class SearchInputField extends StatelessWidget {
     this.onChanged,
     this.onClear,
     this.shortcutHint = '⌘K',
+    this.focusNode,
   });
 
   @override
@@ -42,6 +44,7 @@ class SearchInputField extends StatelessWidget {
           Expanded(
             child: TextField(
               controller: controller,
+              focusNode: focusNode,
               onChanged: onChanged,
               style: TextStyle(
                 fontSize: 12.5,

@@ -48,6 +48,9 @@ class AppSettings {
   // Service Plan Management (Milestone 9)
   final String? lastActiveServicePlanId;
 
+  // Dynamic Keyboard Shortcuts (Milestone 11)
+  final String? customShortcutsJson;
+
   const AppSettings({
     this.churchName = 'Grace Sanctuary',
     this.operatorName = 'Media Team',
@@ -77,6 +80,7 @@ class AppSettings {
     this.broadcastLayout = OutputLayoutConfig.standard,
     this.overlayLayout = OutputLayoutConfig.defaultOverlay,
     this.lastActiveServicePlanId,
+    this.customShortcutsJson,
   });
 
   static const AppSettings defaults = AppSettings();
@@ -122,6 +126,8 @@ class AppSettings {
     OutputLayoutConfig? overlayLayout,
     String? lastActiveServicePlanId,
     bool clearLastActiveServicePlanId = false,
+    String? customShortcutsJson,
+    bool clearCustomShortcuts = false,
   }) {
     return AppSettings(
       churchName: churchName ?? this.churchName,
@@ -158,6 +164,9 @@ class AppSettings {
       lastActiveServicePlanId: clearLastActiveServicePlanId
           ? null
           : (lastActiveServicePlanId ?? this.lastActiveServicePlanId),
+      customShortcutsJson: clearCustomShortcuts
+          ? null
+          : (customShortcutsJson ?? this.customShortcutsJson),
     );
   }
 
@@ -191,6 +200,7 @@ class AppSettings {
       'broadcastLayout': broadcastLayout.toJson(),
       'overlayLayout': overlayLayout.toJson(),
       'lastActiveServicePlanId': lastActiveServicePlanId,
+      'customShortcutsJson': customShortcutsJson,
     };
   }
 
@@ -238,6 +248,8 @@ class AppSettings {
           : OutputLayoutConfig.defaultOverlay,
       lastActiveServicePlanId:
           json['lastActiveServicePlanId'] as String?,
+      customShortcutsJson:
+          json['customShortcutsJson'] as String?,
     );
   }
 

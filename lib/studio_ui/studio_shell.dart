@@ -7,6 +7,8 @@ import '../broadcast/display_manager.dart';
 import '../broadcast/ndi/ndi_frame_capturer.dart';
 import '../broadcast/ndi/ndi_sender_service.dart';
 import '../broadcast/projector_output_window.dart';
+import '../core/shortcuts/shortcut_controller.dart';
+import '../core/shortcuts/studio_action.dart';
 import '../core/theme/studio_theme.dart';
 import '../data/database/app_database.dart';
 import '../data/database/bible_service.dart';
@@ -40,10 +42,6 @@ import 'controllers/slide_formatting_controller.dart';
 import '../settings/services/settings_controller.dart';
 import '../settings/ui/output_layout_designer_dialog.dart';
 import '../settings/ui/settings_dialog.dart';
-
-class ToggleProjectorIntent extends Intent {
-  const ToggleProjectorIntent();
-}
 
 /// Main Broadcast Studio Console Coordinator for Zestage.
 /// Strictly coordinates top-level layout composition while delegating
@@ -79,8 +77,12 @@ class _StudioShellState extends State<StudioShell> {
   // Search & Content state
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocusNode = FocusNode();
   late final ServicePlaylist _playlist;
   late final BibleService _bibleService;
+
+  // Shortcuts & Action Controller (Milestone 11)
+  late final ShortcutController _shortcutController;
 
   // Active Presentation state
   int _activeItemIndex = -1;
@@ -132,6 +134,9 @@ class _StudioShellState extends State<StudioShell> {
         SettingsController(displayManager: _displayManager);
     _settingsController.attachDisplayManager(_displayManager);
     _settingsController.addListener(_onSettingsChanged);
+    _shortcutController = ShortcutController(
+      initialRawJson: _settingsController.settings.customShortcutsJson,
+    );
 
     // Startup Session Restoration: Restore last active service plan if autosave enabled
     if (widget.playlist == null && _settingsController.settings.autoSaveService) {
@@ -487,6 +492,14 @@ class _StudioShellState extends State<StudioShell> {
     widget.hub.setEcoMode(_settingsController.isEcoMode);
     widget.hub.setBroadcastLayout(s.broadcastLayout);
     widget.hub.setOverlayLayout(s.overlayLayout);
+    final rawShortcuts = s.customShortcutsJson;
+    if (rawShortcuts != null && rawShortcuts.trim().isNotEmpty) {
+      if (_shortcutController.toRawJson() != rawShortcuts) {
+        _shortcutController.loadFromRawJson(rawShortcuts);
+      }
+    } else if (_shortcutController.isAnyCustomized) {
+      _shortcutController.resetAllToDefaults();
+    }
   }
 
   Future<void> _selectBroadcastBackground(BackgroundSpec background) async {
@@ -532,6 +545,7 @@ class _StudioShellState extends State<StudioShell> {
       settingsController: _settingsController,
       displayManager: _displayManager,
       hub: widget.hub,
+      shortcutController: _shortcutController,
     );
   }
 
@@ -591,7 +605,9 @@ class _StudioShellState extends State<StudioShell> {
     _playlist.removeListener(_onPlaylistModified);
     _settingsController.removeListener(_onSettingsChanged);
     _formattingController.removeListener(_onFormattingChanged);
+    _searchFocusNode.dispose();
     _searchController.dispose();
+    _shortcutController.dispose();
     _formattingController.dispose();
     super.dispose();
   }
@@ -796,6 +812,177 @@ class _StudioShellState extends State<StudioShell> {
     }
   }
 
+  void _toggleFormatEmphasis(EmphasisType type) {
+    if (_formattingController.hasActiveSelection) {
+      final updated = _formattingController.toggleEmphasisForSelection(type);
+      if (updated != null) {
+        _handleAnnotationsUpdated(updated);
+      }
+    } else {
+      if (type == EmphasisType.bold) {
+        _formattingController.toggleBold();
+      } else if (type == EmphasisType.italic) {
+        _formattingController.toggleItalic();
+      }
+    }
+  }
+
+  static const _highlightPalette = [
+    StudioColors.highlightGoldArgb, // Yellow / Gold
+    StudioColors.highlightLimeArgb, // Green / Lime
+    StudioColors.highlightBlueArgb, // Cyan / Blue
+    0xD9E91E63, // Magenta
+  ];
+
+  void _applyHighlightColor(int colorIndex) {
+    if (colorIndex < 1 || colorIndex > _highlightPalette.length) return;
+    final colorArgb = _highlightPalette[colorIndex - 1];
+    if (_formattingController.hasActiveSelection) {
+      final updated =
+          _formattingController.setHighlightColorForSelection(colorArgb);
+      if (updated != null) {
+        _handleAnnotationsUpdated(updated);
+      }
+    }
+  }
+
+  void _togglePastorSpotlight() {
+    if (_formattingController.hasActiveSelection) {
+      final updated = _formattingController.toggleEmphasisForSelection(
+        EmphasisType.spotlightDim,
+      );
+      if (updated != null) {
+        _handleAnnotationsUpdated(updated);
+        return;
+      }
+    }
+    widget.hub.toggleSpotlightOnActiveAnnotations();
+    final updatedAnnotations = widget.hub.liveSlide.annotations;
+    _handleAnnotationsUpdated(updatedAnnotations);
+  }
+
+  void _handleStudioAction(StudioActionIntent intent) {
+    switch (intent.action) {
+      // Navigation
+      case StudioAction.nextSlide:
+        _stepSlide(1);
+        break;
+      case StudioAction.previousSlide:
+        _stepSlide(-1);
+        break;
+      case StudioAction.nextItem:
+        if (_activeItemIndex + 1 < _playlist.items.length) {
+          _selectPlaylistItem(_activeItemIndex + 1);
+        }
+        break;
+      case StudioAction.previousItem:
+        if (_activeItemIndex > 0) {
+          _selectPlaylistItem(_activeItemIndex - 1);
+        }
+        break;
+      case StudioAction.firstSlide:
+        if ((_currentPlaylistItem?.slides.length ?? 0) > 0) {
+          _selectSlide(0);
+        }
+        break;
+      case StudioAction.lastSlide:
+        final count = _currentPlaylistItem?.slides.length ?? 0;
+        if (count > 0) {
+          _selectSlide(count - 1);
+        }
+        break;
+
+      // Panic Overrides
+      case StudioAction.blackout:
+        widget.hub.setDisplayState(ScreenDisplayState.blackScreen);
+        setState(() {});
+        break;
+      case StudioAction.clearText:
+        widget.hub.setDisplayState(ScreenDisplayState.textCleared);
+        setState(() {});
+        break;
+      case StudioAction.freeze:
+        widget.hub.setDisplayState(ScreenDisplayState.frozen);
+        setState(() {});
+        break;
+      case StudioAction.logo:
+        widget.hub.setDisplayState(ScreenDisplayState.logoScreen);
+        setState(() {});
+        break;
+
+      // Live Formatting & Highlighting
+      case StudioAction.bold:
+        _toggleFormatEmphasis(EmphasisType.bold);
+        break;
+      case StudioAction.italic:
+        _toggleFormatEmphasis(EmphasisType.italic);
+        break;
+      case StudioAction.underline:
+        _toggleFormatEmphasis(EmphasisType.underline);
+        break;
+      case StudioAction.highlightColor1:
+        _applyHighlightColor(1);
+        break;
+      case StudioAction.highlightColor2:
+        _applyHighlightColor(2);
+        break;
+      case StudioAction.highlightColor3:
+        _applyHighlightColor(3);
+        break;
+      case StudioAction.highlightColor4:
+        _applyHighlightColor(4);
+        break;
+      case StudioAction.pastorSpotlight:
+        _togglePastorSpotlight();
+        break;
+
+      // Broadcast & Outputs
+      case StudioAction.toggleProjector:
+        _toggleProjector();
+        break;
+      case StudioAction.toggleNdi:
+        _toggleNdiStream();
+        break;
+      case StudioAction.toggleOverlay:
+        _openOutputLayoutDesigner();
+        break;
+      case StudioAction.presentLive:
+        if (!_displayManager.isProjectorLive) {
+          _toggleProjector();
+        } else {
+          final slide = _currentSlide;
+          if (slide != null) {
+            final nextSlide =
+                _computeNextSlide(_activeItemIndex, _activeSlideIndex);
+            widget.hub.projectSlide(slide, nextSlide: nextSlide);
+          }
+        }
+        break;
+
+      // Workspace & Search
+      case StudioAction.globalSearch:
+        setState(() {
+          _activeRailIndex = 0;
+          _selectedLibraryTab = 0;
+        });
+        _searchFocusNode.requestFocus();
+        _searchController.selection = TextSelection(
+          baseOffset: 0,
+          extentOffset: _searchController.text.length,
+        );
+        break;
+      case StudioAction.newPresentation:
+        _showCreateCustomSlideDialog();
+        break;
+      case StudioAction.saveServicePlan:
+        _handleSaveServicePlan();
+        break;
+      case StudioAction.openSettings:
+        _openSettings();
+        break;
+    }
+  }
+
   void _clearAnnotations() {
     final slide = _currentSlide;
     if (slide == null) return;
@@ -930,34 +1117,20 @@ class _StudioShellState extends State<StudioShell> {
     final currentSlide = _currentSlide;
     final totalSlides = currentItem?.slides.length ?? 0;
 
-    return Shortcuts(
-      shortcuts: <ShortcutActivator, Intent>{
-        const SingleActivator(LogicalKeyboardKey.pageDown):
-            const NextSlideIntent(),
-        const SingleActivator(LogicalKeyboardKey.pageUp):
-            const PreviousSlideIntent(),
-        const SingleActivator(LogicalKeyboardKey.arrowRight):
-            const NextSlideIntent(),
-        const SingleActivator(LogicalKeyboardKey.arrowLeft):
-            const PreviousSlideIntent(),
-        const SingleActivator(LogicalKeyboardKey.f5):
-            const ToggleProjectorIntent(),
-      },
-      child: Actions(
-        actions: <Type, Action<Intent>>{
-          NextSlideIntent: CallbackAction<NextSlideIntent>(
-            onInvoke: (_) => _stepSlide(1),
-          ),
-          PreviousSlideIntent: CallbackAction<PreviousSlideIntent>(
-            onInvoke: (_) => _stepSlide(-1),
-          ),
-          ToggleProjectorIntent: CallbackAction<ToggleProjectorIntent>(
-            onInvoke: (_) => _toggleProjector(),
-          ),
-        },
-        child: Focus(
-          autofocus: true,
-          child: ListenableBuilder(
+    return ListenableBuilder(
+      listenable: _shortcutController,
+      builder: (context, _) {
+        return Shortcuts(
+          shortcuts: _shortcutController.buildShortcutsMap(),
+          child: Actions(
+            actions: <Type, Action<Intent>>{
+              StudioActionIntent: FocusSafeStudioAction(
+                onInvokeAction: _handleStudioAction,
+              ),
+            },
+            child: Focus(
+              autofocus: true,
+              child: ListenableBuilder(
             listenable: Listenable.merge([
               widget.hub,
               _displayManager,
@@ -980,6 +1153,12 @@ class _StudioShellState extends State<StudioShell> {
                             isProjectorLive: _displayManager.isProjectorLive,
                             projectorDisplayName:
                                 _displayManager.targetProjectorDisplay?.name,
+                            prevShortcutHint: _shortcutController
+                                .getShortcutHint(StudioAction.previousSlide),
+                            nextShortcutHint: _shortcutController
+                                .getShortcutHint(StudioAction.nextSlide),
+                            projectorShortcutHint: _shortcutController
+                                .getShortcutHint(StudioAction.toggleProjector),
                             onToggleProjector: _toggleProjector,
                             onOpenProjectorPreview: _openProjectorPreview,
                             onToggleBroadcast: _toggleNdiStream,
@@ -1072,6 +1251,9 @@ class _StudioShellState extends State<StudioShell> {
                                     selectedTabIndex: _selectedLibraryTab,
                                     searchQuery: _searchQuery,
                                     searchController: _searchController,
+                                    searchFocusNode: _searchFocusNode,
+                                    searchShortcutHint: _shortcutController
+                                        .getShortcutHint(StudioAction.globalSearch),
                                     onTabSelected: (idx) {
                                       setState(() => _selectedLibraryTab = idx);
                                     },
@@ -1245,6 +1427,24 @@ class _StudioShellState extends State<StudioShell> {
                                                         _stepSlide(-1),
                                                     onStepNext: () =>
                                                         _stepSlide(1),
+                                                    presentShortcutHint:
+                                                        _shortcutController
+                                                            .getShortcutHint(
+                                                              StudioAction
+                                                                  .presentLive,
+                                                            ),
+                                                    blankShortcutHint:
+                                                        _shortcutController
+                                                            .getShortcutHint(
+                                                              StudioAction
+                                                                  .blackout,
+                                                            ),
+                                                    clearShortcutHint:
+                                                        _shortcutController
+                                                            .getShortcutHint(
+                                                              StudioAction
+                                                                  .clearText,
+                                                            ),
                                                   ),
                                                   UpNextCueDrawer(
                                                     currentItem: currentItem,
@@ -1435,13 +1635,7 @@ class _StudioShellState extends State<StudioShell> {
         ),
       ),
     );
+  },
+);
   }
-}
-
-class NextSlideIntent extends Intent {
-  const NextSlideIntent();
-}
-
-class PreviousSlideIntent extends Intent {
-  const PreviousSlideIntent();
 }

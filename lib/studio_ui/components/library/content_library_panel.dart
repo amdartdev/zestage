@@ -22,6 +22,8 @@ class ContentLibraryPanel extends StatefulWidget {
   final int selectedTabIndex;
   final String searchQuery;
   final TextEditingController searchController;
+  final FocusNode? searchFocusNode;
+  final String? searchShortcutHint;
   final ValueChanged<int> onTabSelected;
   final ValueChanged<String> onSearchQueryChanged;
   final VoidCallback onClearSearch;
@@ -38,6 +40,8 @@ class ContentLibraryPanel extends StatefulWidget {
     required this.selectedTabIndex,
     required this.searchQuery,
     required this.searchController,
+    this.searchFocusNode,
+    this.searchShortcutHint,
     required this.onTabSelected,
     required this.onSearchQueryChanged,
     required this.onClearSearch,
@@ -301,7 +305,9 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
             padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
             child: SearchInputField(
               controller: widget.searchController,
+              focusNode: widget.searchFocusNode,
               hintText: searchHint,
+              shortcutHint: widget.searchShortcutHint ?? 'Ctrl+K',
               onChanged: _handleSearchQueryChanged,
               onClear: _handleClearSearch,
             ),
@@ -359,7 +365,7 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
                 const SizedBox(height: 10),
                 Text(
                   widget.searchQuery.isEmpty
-                      ? 'No songs found'
+                      ? 'No songbooks installed'
                       : 'No matching songs',
                   style: TextStyle(
                     fontSize: 12,

@@ -14,6 +14,9 @@ class PlaybackControlBar extends StatelessWidget {
   final VoidCallback onStepNext;
   final VoidCallback? onClear;
   final String resolutionText;
+  final String? presentShortcutHint;
+  final String? blankShortcutHint;
+  final String? clearShortcutHint;
 
   const PlaybackControlBar({
     super.key,
@@ -26,6 +29,9 @@ class PlaybackControlBar extends StatelessWidget {
     required this.onStepNext,
     this.onClear,
     this.resolutionText = '1920 × 1080',
+    this.presentShortcutHint,
+    this.blankShortcutHint,
+    this.clearShortcutHint,
   });
 
   @override
@@ -59,7 +65,11 @@ class PlaybackControlBar extends StatelessWidget {
               // Present Live Trigger
               Expanded(
                 flex: 4,
-                child: ElevatedButton.icon(
+                child: Tooltip(
+                  message: presentShortcutHint != null && presentShortcutHint!.isNotEmpty
+                      ? 'Present Live ($presentShortcutHint)'
+                      : 'Present Live',
+                  child: ElevatedButton.icon(
                   onPressed: hasSlides ? onPresent : null,
                   icon: Icon(
                     Icons.play_arrow_rounded,
@@ -95,13 +105,18 @@ class PlaybackControlBar extends StatelessWidget {
                     elevation: 0,
                   ),
                 ),
+                ),
               ),
               const SizedBox(width: 6),
 
               // Blank Screen Output Toggle
               Expanded(
                 flex: 3,
-                child: OutlinedButton(
+                child: Tooltip(
+                  message: blankShortcutHint != null && blankShortcutHint!.isNotEmpty
+                      ? 'Blackout Screen ($blankShortcutHint)'
+                      : 'Blackout Screen',
+                  child: OutlinedButton(
                   onPressed: onToggleBlank,
                   style: OutlinedButton.styleFrom(
                     backgroundColor: isBlanked
@@ -149,13 +164,18 @@ class PlaybackControlBar extends StatelessWidget {
                     ],
                   ),
                 ),
+                ),
               ),
               const SizedBox(width: 6),
 
               // Clear Annotations / Output Text
               Expanded(
                 flex: 3,
-                child: OutlinedButton(
+                child: Tooltip(
+                  message: clearShortcutHint != null && clearShortcutHint!.isNotEmpty
+                      ? 'Clear Text / Formatting ($clearShortcutHint)'
+                      : 'Clear Text / Formatting',
+                  child: OutlinedButton(
                   onPressed: onClear,
                   style: OutlinedButton.styleFrom(
                     backgroundColor: colors.isDark
@@ -191,6 +211,7 @@ class PlaybackControlBar extends StatelessWidget {
                       ),
                     ],
                   ),
+                ),
                 ),
               ),
             ],
