@@ -43,10 +43,6 @@ import '../settings/services/settings_controller.dart';
 import '../settings/ui/output_layout_designer_dialog.dart';
 import '../settings/ui/settings_dialog.dart';
 
-class ToggleProjectorIntent extends Intent {
-  const ToggleProjectorIntent();
-}
-
 /// Main Broadcast Studio Console Coordinator for Zestage.
 /// Strictly coordinates top-level layout composition while delegating
 /// state, controls, and presentation to modular components.
@@ -496,6 +492,14 @@ class _StudioShellState extends State<StudioShell> {
     widget.hub.setEcoMode(_settingsController.isEcoMode);
     widget.hub.setBroadcastLayout(s.broadcastLayout);
     widget.hub.setOverlayLayout(s.overlayLayout);
+    final rawShortcuts = s.customShortcutsJson;
+    if (rawShortcuts != null && rawShortcuts.trim().isNotEmpty) {
+      if (_shortcutController.toRawJson() != rawShortcuts) {
+        _shortcutController.loadFromRawJson(rawShortcuts);
+      }
+    } else if (_shortcutController.isAnyCustomized) {
+      _shortcutController.resetAllToDefaults();
+    }
   }
 
   Future<void> _selectBroadcastBackground(BackgroundSpec background) async {
@@ -824,10 +828,10 @@ class _StudioShellState extends State<StudioShell> {
   }
 
   static const _highlightPalette = [
-    0x88FFEB3B, // Yellow
-    0x884CAF50, // Green
-    0x8800BCD4, // Cyan
-    0x88FF9800, // Orange
+    StudioColors.highlightGoldArgb, // Yellow / Gold
+    StudioColors.highlightLimeArgb, // Green / Lime
+    StudioColors.highlightBlueArgb, // Cyan / Blue
+    0xD9E91E63, // Magenta
   ];
 
   void _applyHighlightColor(int colorIndex) {
@@ -857,26 +861,7 @@ class _StudioShellState extends State<StudioShell> {
     _handleAnnotationsUpdated(updatedAnnotations);
   }
 
-  bool _isTextInputFocused() {
-    final focus = FocusManager.instance.primaryFocus;
-    if (focus == null) return false;
-    final context = focus.context;
-    if (context == null) return false;
-    if (context.widget is EditableText) return true;
-    return context.findAncestorWidgetOfExactType<EditableText>() != null;
-  }
-
   void _handleStudioAction(StudioActionIntent intent) {
-    // Focus safety: do not trigger unguarded single keys when typing in a text field
-    if (_isTextInputFocused()) {
-      final keys = HardwareKeyboard.instance;
-      final hasModifier =
-          keys.isControlPressed || keys.isMetaPressed || keys.isAltPressed;
-      if (!hasModifier) {
-        return;
-      }
-    }
-
     switch (intent.action) {
       // Navigation
       case StudioAction.nextSlide:
@@ -987,7 +972,7 @@ class _StudioShellState extends State<StudioShell> {
         );
         break;
       case StudioAction.newPresentation:
-        _handleNewServicePlan();
+        _showCreateCustomSlideDialog();
         break;
       case StudioAction.saveServicePlan:
         _handleSaveServicePlan();
@@ -1139,17 +1124,8 @@ class _StudioShellState extends State<StudioShell> {
           shortcuts: _shortcutController.buildShortcutsMap(),
           child: Actions(
             actions: <Type, Action<Intent>>{
-              StudioActionIntent: CallbackAction<StudioActionIntent>(
-                onInvoke: (intent) => _handleStudioAction(intent),
-              ),
-              NextSlideIntent: CallbackAction<NextSlideIntent>(
-                onInvoke: (_) => _stepSlide(1),
-              ),
-              PreviousSlideIntent: CallbackAction<PreviousSlideIntent>(
-                onInvoke: (_) => _stepSlide(-1),
-              ),
-              ToggleProjectorIntent: CallbackAction<ToggleProjectorIntent>(
-                onInvoke: (_) => _toggleProjector(),
+              StudioActionIntent: FocusSafeStudioAction(
+                onInvokeAction: _handleStudioAction,
               ),
             },
             child: Focus(
@@ -1276,6 +1252,8 @@ class _StudioShellState extends State<StudioShell> {
                                     searchQuery: _searchQuery,
                                     searchController: _searchController,
                                     searchFocusNode: _searchFocusNode,
+                                    searchShortcutHint: _shortcutController
+                                        .getShortcutHint(StudioAction.globalSearch),
                                     onTabSelected: (idx) {
                                       setState(() => _selectedLibraryTab = idx);
                                     },
@@ -1449,6 +1427,24 @@ class _StudioShellState extends State<StudioShell> {
                                                         _stepSlide(-1),
                                                     onStepNext: () =>
                                                         _stepSlide(1),
+                                                    presentShortcutHint:
+                                                        _shortcutController
+                                                            .getShortcutHint(
+                                                              StudioAction
+                                                                  .presentLive,
+                                                            ),
+                                                    blankShortcutHint:
+                                                        _shortcutController
+                                                            .getShortcutHint(
+                                                              StudioAction
+                                                                  .blackout,
+                                                            ),
+                                                    clearShortcutHint:
+                                                        _shortcutController
+                                                            .getShortcutHint(
+                                                              StudioAction
+                                                                  .clearText,
+                                                            ),
                                                   ),
                                                   UpNextCueDrawer(
                                                     currentItem: currentItem,
@@ -1642,12 +1638,4 @@ class _StudioShellState extends State<StudioShell> {
   },
 );
   }
-}
-
-class NextSlideIntent extends Intent {
-  const NextSlideIntent();
-}
-
-class PreviousSlideIntent extends Intent {
-  const PreviousSlideIntent();
 }

@@ -19,6 +19,55 @@ class StudioActionIntent extends Intent {
   int get hashCode => action.hashCode;
 }
 
+/// Focus-safe [Action] for [StudioActionIntent].
+///
+/// Overrides [isEnabled] so that when an [EditableText] (such as a [TextField])
+/// has primary focus, unmodified non-function keys (letters, digits, Space,
+/// arrows, Home/End) return `false`. This tells Flutter's [ShortcutManager] to
+/// ignore the shortcut rather than consuming the key event, ensuring typing is
+/// never swallowed. Modified shortcuts (Ctrl/Cmd/Alt) and Function keys (F1-F12)
+/// remain active.
+class FocusSafeStudioAction extends Action<StudioActionIntent> {
+  final void Function(StudioActionIntent intent) onInvokeAction;
+
+  FocusSafeStudioAction({required this.onInvokeAction});
+
+  static bool isTextInputFocused() {
+    final focus = FocusManager.instance.primaryFocus;
+    if (focus == null) return false;
+    final context = focus.context;
+    if (context == null) return false;
+    if (context.widget is EditableText) return true;
+    return context.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
+
+  @override
+  bool isEnabled(StudioActionIntent intent) {
+    if (isTextInputFocused()) {
+      final keys = HardwareKeyboard.instance;
+      final hasModifier =
+          keys.isControlPressed || keys.isMetaPressed || keys.isAltPressed;
+      if (!hasModifier) {
+        final isFunctionKey = keys.logicalKeysPressed.any(
+          (k) =>
+              k.keyId >= LogicalKeyboardKey.f1.keyId &&
+              k.keyId <= LogicalKeyboardKey.f12.keyId,
+        );
+        if (!isFunctionKey) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  @override
+  Object? invoke(StudioActionIntent intent) {
+    onInvokeAction(intent);
+    return null;
+  }
+}
+
 /// Central controller managing customizable studio keybindings, persistence,
 /// conflict detection, and Shortcuts mapping.
 class ShortcutController extends ChangeNotifier {

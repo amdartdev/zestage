@@ -21,27 +21,6 @@ void main() {
       controller.dispose();
     });
 
-    bool isTextInputFocused() {
-      final focus = FocusManager.instance.primaryFocus;
-      if (focus == null) return false;
-      final context = focus.context;
-      if (context == null) return false;
-      if (context.widget is EditableText) return true;
-      return context.findAncestorWidgetOfExactType<EditableText>() != null;
-    }
-
-    void handleStudioAction(StudioActionIntent intent) {
-      if (isTextInputFocused()) {
-        final keys = HardwareKeyboard.instance;
-        final hasModifier =
-            keys.isControlPressed || keys.isMetaPressed || keys.isAltPressed;
-        if (!hasModifier) {
-          return; // Suppress unguarded single key while typing
-        }
-      }
-      dispatchedActions.add(intent.action);
-    }
-
     Widget buildTestHarness() {
       return MaterialApp(
         home: Scaffold(
@@ -49,10 +28,9 @@ void main() {
             shortcuts: controller.buildShortcutsMap(isMacOS: false),
             child: Actions(
               actions: {
-                StudioActionIntent: CallbackAction<StudioActionIntent>(
-                  onInvoke: (intent) {
-                    handleStudioAction(intent);
-                    return null;
+                StudioActionIntent: FocusSafeStudioAction(
+                  onInvokeAction: (intent) {
+                    dispatchedActions.add(intent.action);
                   },
                 ),
               },
@@ -87,7 +65,7 @@ void main() {
     });
 
     testWidgets(
-        'suppresses single-key action when text field is actively focused',
+        'suppresses single-key action and does not consume key when text field is focused',
         (tester) async {
       await tester.pumpWidget(buildTestHarness());
       await tester.pumpAndSettle();
@@ -96,13 +74,19 @@ void main() {
       final textField = find.byType(TextField);
       await tester.tap(textField);
       await tester.pumpAndSettle();
-      expect(isTextInputFocused(), isTrue);
+      expect(FocusSafeStudioAction.isTextInputFocused(), isTrue);
 
-      // Press 'B' key
+      // Verify FocusSafeStudioAction.isEnabled returns false for unmodified key
+      final action = FocusSafeStudioAction(onInvokeAction: (_) {});
+      expect(
+        action.isEnabled(const StudioActionIntent(StudioAction.blackout)),
+        isFalse,
+      );
+
+      // Press 'B' key — should NOT trigger blackout
       await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
       await tester.pumpAndSettle();
 
-      // Should NOT have triggered blackout action
       expect(dispatchedActions, isNot(contains(StudioAction.blackout)));
     });
 
@@ -116,7 +100,7 @@ void main() {
       final textField = find.byType(TextField);
       await tester.tap(textField);
       await tester.pumpAndSettle();
-      expect(isTextInputFocused(), isTrue);
+      expect(FocusSafeStudioAction.isTextInputFocused(), isTrue);
 
       // Press Ctrl+B (Bold formatting)
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
@@ -126,6 +110,25 @@ void main() {
 
       // Modified shortcut should execute safely!
       expect(dispatchedActions, contains(StudioAction.bold));
+    });
+
+    testWidgets(
+        'allows function key shortcuts (F5) even when text field is focused',
+        (tester) async {
+      await tester.pumpWidget(buildTestHarness());
+      await tester.pumpAndSettle();
+
+      // Focus the text field
+      final textField = find.byType(TextField);
+      await tester.tap(textField);
+      await tester.pumpAndSettle();
+      expect(FocusSafeStudioAction.isTextInputFocused(), isTrue);
+
+      // Press F5 (Toggle Projector)
+      await tester.sendKeyEvent(LogicalKeyboardKey.f5);
+      await tester.pumpAndSettle();
+
+      expect(dispatchedActions, contains(StudioAction.toggleProjector));
     });
   });
 }

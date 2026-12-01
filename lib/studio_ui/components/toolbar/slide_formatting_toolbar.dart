@@ -12,6 +12,9 @@ class SlideFormattingToolbar extends StatelessWidget {
   final void Function(VerseAnnotation annotation)? onAnnotationCreated;
   final void Function(List<VerseAnnotation> annotations)? onAnnotationsUpdated;
   final VoidCallback? onClearSelectionFormatting;
+  final String? boldShortcutHint;
+  final String? italicShortcutHint;
+  final String? underlineShortcutHint;
 
   const SlideFormattingToolbar({
     super.key,
@@ -20,7 +23,17 @@ class SlideFormattingToolbar extends StatelessWidget {
     this.onAnnotationCreated,
     this.onAnnotationsUpdated,
     this.onClearSelectionFormatting,
+    this.boldShortcutHint,
+    this.italicShortcutHint,
+    this.underlineShortcutHint,
   });
+
+  static String _withHint(String base, String? hint) {
+    if (hint != null && hint.isNotEmpty) {
+      return '$base ($hint)';
+    }
+    return base;
+  }
 
   void _applyEmphasis(EmphasisType type) {
     if (!controller.hasActiveSelection) return;
@@ -176,7 +189,10 @@ class SlideFormattingToolbar extends StatelessWidget {
                 label: 'B',
                 isBold: true,
                 isActive: controller.isSelectionBold,
-                tooltip: hasSelection ? 'Bold (Selection)' : 'Bold (Entire Slide)',
+                tooltip: _withHint(
+                  hasSelection ? 'Bold (Selection)' : 'Bold (Entire Slide)',
+                  boldShortcutHint,
+                ),
                 onTap: () {
                   if (hasSelection) {
                     _applyEmphasis(EmphasisType.bold);
@@ -190,7 +206,10 @@ class SlideFormattingToolbar extends StatelessWidget {
                 label: 'I',
                 isItalic: true,
                 isActive: controller.isSelectionItalic,
-                tooltip: hasSelection ? 'Italic (Selection)' : 'Italic (Entire Slide)',
+                tooltip: _withHint(
+                  hasSelection ? 'Italic (Selection)' : 'Italic (Entire Slide)',
+                  italicShortcutHint,
+                ),
                 onTap: () {
                   if (hasSelection) {
                     _applyEmphasis(EmphasisType.italic);
@@ -220,7 +239,10 @@ class SlideFormattingToolbar extends StatelessWidget {
                 label: 'U',
                 isUnderlined: true,
                 isActive: controller.isSelectionUnderline,
-                tooltip: 'Underline (Selection)',
+                tooltip: _withHint(
+                  'Underline (Selection)',
+                  underlineShortcutHint,
+                ),
                 onTap: () {
                   if (hasSelection) {
                     _applyEmphasis(EmphasisType.underline);
