@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/theme/studio_theme.dart';
 import '../../../domain/models/service_playlist.dart';
 import 'add_playlist_item_button.dart';
@@ -136,27 +137,30 @@ class RunOfShowPanel extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'RUN OF SHOW',
-                      style: TextStyle(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.8,
-                        color: colors.textSecondary,
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'RUN OF SHOW',
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.8,
+                          color: colors.textSecondary,
+                        ),
                       ),
-                    ),
-                    Text(
-                      'Service plan',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: colors.textPrimary,
+                      Text(
+                        'Service plan',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: colors.textPrimary,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
                 PopupMenuButton<String>(
                   tooltip: 'Service Plan Options',
@@ -384,47 +388,49 @@ class RunOfShowPanel extends StatelessWidget {
                 ? Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 20,
-                      vertical: 24,
+                      vertical: StudioSpacing.sm,
                     ),
                     child: Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: colors.card,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: colors.borderLight),
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: colors.card,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: colors.borderLight),
+                              ),
+                              child: Icon(
+                                Icons.playlist_add_rounded,
+                                size: 22,
+                                color: colors.textSecondary,
+                              ),
                             ),
-                            child: Icon(
-                              Icons.playlist_add_rounded,
-                              size: 22,
-                              color: colors.textSecondary,
+                            const SizedBox(height: 12),
+                            Text(
+                              'Service plan is empty',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: colors.textPrimary,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            'Service plan is empty',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: colors.textPrimary,
+                            const SizedBox(height: 6),
+                            Text(
+                              'Add songs or scripture from the library, create custom slides, or insert section dividers.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                height: 1.4,
+                                color: colors.textSecondary,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Add songs or scripture from the library, create custom slides, or insert section dividers.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              height: 1.4,
-                              color: colors.textSecondary,
-                            ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   )
@@ -469,8 +475,7 @@ class RunOfShowPanel extends StatelessWidget {
                           index: index,
                           isSelected: activeItemIndex == index,
                           hasWarning: warningItemIndices.contains(index),
-                          warningMessage:
-                              'Referenced Bible translation is missing on this PC',
+                          warningMessage: 'Referenced Bible translation is missing on this PC',
                           onTap: () => onItemSelected(index),
                           onDelete: onItemDeleted != null
                               ? () => onItemDeleted!(index)
@@ -578,116 +583,126 @@ class _SectionDividerTileState extends State<SectionDividerTile> {
           // Left divider line
           Expanded(
             flex: 1,
-            child: Container(
-              height: 1,
-              color: colors.borderLight,
-            ),
+            child: Container(height: 1, color: colors.borderLight),
           ),
 
           // Centered section badge or inline editor
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: _isEditing
-                ? Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      SizedBox(
-                        width: 140,
-                        height: 24,
-                        child: TextField(
-                          controller: _controller,
-                          autofocus: true,
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w800,
-                            color: colors.textPrimary,
-                          ),
-                          decoration: InputDecoration(
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 4,
-                            ),
-                            filled: true,
-                            fillColor: colors.panel,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(4),
-                              borderSide: BorderSide(color: colors.lime),
-                            ),
-                          ),
-                          onSubmitted: (_) => _save(),
-                        ),
-                      ),
-                      IconButton(
-                        icon: Icon(Icons.check, size: 13, color: colors.lime),
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(
-                          minWidth: 20,
-                          minHeight: 20,
-                        ),
-                        onPressed: _save,
-                      ),
-                      IconButton(
-                        icon: Icon(Icons.close, size: 13, color: colors.textMuted),
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(
-                          minWidth: 20,
-                          minHeight: 20,
-                        ),
-                        onPressed: () {
-                          _controller.text = widget.item.title;
-                          setState(() => _isEditing = false);
-                        },
-                      ),
-                    ],
-                  )
-                : Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colors.card,
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: colors.borderLight),
-                    ),
-                    child: Row(
+          Flexible(
+            flex: 10,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: _isEditing
+                  ? Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          Icons.view_agenda_outlined,
-                          size: 11,
-                          color: colors.lime,
-                        ),
-                        const SizedBox(width: 5),
-                        Text(
-                          widget.item.title.toUpperCase(),
-                          style: TextStyle(
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.8,
-                            color: colors.textPrimary,
+                        Flexible(
+                          child: SizedBox(
+                            width: 140,
+                            height: 24,
+                            child: TextField(
+                              controller: _controller,
+                              autofocus: true,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                color: colors.textPrimary,
+                              ),
+                              decoration: InputDecoration(
+                                isDense: true,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 4,
+                                ),
+                                filled: true,
+                                fillColor: colors.panel,
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(4),
+                                  borderSide: BorderSide(color: colors.lime),
+                                ),
+                              ),
+                              onSubmitted: (_) => _save(),
+                            ),
                           ),
                         ),
+                        IconButton(
+                          icon: Icon(Icons.check, size: 13, color: colors.lime),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 20,
+                            minHeight: 20,
+                          ),
+                          onPressed: _save,
+                        ),
+                        IconButton(
+                          icon: Icon(
+                            Icons.close,
+                            size: 13,
+                            color: colors.textMuted,
+                          ),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 20,
+                            minHeight: 20,
+                          ),
+                          onPressed: () {
+                            _controller.text = widget.item.title;
+                            setState(() => _isEditing = false);
+                          },
+                        ),
                       ],
+                    )
+                  : Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.card,
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: colors.borderLight),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.view_agenda_outlined,
+                            size: 11,
+                            color: colors.lime,
+                          ),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              widget.item.title.toUpperCase(),
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.8,
+                                color: colors.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
+            ),
           ),
 
           // Right divider line
           Expanded(
             flex: 1,
-            child: Container(
-              height: 1,
-              color: colors.borderLight,
-            ),
+            child: Container(height: 1, color: colors.borderLight),
           ),
 
           // Actions
           if (!_isEditing) ...[
             if (widget.onEdit != null)
               IconButton(
-                icon: Icon(Icons.edit_outlined, size: 12, color: colors.textMuted),
+                icon: Icon(
+                  Icons.edit_outlined,
+                  size: 12,
+                  color: colors.textMuted,
+                ),
                 tooltip: 'Edit Section Title',
                 splashRadius: 12,
                 padding: EdgeInsets.zero,

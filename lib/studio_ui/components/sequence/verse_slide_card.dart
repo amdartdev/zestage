@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/theme/studio_theme.dart';
 import '../../../domain/models/projection_slide.dart';
-import '../../../domain/models/song_models.dart';
+import '../common/cue_content.dart';
 import '../../../domain/models/verse_annotation.dart';
 import '../../controllers/slide_formatting_controller.dart';
+import '../common/studio_button.dart';
 
 /// Interactive slide card representing an individual verse or chorus.
 /// Uses in-place [SelectableText.rich] for non-destructive character-level selection.
@@ -14,6 +16,10 @@ class VerseSlideCard extends StatelessWidget {
   final bool isLiveOnAir;
   final SlideFormattingController controller;
   final VoidCallback onCue;
+  final bool compact;
+  final TextAlign textAlign;
+  final double textScale;
+  final ValueChanged<List<VerseAnnotation>>? onAnnotationsUpdated;
 
   const VerseSlideCard({
     super.key,
@@ -23,12 +29,14 @@ class VerseSlideCard extends StatelessWidget {
     this.isLiveOnAir = false,
     required this.controller,
     required this.onCue,
+    this.compact = false,
+    this.textAlign = TextAlign.left,
+    this.textScale = 1,
+    this.onAnnotationsUpdated,
   });
 
   @override
   Widget build(BuildContext context) {
-    final cleanLyrics = ChordParser.stripChords(slide.body);
-    final verseSegments = sliceTextWithAnnotations(cleanLyrics, slide.annotations);
     final slideNumber = (slideIndex + 1).toString().padLeft(2, '0');
     final colors = context.studioColors;
 
@@ -36,24 +44,29 @@ class VerseSlideCard extends StatelessWidget {
       listenable: controller,
       builder: (context, _) {
         final hasActiveSelectionOnThisSlide =
-            controller.selectionSlideId == slide.id && controller.hasActiveSelection;
+            controller.selectionSlideId == slide.id &&
+            controller.hasActiveSelection;
 
         return InkWell(
           onTap: onCue,
           borderRadius: BorderRadius.circular(10),
           child: Container(
-            padding: const EdgeInsets.all(12),
+            padding: EdgeInsets.all(
+              compact ? StudioSpacing.xs : StudioSpacing.md,
+            ),
             decoration: BoxDecoration(
               color: isSelectedInPreview
-                  ? colors.card
-                  : (colors.isDark ? const Color(0xFF111822) : colors.panel),
+                  ? colors.telemetrySoft
+                  : colors.surface,
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
-                color: hasActiveSelectionOnThisSlide
+                color: isLiveOnAir
+                    ? colors.live
+                    : hasActiveSelectionOnThisSlide
                     ? colors.accentAmber
                     : (isSelectedInPreview
-                        ? colors.borderActive
-                        : colors.borderLight),
+                          ? colors.telemetryBorder
+                          : colors.borderLight),
                 width: hasActiveSelectionOnThisSlide ? 1.5 : 1,
               ),
               boxShadow: isSelectedInPreview
@@ -128,7 +141,9 @@ class VerseSlideCard extends StatelessWidget {
                                 Icon(
                                   Icons.format_paint,
                                   size: 10,
-                                  color: colors.isDark ? colors.lime : const Color(0xFF15803D),
+                                  color: colors.isDark
+                                      ? colors.lime
+                                      : const Color(0xFF15803D),
                                 ),
                                 const SizedBox(width: 3),
                                 Text(
@@ -136,7 +151,9 @@ class VerseSlideCard extends StatelessWidget {
                                   style: TextStyle(
                                     fontSize: 9,
                                     fontWeight: FontWeight.bold,
-                                    color: colors.isDark ? colors.lime : const Color(0xFF15803D),
+                                    color: colors.isDark
+                                        ? colors.lime
+                                        : const Color(0xFF15803D),
                                   ),
                                 ),
                               ],
@@ -167,14 +184,18 @@ class VerseSlideCard extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.bold,
-                                color: colors.isDark ? colors.lime : const Color(0xFF15803D),
+                                color: colors.isDark
+                                    ? colors.lime
+                                    : const Color(0xFF15803D),
                               ),
                             ),
                             const SizedBox(width: 4),
                             Icon(
                               Icons.play_arrow,
                               size: 12,
-                              color: colors.isDark ? colors.lime : const Color(0xFF15803D),
+                              color: colors.isDark
+                                  ? colors.lime
+                                  : const Color(0xFF15803D),
                             ),
                           ],
                         ),
@@ -189,11 +210,11 @@ class VerseSlideCard extends StatelessWidget {
                             vertical: 2,
                           ),
                           decoration: BoxDecoration(
-                            color: colors.isDark ? colors.card : colors.subPanel,
+                            color: colors.isDark
+                                ? colors.card
+                                : colors.subPanel,
                             borderRadius: BorderRadius.circular(4),
-                            border: Border.all(
-                              color: colors.borderLight,
-                            ),
+                            border: Border.all(color: colors.borderLight),
                           ),
                           child: Row(
                             children: [
@@ -219,39 +240,20 @@ class VerseSlideCard extends StatelessWidget {
                 const SizedBox(height: 6),
 
                 // Selectable lyrics body
+                CueChordPills(slide: slide),
                 SelectableText.rich(
-                  TextSpan(
-                    children: verseSegments.map((seg) {
-                      return TextSpan(
-                        text: seg.text,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: seg.isBold
-                              ? FontWeight.bold
-                              : (isSelectedInPreview
-                                  ? FontWeight.w600
-                                  : FontWeight.w400),
-                          fontStyle: seg.isItalic
-                              ? FontStyle.italic
-                              : FontStyle.normal,
-                          decoration: TextDecoration.combine([
-                            if (seg.isUnderlined) TextDecoration.underline,
-                            if (seg.isStrikethrough) TextDecoration.lineThrough,
-                          ]),
-                          color: seg.foregroundColor ??
-                              (isSelectedInPreview
-                                  ? (colors.isDark ? Colors.white : colors.textPrimary)
-                                  : (colors.isDark ? const Color(0xFFCBD5E1) : colors.textSecondary)),
-                          backgroundColor: seg.isHighlighted
-                              ? (seg.highlightColor ??
-                                  const Color(StudioColors.highlightGoldArgb)
-                                      .withValues(alpha: 0.35))
-                              : null,
-                        ),
-                      );
-                    }).toList(),
+                  cueTextSpan(
+                    slide,
+                    ink: isSelectedInPreview
+                        ? colors.textPrimary
+                        : colors.textSecondary,
+                    fontSize: 13 * textScale,
+                    weight: isSelectedInPreview
+                        ? FontWeight.w600
+                        : FontWeight.normal,
                   ),
-                  cursorColor: colors.lime,
+                  textAlign: textAlign,
+                  cursorColor: colors.telemetry,
                   showCursor: false,
                   style: const TextStyle(height: 1.4),
                   onSelectionChanged: (selection, cause) {
@@ -270,11 +272,120 @@ class VerseSlideCard extends StatelessWidget {
                     }
                   },
                 ),
+                if (hasActiveSelectionOnThisSlide &&
+                    onAnnotationsUpdated != null)
+                  _CueEmphasis(
+                    controller: controller,
+                    slide: slide,
+                    onChanged: onAnnotationsUpdated!,
+                  ),
               ],
             ),
           ),
         );
       },
+    );
+  }
+}
+
+class _CueEmphasis extends StatelessWidget {
+  const _CueEmphasis({
+    required this.controller,
+    required this.slide,
+    required this.onChanged,
+  });
+  final SlideFormattingController controller;
+  final ProjectionSlide slide;
+  final ValueChanged<List<VerseAnnotation>> onChanged;
+
+  void _apply(List<VerseAnnotation>? annotations) {
+    if (annotations != null) onChanged(annotations);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Divider(),
+        Wrap(
+          spacing: StudioSpacing.xs,
+          runSpacing: StudioSpacing.xs,
+          children: [
+            StudioButton(
+              label: 'Gold Marker',
+              shortcutHint: '1',
+              dense: true,
+              onPressed: () => _apply(
+                controller.setHighlightColorForSelection(
+                  StudioColors.highlightGoldArgb,
+                ),
+              ),
+            ),
+            StudioButton(
+              label: 'Gold Text',
+              shortcutHint: '2',
+              dense: true,
+              onPressed: () => _apply(
+                controller.setTextColorForSelection(StudioColors.textGoldArgb),
+              ),
+            ),
+            StudioButton(
+              label: 'Cyan Text',
+              shortcutHint: '3',
+              dense: true,
+              onPressed: () => _apply(
+                controller.setTextColorForSelection(StudioColors.textCyanArgb),
+              ),
+            ),
+            StudioButton(
+              label: 'Spotlight Dim',
+              shortcutHint: '4',
+              dense: true,
+              onPressed: () => _apply(
+                controller.toggleEmphasisForSelection(
+                  EmphasisType.spotlightDim,
+                ),
+              ),
+            ),
+            for (final (label, type) in const [
+              ('B', EmphasisType.bold),
+              ('I', EmphasisType.italic),
+              ('U', EmphasisType.underline),
+            ])
+              StudioButton(
+                label: label,
+                dense: true,
+                onPressed: () =>
+                    _apply(controller.toggleEmphasisForSelection(type)),
+              ),
+            StudioButton(
+              label: 'Clear All',
+              shortcutHint: 'Esc',
+              dense: true,
+              onPressed: slide.annotations.isEmpty
+                  ? null
+                  : () => onChanged(const []),
+            ),
+          ],
+        ),
+        Wrap(
+          spacing: StudioSpacing.xs,
+          children: [
+            for (final annotation in slide.annotations)
+              InputChip(
+                label: Text(
+                  annotation.types.map((type) => type.name).join(' · '),
+                ),
+                onDeleted: () => onChanged(
+                  slide.annotations
+                      .where((item) => item.id != annotation.id)
+                      .toList(),
+                ),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

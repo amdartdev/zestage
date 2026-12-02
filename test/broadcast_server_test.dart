@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:zestage/broadcast/broadcast_hub.dart';
@@ -39,21 +40,27 @@ void main() {
       expect(bodyRoot, contains('Zestage Broadcast Server'));
 
       // 2. OBS Overlay (/overlay)
-      final reqOverlay = await client.getUrl(Uri.parse('http://127.0.0.1:$port/overlay'));
+      final reqOverlay = await client.getUrl(
+        Uri.parse('http://127.0.0.1:$port/overlay'),
+      );
       final resOverlay = await reqOverlay.close();
       expect(resOverlay.statusCode, equals(HttpStatus.ok));
       final bodyOverlay = await utf8.decodeStream(resOverlay);
       expect(bodyOverlay, contains('Zestage OBS Lower-Third Overlay'));
 
       // 3. Stage Display (/stage)
-      final reqStage = await client.getUrl(Uri.parse('http://127.0.0.1:$port/stage'));
+      final reqStage = await client.getUrl(
+        Uri.parse('http://127.0.0.1:$port/stage'),
+      );
       final resStage = await reqStage.close();
       expect(resStage.statusCode, equals(HttpStatus.ok));
       final bodyStage = await utf8.decodeStream(resStage);
       expect(bodyStage, contains('CONFIDENCE DISPLAY'));
 
       // 4. Status API (/api/status)
-      final reqStatus = await client.getUrl(Uri.parse('http://127.0.0.1:$port/api/status'));
+      final reqStatus = await client.getUrl(
+        Uri.parse('http://127.0.0.1:$port/api/status'),
+      );
       final resStatus = await reqStatus.close();
       expect(resStatus.statusCode, equals(HttpStatus.ok));
       final bodyStatus = await utf8.decodeStream(resStatus);
@@ -64,134 +71,157 @@ void main() {
       client.close();
     });
 
-    test('streams real-time slide updates and annotation deltas over WebSocket', () async {
-      const initialSlide = ProjectionSlide(
-        id: 'initial_slide',
-        category: SlideCategory.bible,
-        header: 'Genesis 1:1',
-        body: 'In the beginning God created the heaven and the earth.',
-        footer: 'King James Version',
-      );
+    test(
+      'streams real-time slide updates and annotation deltas over WebSocket',
+      () async {
+        const initialSlide = ProjectionSlide(
+          id: 'initial_slide',
+          category: SlideCategory.bible,
+          header: 'Genesis 1:1',
+          body: 'In the beginning God created the heaven and the earth.',
+          footer: 'King James Version',
+          speakerNotes: 'Stage only notes',
+        );
 
-      await server.start(
-        port: 0,
-        address: InternetAddress.loopbackIPv4,
-      );
-      final port = server.port;
+        await server.start(port: 0, address: InternetAddress.loopbackIPv4);
+        final port = server.port;
 
-      // Seed initial slide
-      server.broadcastSlide(initialSlide, ScreenDisplayState.displayed);
+        // Seed initial slide
+        server.broadcastSlide(initialSlide, ScreenDisplayState.displayed);
 
-      // Connect WebSocket client
-      final channel = WebSocketChannel.connect(
-        Uri.parse('ws://127.0.0.1:$port/ws/live'),
-      );
-      await channel.ready;
+        // Connect WebSocket client
+        final channel = WebSocketChannel.connect(
+          Uri.parse('ws://127.0.0.1:$port/ws/live'),
+        );
+        await channel.ready;
 
-      // Collect received messages
-      final messages = <String>[];
-      final subscription = channel.stream.listen((data) {
-        messages.add(data as String);
-      });
+        // Collect received messages
+        final messages = <String>[];
+        final subscription = channel.stream.listen((data) {
+          messages.add(data as String);
+        });
 
-      // Allow WS handshake and initial message delivery
-      await Future<void>.delayed(const Duration(milliseconds: 150));
+        // Allow WS handshake and initial message delivery
+        await Future<void>.delayed(const Duration(milliseconds: 150));
 
-      expect(messages.isNotEmpty, isTrue);
-      final firstPacket = jsonDecode(messages.first) as Map<String, dynamic>;
-      expect(firstPacket['type'], equals('SLIDE_UPDATE'));
-      expect(firstPacket['slide']['id'], equals('initial_slide'));
+        expect(messages.isNotEmpty, isTrue);
+        final firstPacket = jsonDecode(messages.first) as Map<String, dynamic>;
+        expect(firstPacket['type'], equals('SLIDE_UPDATE'));
+        expect(firstPacket['slide']['id'], equals('initial_slide'));
+        expect(firstPacket['slide']['speakerNotes'], isEmpty);
+        final stage = WebSocketChannel.connect(
+          Uri.parse('ws://127.0.0.1:$port/ws/stage'),
+        );
+        await stage.ready;
+        final stagePackets = <Map<String, dynamic>>[];
+        final stageSubscription = stage.stream.listen((data) {
+          stagePackets.add(jsonDecode(data as String) as Map<String, dynamic>);
+        });
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        expect(stagePackets.first['slide']['speakerNotes'], 'Stage only notes');
 
-      // Broadcast a second slide
-      const secondSlide = ProjectionSlide(
-        id: 'second_slide',
-        category: SlideCategory.song,
-        header: 'Amazing Grace',
-        body: 'Amazing grace! How sweet the sound',
-        footer: 'John Newton',
-      );
-      server.broadcastSlide(secondSlide, ScreenDisplayState.displayed);
+        // Broadcast a second slide
+        const secondSlide = ProjectionSlide(
+          id: 'second_slide',
+          category: SlideCategory.song,
+          header: 'Amazing Grace',
+          body: 'Amazing grace! How sweet the sound',
+          footer: 'John Newton',
+        );
+        server.broadcastSlide(secondSlide, ScreenDisplayState.displayed);
 
-      await Future<void>.delayed(const Duration(milliseconds: 150));
-      expect(messages.length, greaterThanOrEqualTo(2));
-      final secondPacket = jsonDecode(messages[1]) as Map<String, dynamic>;
-      expect(secondPacket['type'], equals('SLIDE_UPDATE'));
-      expect(secondPacket['slide']['id'], equals('second_slide'));
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        expect(messages.length, greaterThanOrEqualTo(2));
+        final secondPacket = jsonDecode(messages[1]) as Map<String, dynamic>;
+        expect(secondPacket['type'], equals('SLIDE_UPDATE'));
+        expect(secondPacket['slide']['id'], equals('second_slide'));
 
-      // Broadcast an annotation delta
-      final annotations = [
-        VerseAnnotation(
-          id: 'ann_delta_1',
-          startOffset: 0,
-          endOffset: 13,
-          types: const {EmphasisType.markerHighlight},
-          createdAt: DateTime.now(),
-        ),
-      ];
-      server.broadcastAnnotationDelta(annotations, ScreenDisplayState.displayed);
+        // Broadcast an annotation delta
+        final annotations = [
+          VerseAnnotation(
+            id: 'ann_delta_1',
+            startOffset: 0,
+            endOffset: 13,
+            types: const {EmphasisType.markerHighlight},
+            createdAt: DateTime.now(),
+          ),
+        ];
+        server.broadcastAnnotationDelta(
+          annotations,
+          ScreenDisplayState.displayed,
+        );
 
-      await Future<void>.delayed(const Duration(milliseconds: 150));
-      expect(messages.length, greaterThanOrEqualTo(3));
-      final deltaPacket = jsonDecode(messages[2]) as Map<String, dynamic>;
-      expect(deltaPacket['type'], equals('ANNOTATION_DELTA'));
-      expect(deltaPacket['annotations'].length, equals(1));
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        expect(messages.length, greaterThanOrEqualTo(3));
+        final deltaPacket = jsonDecode(messages[2]) as Map<String, dynamic>;
+        expect(deltaPacket['type'], equals('ANNOTATION_DELTA'));
+        expect(deltaPacket['annotations'].length, equals(1));
 
-      // Broadcast stage alert
-      server.broadcastAlert('Test Booth Alert', ScreenDisplayState.displayed);
-      await Future<void>.delayed(const Duration(milliseconds: 150));
-      expect(messages.length, greaterThanOrEqualTo(4));
-      final alertPacket = jsonDecode(messages[3]) as Map<String, dynamic>;
-      expect(alertPacket['type'], equals('ALERT'));
-      expect(alertPacket['alert'], equals('Test Booth Alert'));
+        // Broadcast stage alert
+        server.broadcastAlert('Test Booth Alert', ScreenDisplayState.displayed);
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        expect(
+          messages.map((message) => jsonDecode(message)['type']),
+          isNot(contains('ALERT')),
+        );
+        final alertPacket = stagePackets.last;
+        expect(alertPacket['type'], equals('ALERT'));
+        expect(alertPacket['alert'], equals('Test Booth Alert'));
 
-      await subscription.cancel();
-      await channel.sink.close();
-    });
+        await stageSubscription.cancel();
+        await stage.sink.close();
+        await subscription.cancel();
+        await channel.sink.close();
+      },
+    );
 
-    test('BroadcastHub manages server lifecycle and auto-broadcasts changes', () async {
-      const slide = ProjectionSlide(
-        id: 'hub_test_slide',
-        category: SlideCategory.bible,
-        header: 'Psalm 23:1',
-        body: 'The LORD is my shepherd; I shall not want.',
-        footer: 'King James Version',
-      );
+    test(
+      'BroadcastHub manages server lifecycle and auto-broadcasts changes',
+      () async {
+        const slide = ProjectionSlide(
+          id: 'hub_test_slide',
+          category: SlideCategory.bible,
+          header: 'Psalm 23:1',
+          body: 'The LORD is my shepherd; I shall not want.',
+          footer: 'King James Version',
+        );
 
-      final hub = BroadcastHub(initialSlide: slide, server: server);
-      expect(hub.isServerRunning, isFalse);
+        final hub = BroadcastHub(initialSlide: slide, server: server);
+        expect(hub.isServerRunning, isFalse);
 
-      final started = await hub.startServer(port: 0);
-      expect(started, isTrue);
-      expect(hub.isServerRunning, isTrue);
+        final started = await hub.startServer(port: 0);
+        expect(started, isTrue);
+        expect(hub.isServerRunning, isTrue);
 
-      // Verify hub last packet was synced
-      expect(server.lastPacket?.slide?.id, equals('hub_test_slide'));
+        // Verify hub last packet was synced
+        expect(server.lastPacket?.slide?.id, equals('hub_test_slide'));
 
-      // Project new slide via hub
-      const newSlide = ProjectionSlide(
-        id: 'hub_psalm_23_2',
-        category: SlideCategory.bible,
-        header: 'Psalm 23:2',
-        body: 'He maketh me to lie down in green pastures.',
-        footer: 'King James Version',
-      );
-      hub.projectSlide(newSlide);
-      expect(server.lastPacket?.slide?.id, equals('hub_psalm_23_2'));
+        // Project new slide via hub
+        const newSlide = ProjectionSlide(
+          id: 'hub_psalm_23_2',
+          category: SlideCategory.bible,
+          header: 'Psalm 23:2',
+          body: 'He maketh me to lie down in green pastures.',
+          footer: 'King James Version',
+        );
+        hub.projectSlide(newSlide);
+        expect(server.lastPacket?.slide?.id, equals('hub_psalm_23_2'));
 
-      // Add annotation via hub -> triggers delta
-      hub.addOrUpdateAnnotation(
-        VerseAnnotation(
-          id: 'hub_ann',
-          startOffset: 0,
-          endOffset: 5,
-          types: const {EmphasisType.bold},
-          createdAt: DateTime.now(),
-        ),
-      );
-      expect(hub.liveSlide.annotations.isNotEmpty, isTrue);
+        // Add annotation via hub -> triggers delta
+        hub.addOrUpdateAnnotation(
+          VerseAnnotation(
+            id: 'hub_ann',
+            startOffset: 0,
+            endOffset: 5,
+            types: const {EmphasisType.bold},
+            createdAt: DateTime.now(),
+          ),
+        );
+        expect(hub.liveSlide.annotations.isNotEmpty, isTrue);
 
-      await hub.stopServer();
-      expect(hub.isServerRunning, isFalse);
-    });
+        await hub.stopServer();
+        expect(hub.isServerRunning, isFalse);
+      },
+    );
   });
 }

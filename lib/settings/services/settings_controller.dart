@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
@@ -73,7 +74,9 @@ class SettingsController extends ChangeNotifier {
       notifyListeners();
     } catch (e) {
       if (kDebugMode) {
-        debugPrint('[SettingsController] Failed to initialize settings file: $e');
+        debugPrint(
+          '[SettingsController] Failed to initialize settings file: $e',
+        );
       }
     }
   }
@@ -82,40 +85,47 @@ class SettingsController extends ChangeNotifier {
     if (_displayManager == null) return;
     _displayManager!.setOverscanMargins(_settings.overscanMargins);
     if (_settings.targetProjectorDisplayId != null) {
-      _displayManager!.selectProjectorDisplay(_settings.targetProjectorDisplayId!);
+      _displayManager!.selectProjectorDisplay(
+        _settings.targetProjectorDisplayId!,
+      );
     }
   }
+
+  Future<void> _pendingSave = Future.value();
 
   /// Updates settings and persists to disk.
   Future<void> updateSettings(AppSettings newSettings) async {
     _settings = newSettings;
     _syncWithDisplayManager();
     notifyListeners();
-    await _saveToDisk();
+    _pendingSave = _pendingSave.then((_) => _saveToDisk());
+    await _pendingSave;
   }
 
   /// Toggles Eco / Low-Spec Mode (Milestone 4).
   Future<void> toggleEcoMode() async {
-    await updateSettings(_settings.copyWith(
-      lowSpecEcoMode: !_settings.lowSpecEcoMode,
-    ));
+    await updateSettings(
+      _settings.copyWith(lowSpecEcoMode: !_settings.lowSpecEcoMode),
+    );
   }
 
   /// Updates overscan offsets and applies immediately to live projector window.
   Future<void> setOverscanMargins(OverscanMargins margins) async {
-    await updateSettings(_settings.copyWith(
-      overscanLeft: margins.left,
-      overscanTop: margins.top,
-      overscanRight: margins.right,
-      overscanBottom: margins.bottom,
-    ));
+    await updateSettings(
+      _settings.copyWith(
+        overscanLeft: margins.left,
+        overscanTop: margins.top,
+        overscanRight: margins.right,
+        overscanBottom: margins.bottom,
+      ),
+    );
   }
 
   /// Sets default target display ID for sanctuary projection.
   Future<void> setTargetProjectorDisplay(String? displayId) async {
-    await updateSettings(_settings.copyWith(
-      targetProjectorDisplayId: displayId,
-    ));
+    await updateSettings(
+      _settings.copyWith(targetProjectorDisplayId: displayId),
+    );
   }
 
   /// Sets studio theme mode ('dark', 'light', or 'system') and persists.
@@ -131,9 +141,7 @@ class SettingsController extends ChangeNotifier {
 
   /// Toggles NDI output stream.
   Future<void> toggleNdiOutput() async {
-    await updateSettings(_settings.copyWith(
-      ndiEnabled: !_settings.ndiEnabled,
-    ));
+    await updateSettings(_settings.copyWith(ndiEnabled: !_settings.ndiEnabled));
   }
 
   /// Updates NDI broadcast settings.
@@ -145,14 +153,16 @@ class SettingsController extends ChangeNotifier {
     int? resolutionHeight,
     int? frameRate,
   }) async {
-    await updateSettings(_settings.copyWith(
-      ndiEnabled: enabled,
-      ndiSourceName: sourceName,
-      ndiOutputMode: outputMode,
-      ndiResolutionWidth: resolutionWidth,
-      ndiResolutionHeight: resolutionHeight,
-      ndiFrameRate: frameRate,
-    ));
+    await updateSettings(
+      _settings.copyWith(
+        ndiEnabled: enabled,
+        ndiSourceName: sourceName,
+        ndiOutputMode: outputMode,
+        ndiResolutionWidth: resolutionWidth,
+        ndiResolutionHeight: resolutionHeight,
+        ndiFrameRate: frameRate,
+      ),
+    );
   }
 
   /// Sets shared broadcast output layout (Live View, Display Output, NDI Output).
@@ -172,10 +182,12 @@ class SettingsController extends ChangeNotifier {
 
   /// Updates custom keyboard shortcuts mapping.
   Future<void> updateCustomShortcuts(String? shortcutsJson) async {
-    await updateSettings(_settings.copyWith(
-      customShortcutsJson: shortcutsJson,
-      clearCustomShortcuts: shortcutsJson == null,
-    ));
+    await updateSettings(
+      _settings.copyWith(
+        customShortcutsJson: shortcutsJson,
+        clearCustomShortcuts: shortcutsJson == null,
+      ),
+    );
   }
 
   /// Resets all settings to factory defaults.

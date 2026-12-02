@@ -376,12 +376,14 @@ class StageWebTemplate {
         updateTimer(packet.timer);
       }
 
-      if (packet.alert) {
+      if (typeof packet.alert === 'string' && packet.alert.length > 0) {
         alertBanner.textContent = packet.alert;
         alertBanner.style.display = 'block';
-      } else {
+      } else if (typeof packet.alert === 'string') {
         alertBanner.style.display = 'none';
       }
+
+      if (typeof packet.alert === 'string') return;
 
       const state = (packet.screenState || '').toUpperCase();
       const isBlanked = state !== 'DISPLAYED';
@@ -419,7 +421,7 @@ class StageWebTemplate {
     }
 
     function connectWs() {
-      const wsUrl = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/live';
+      const wsUrl = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/stage';
       const ws = new WebSocket(wsUrl);
 
       ws.onopen = () => {

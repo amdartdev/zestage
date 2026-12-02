@@ -48,10 +48,11 @@ class ProjectorOutputView extends StatelessWidget {
                   // Layer 1: Core 16:9 VirtualSlideCanvas shared with Preview & NDI
                   VirtualSlideCanvas(
                     slide: slide,
-                    backgroundOverride: hub.activeBackground,
+                    backgroundOverride: slide.background,
                     typography: hub.typography,
                     layoutConfig: hub.broadcastLayout,
                     displayState: state,
+                    holdBackground: hub.frozenSlide != null,
                     isEcoMode: hub.lowSpecEcoMode,
                   ),
 

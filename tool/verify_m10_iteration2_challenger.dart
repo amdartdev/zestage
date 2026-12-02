@@ -1,3 +1,6 @@
+// This verification command reports results on stdout.
+// ignore_for_file: avoid_print
+
 import 'dart:convert';
 import 'dart:io';
 

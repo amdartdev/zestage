@@ -48,9 +48,14 @@ void main() {
       expect(slideJson['secondaryBody'], equals('Contextual notes'));
       expect(
         slideJson['speakerNotes'],
-        equals('CONFIDENTIAL: Remember to pause for 5 seconds after reading the main point.'),
+        equals(
+          'CONFIDENTIAL: Remember to pause for 5 seconds after reading the main point.',
+        ),
       );
-      expect(slideJson['bullets'], equals(['Trust God unconditionally', 'Walk in holiness']));
+      expect(
+        slideJson['bullets'],
+        equals(['Trust God unconditionally', 'Walk in holiness']),
+      );
       expect(slideJson['visibleStep'], equals(1));
       expect(slideJson['totalSteps'], equals(2));
       expect(slideJson['isProgressiveReveal'], isTrue);
@@ -98,19 +103,22 @@ void main() {
   });
 
   group('StageTimerState Model & Threshold Dynamics', () {
-    test('default constructor initializes standard 30m sermon timer parameters', () {
-      const timer = StageTimerState();
-      expect(timer.label, equals('Sermon'));
-      expect(timer.totalSeconds, equals(1800)); // 30 minutes
-      expect(timer.remainingSeconds, equals(1800));
-      expect(timer.isRunning, isFalse);
-      expect(timer.warningThresholdSeconds, equals(300)); // 5 minutes
-      expect(timer.criticalThresholdSeconds, equals(60)); // 1 minute
-      expect(timer.countUp, isFalse);
-      expect(timer.isWarning, isFalse);
-      expect(timer.isCritical, isFalse);
-      expect(timer.isOvertime, isFalse);
-    });
+    test(
+      'default constructor initializes standard 30m sermon timer parameters',
+      () {
+        const timer = StageTimerState();
+        expect(timer.label, equals('Sermon'));
+        expect(timer.totalSeconds, equals(1800)); // 30 minutes
+        expect(timer.remainingSeconds, equals(1800));
+        expect(timer.isRunning, isFalse);
+        expect(timer.warningThresholdSeconds, equals(300)); // 5 minutes
+        expect(timer.criticalThresholdSeconds, equals(60)); // 1 minute
+        expect(timer.countUp, isFalse);
+        expect(timer.isWarning, isFalse);
+        expect(timer.isCritical, isFalse);
+        expect(timer.isOvertime, isFalse);
+      },
+    );
 
     test('threshold status getters transition correctly (Normal -> Warning -> Critical -> Overtime)', () {
       // 1. Normal state: 10 minutes remaining
@@ -199,12 +207,27 @@ void main() {
   });
 
   group('BroadcastPacketType.timerUpdate Wire Protocol', () {
-    test('wireName maps to TIMER_UPDATE and fromWire parses case-insensitively', () {
-      expect(BroadcastPacketType.timerUpdate.wireName, equals('TIMER_UPDATE'));
-      expect(BroadcastPacketTypeWire.fromWire('TIMER_UPDATE'), equals(BroadcastPacketType.timerUpdate));
-      expect(BroadcastPacketTypeWire.fromWire('timer_update'), equals(BroadcastPacketType.timerUpdate));
-      expect(BroadcastPacketTypeWire.fromWire('timerUpdate'), equals(BroadcastPacketType.timerUpdate));
-    });
+    test(
+      'wireName maps to TIMER_UPDATE and fromWire parses case-insensitively',
+      () {
+        expect(
+          BroadcastPacketType.timerUpdate.wireName,
+          equals('TIMER_UPDATE'),
+        );
+        expect(
+          BroadcastPacketTypeWire.fromWire('TIMER_UPDATE'),
+          equals(BroadcastPacketType.timerUpdate),
+        );
+        expect(
+          BroadcastPacketTypeWire.fromWire('timer_update'),
+          equals(BroadcastPacketType.timerUpdate),
+        );
+        expect(
+          BroadcastPacketTypeWire.fromWire('timerUpdate'),
+          equals(BroadcastPacketType.timerUpdate),
+        );
+      },
+    );
 
     test('LiveBroadcastPacket with timerUpdate serializes StageTimerState', () {
       final packet = LiveBroadcastPacket(
@@ -238,50 +261,53 @@ void main() {
   });
 
   group('Audience Canvas Privacy Guarantee vs Stage Streaming', () {
-    testWidgets('VirtualSlideCanvas displays header, body, footer and strictly withholds speakerNotes',
-        (tester) async {
-      const privateNotes = 'SECRET PASTOR NOTES: DO NOT SHOW ON AUDIENCE PROJECTOR';
-      const publicHeader = 'Audience Header Text';
-      const publicBody = 'Audience Body Content';
-      const publicFooter = 'Audience Footer Attribution';
+    testWidgets(
+      'VirtualSlideCanvas displays header, body, footer and strictly withholds speakerNotes',
+      (tester) async {
+        const privateNotes =
+            'SECRET PASTOR NOTES: DO NOT SHOW ON AUDIENCE PROJECTOR';
+        const publicHeader = 'Audience Header Text';
+        const publicBody = 'Audience Body Content';
+        const publicFooter = 'Audience Footer Attribution';
 
-      const slide = ProjectionSlide(
-        id: 'privacy_test_slide',
-        category: SlideCategory.presentation,
-        header: publicHeader,
-        body: publicBody,
-        footer: publicFooter,
-        speakerNotes: privateNotes,
-      );
+        const slide = ProjectionSlide(
+          id: 'privacy_test_slide',
+          category: SlideCategory.presentation,
+          header: publicHeader,
+          body: publicBody,
+          footer: publicFooter,
+          speakerNotes: privateNotes,
+        );
 
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: Center(
-              child: SizedBox(
-                width: 640,
-                height: 360,
-                child: VirtualSlideCanvas(
-                  slide: slide,
-                  typography: BroadcastTypographySpec.sanctuaryDefault,
-                  layout: OutputLayoutConfig.widescreen16x9,
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 640,
+                  height: 360,
+                  child: VirtualSlideCanvas(
+                    slide: slide,
+                    typography: BroadcastTypographySpec.sanctuaryDefault,
+                    layout: OutputLayoutConfig.widescreen16x9,
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pump(const Duration(milliseconds: 250));
 
-      // Verify audience text is rendered on the canvas
-      expect(find.text(publicHeader), findsOneWidget);
-      expect(find.text(publicBody), findsOneWidget);
-      expect(find.text(publicFooter), findsOneWidget);
+        // Verify audience text is rendered on the canvas
+        expect(find.text(publicHeader.toUpperCase()), findsOneWidget);
+        expect(find.text(publicBody), findsOneWidget);
+        expect(find.text(publicFooter), findsOneWidget);
 
-      // Strictly verify confidential speakerNotes are NOT rendered on the audience canvas
-      expect(find.text(privateNotes), findsNothing);
-      expect(find.textContaining('SECRET PASTOR NOTES'), findsNothing);
-    });
+        // Strictly verify confidential speakerNotes are NOT rendered on the audience canvas
+        expect(find.text(privateNotes), findsNothing);
+        expect(find.textContaining('SECRET PASTOR NOTES'), findsNothing);
+      },
+    );
 
     test('LiveBroadcastPacket includes speakerNotes intended for Stage Confidence Monitor', () {
       const slide = ProjectionSlide(
@@ -301,7 +327,10 @@ void main() {
 
       final json = packet.toJson();
       final slideJson = json['slide'] as Map<String, dynamic>;
-      expect(slideJson['speakerNotes'], equals('Stage Monitor Note: Wrap up by 11:45 AM'));
+      expect(
+        slideJson['speakerNotes'],
+        equals('Stage Monitor Note: Wrap up by 11:45 AM'),
+      );
     });
   });
 }

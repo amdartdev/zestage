@@ -15,7 +15,6 @@ import 'package:zestage/domain/models/song_models.dart';
 import 'package:zestage/domain/models/verse_annotation.dart';
 import 'package:zestage/main.dart';
 import 'package:zestage/studio_ui/components/canvas/sanctuary_preview_canvas.dart';
-import 'package:zestage/studio_ui/components/canvas/workspace_header.dart';
 import 'package:zestage/studio_ui/components/navigation/left_navigation_rail.dart';
 import 'package:zestage/studio_ui/components/sequence/verse_slide_card.dart';
 import 'package:zestage/studio_ui/components/toolbar/slide_formatting_toolbar.dart';
@@ -452,9 +451,9 @@ void main() {
       final bibleSvc = BibleService();
       await tester.runAsync(() async {
         await bibleSvc.initialize(
-        customDirectory: tempDir,
-        connectRepository: false,
-      );
+          customDirectory: tempDir,
+          connectRepository: false,
+        );
       });
 
       final db = AppDatabase.inMemory();
@@ -515,11 +514,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(find.text(AppBranding.displayName), findsAtLeastNWidgets(1));
-      expect(find.text('B'), findsOneWidget);
-      expect(find.text('I'), findsOneWidget);
-      expect(find.text('S'), findsOneWidget);
-      expect(find.text('Reset'), findsOneWidget);
-      expect(find.text('LIVE VIEW'), findsOneWidget);
+      expect(find.text('Cue Selected Live'), findsOneWidget);
+      expect(find.text('Program'), findsOneWidget);
+      expect(find.text('Secondary Feed'), findsOneWidget);
 
       // Verify verse rows have SelectableText for selection in container
       expect(find.byType(SelectableText), findsWidgets);
@@ -1077,9 +1074,9 @@ void main() {
       final bibleSvc = BibleService();
       await tester.runAsync(() async {
         await bibleSvc.initialize(
-        customDirectory: tempDir,
-        connectRepository: false,
-      );
+          customDirectory: tempDir,
+          connectRepository: false,
+        );
       });
 
       final db = AppDatabase.inMemory();
@@ -1123,9 +1120,8 @@ void main() {
       // Preview canvas & transport controls standby state
       expect(find.text('Standby'), findsWidgets);
       expect(find.text('NO SLIDE CUED'), findsWidgets);
-      expect(find.text('0 / 0'), findsOneWidget);
-      expect(find.text('No slides cued'), findsOneWidget);
-      expect(find.text('No upcoming slide'), findsOneWidget);
+      expect(find.text('Cue Deck'), findsOneWidget);
+      expect(find.textContaining('End of current cue list'), findsWidgets);
 
       // Central workspace First-Time Studio Setup state
       expect(find.text('FIRST-TIME STUDIO SETUP'), findsOneWidget);
@@ -1159,9 +1155,9 @@ void main() {
       final bibleSvc = BibleService();
       await tester.runAsync(() async {
         await bibleSvc.initialize(
-        customDirectory: tempDir,
-        connectRepository: false,
-      );
+          customDirectory: tempDir,
+          connectRepository: false,
+        );
       });
 
       final db = AppDatabase.inMemory();
@@ -1228,12 +1224,9 @@ void main() {
       // 1. Verify item did NOT get added to the service plan
       expect(playlist.items.length, equals(initialPlaylistCount));
 
-      // 2. Verify workspace header shows the previewed item and LIBRARY PREVIEW badge
-      expect(find.text('LIBRARY PREVIEW'), findsOneWidget);
-      final addToServiceBtn = find.descendant(
-        of: find.byType(WorkspaceHeader),
-        matching: find.byIcon(Icons.playlist_add_rounded),
-      );
+      // The cue deck shows the preview and offers to add it to the plan.
+      expect(find.text('Cue Deck · Amazing Grace'), findsOneWidget);
+      final addToServiceBtn = find.text('Add to Plan');
       expect(addToServiceBtn, findsOneWidget);
 
       // 3. Output display (hub.liveSlide) has NOT changed yet (still initial or previous slide)
@@ -1259,7 +1252,7 @@ void main() {
       expect(playlist.items.length, equals(initialPlaylistCount + 1));
       expect(playlist.items.last.title, equals('Amazing Grace'));
       // And badge is no longer in standalone preview
-      expect(find.text('LIBRARY PREVIEW'), findsNothing);
+      expect(find.text('Add to Plan'), findsNothing);
 
       // Clean unmount
       await tester.pumpWidget(const SizedBox());
@@ -1287,9 +1280,9 @@ void main() {
       final bibleSvc = BibleService();
       await tester.runAsync(() async {
         await bibleSvc.initialize(
-        customDirectory: tempDir,
-        connectRepository: false,
-      );
+          customDirectory: tempDir,
+          connectRepository: false,
+        );
       });
 
       final db = AppDatabase.inMemory();
@@ -1322,7 +1315,7 @@ void main() {
       expect(hub.activeBackground.presetIdOrPath, equals('aurora'));
 
       // Switch to Media tab in ContentLibraryPanel
-      await tester.tap(find.text('Media').first);
+      await tester.tap(find.text('Shaders').first);
       await tester.pump(const Duration(milliseconds: 100));
 
       // Verify all 5 GLSL shaders are visible in the Media library

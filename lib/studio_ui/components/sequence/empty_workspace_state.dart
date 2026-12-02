@@ -225,22 +225,27 @@ class _SetupActionCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          OutlinedButton(
-            onPressed: onPressed,
-            style: OutlinedButton.styleFrom(
-              foregroundColor: colors.lime,
-              side: BorderSide(color: colors.lime.withValues(alpha: 0.6)),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              minimumSize: const Size(0, 32),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
+          Flexible(
+            child: OutlinedButton(
+              onPressed: onPressed,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: colors.lime,
+                side: BorderSide(color: colors.lime.withValues(alpha: 0.6)),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                minimumSize: const Size(0, 32),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                textStyle: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
-              textStyle: const TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-              ),
+              child: Text(actionLabel, overflow: TextOverflow.ellipsis),
             ),
-            child: Text(actionLabel),
           ),
         ],
       ),

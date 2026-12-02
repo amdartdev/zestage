@@ -1,3 +1,6 @@
+// This verification command reports results on stdout.
+// ignore_for_file: avoid_print
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -361,6 +364,7 @@ void main() async {
     !isWarning(-3600, warnSec, critSec) && !isCritical(-3600, critSec) && isOvertime(-3600));
 
   // Rapid Timer Toggles Simulation (Start, Pause, Reset, Tick)
+  int tickTimer(int remaining, bool running) => running ? remaining - 1 : remaining;
   var timerRemaining = 1800;
   var timerRunning = false;
 
@@ -368,7 +372,7 @@ void main() async {
   timerRunning = true;
   // Tick 5 times
   for (var i = 0; i < 5; i++) {
-    if (timerRunning) timerRemaining--;
+    timerRemaining = tickTimer(timerRemaining, timerRunning);
   }
   report('Timer Simulation: 5 ticks decrements remaining to 1795', timerRemaining == 1795);
 
@@ -376,7 +380,7 @@ void main() async {
   timerRunning = false;
   // Tick attempt while paused
   for (var i = 0; i < 5; i++) {
-    if (timerRunning) timerRemaining--;
+    timerRemaining = tickTimer(timerRemaining, timerRunning);
   }
   report('Timer Simulation: Ticks while paused do not decrement remaining', timerRemaining == 1795);
 

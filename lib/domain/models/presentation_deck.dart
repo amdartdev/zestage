@@ -32,6 +32,8 @@ class PresentationDeck {
     required this.updatedAt,
   });
 
+  static int _nextDeckSequence = 0;
+
   /// Creates a new empty deck with fresh timestamps.
   factory PresentationDeck.create({
     required String title,
@@ -42,7 +44,7 @@ class PresentationDeck {
   }) {
     final now = DateTime.now();
     return PresentationDeck(
-      id: 'deck_${now.microsecondsSinceEpoch}',
+      id: 'deck_${now.microsecondsSinceEpoch}_${_nextDeckSequence++}',
       title: title,
       speaker: speaker,
       description: description,
@@ -107,17 +109,17 @@ class PresentationDeck {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'speaker': speaker,
-        'description': description,
-        'tags': tags,
-        'slides': slides.map((s) => s.toJson()).toList(),
-        if (defaultBackground != null)
-          'defaultBackground': defaultBackground!.toJson(),
-        'createdAt': createdAt.millisecondsSinceEpoch,
-        'updatedAt': updatedAt.millisecondsSinceEpoch,
-      };
+    'id': id,
+    'title': title,
+    'speaker': speaker,
+    'description': description,
+    'tags': tags,
+    'slides': slides.map((s) => s.toJson()).toList(),
+    if (defaultBackground != null)
+      'defaultBackground': defaultBackground!.toJson(),
+    'createdAt': createdAt.millisecondsSinceEpoch,
+    'updatedAt': updatedAt.millisecondsSinceEpoch,
+  };
 
   factory PresentationDeck.fromJson(Map<String, dynamic> json) {
     return PresentationDeck(

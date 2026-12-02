@@ -1,3 +1,6 @@
+import 'bible_models.dart';
+import 'song_models.dart';
+
 import 'package:flutter/foundation.dart';
 
 import 'presentation_deck.dart';
@@ -22,6 +25,40 @@ class PlaylistItem {
   });
 
   static int _sectionDividerCounter = 0;
+
+  factory PlaylistItem.fromSong(SongItem song) => PlaylistItem(
+    id: 'song_${song.id}_${DateTime.now().microsecondsSinceEpoch}',
+    category: SlideCategory.song,
+    title: song.title,
+    subtitle: song.author,
+    slides: [
+      for (final verse in song.verses)
+        ProjectionSlide(
+          id: '${song.id}_${verse.id}',
+          category: SlideCategory.song,
+          header: '${song.title} - ${verse.label}',
+          body: verse.rawLyrics,
+          footer: song.author,
+        ),
+    ],
+  );
+
+  factory PlaylistItem.fromVerse(BibleVerseItem verse) => PlaylistItem(
+    id: 'verse_${verse.id}_${DateTime.now().microsecondsSinceEpoch}',
+    category: SlideCategory.bible,
+    title: verse.fullHeader,
+    subtitle: verse.translationAbbrev,
+    slides: [
+      ProjectionSlide(
+        id: verse.id,
+        category: SlideCategory.bible,
+        header: verse.reference,
+        body: verse.text,
+        footer: verse.translationAbbrev,
+        verseNumber: verse.verse,
+      ),
+    ],
+  );
 
   /// Factory constructor to create a service schedule section divider item.
   factory PlaylistItem.sectionDivider({

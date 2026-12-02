@@ -9,6 +9,7 @@ import '../../domain/models/slide_style.dart';
 import '../../domain/models/song_models.dart';
 import '../../domain/models/verse_annotation.dart';
 import '../layers/background_layer.dart';
+import '../../studio_ui/components/common/studio_primitives.dart';
 
 /// Hardware-accelerated 16:9 slide compositor shared across the Operator Preview,
 /// Sanctuary Projector, and Native NDI Video Output.
@@ -22,6 +23,7 @@ class VirtualSlideCanvas extends StatelessWidget {
   final ScreenDisplayState displayState;
   final bool isEcoMode;
   final bool isMuted;
+  final bool holdBackground;
   final BroadcastTypographySpec typography;
   final BackgroundSpec? backgroundOverride;
   final OutputLayoutConfig? layoutConfig;
@@ -34,6 +36,7 @@ class VirtualSlideCanvas extends StatelessWidget {
     this.displayState = ScreenDisplayState.displayed,
     this.isEcoMode = false,
     this.isMuted = false,
+    this.holdBackground = false,
     this.typography = const BroadcastTypographySpec(),
     this.backgroundOverride,
     OutputLayoutConfig? layoutConfig,
@@ -87,13 +90,29 @@ class VirtualSlideCanvas extends StatelessWidget {
               isLogoScreen ||
               displayState == ScreenDisplayState.textCleared;
 
+          final outline = typography.outlineThickness * scaleFactor / 2;
+          final outlineShadows = [
+            for (final (x, y) in const [(-1, -1), (-1, 1), (1, -1), (1, 1)])
+              Shadow(
+                offset: Offset(x * outline, y * outline),
+                color: StudioProjectionColors.stroke,
+              ),
+          ];
           // 1. Build Body Spans
           final bodySpec = effectiveLayout.bodySpec;
           final baseBodyFontSize =
               typography.fontSize * bodySpec.fontSizeScale * scaleFactor;
 
           final List<TextSpan> textSpans = segments.map((seg) {
-            final isBold = seg.isBold || typography.isBold || bodySpec.isBold;
+            final adaptedHighlight =
+                seg.isHighlighted &&
+                style.templateMode == OutputTemplateMode.lowerThirdOverlay &&
+                effectiveLayout.semanticHighlight;
+            final isBold =
+                adaptedHighlight ||
+                seg.isBold ||
+                typography.isBold ||
+                bodySpec.isBold;
             final isItalic = seg.isItalic || typography.isItalic;
             final isStrikethrough =
                 seg.isStrikethrough || typography.isStrikethrough;
@@ -115,17 +134,21 @@ class VirtualSlideCanvas extends StatelessWidget {
                 fontWeight: isBold ? FontWeight.bold : FontWeight.w400,
                 fontStyle: isItalic ? FontStyle.italic : FontStyle.normal,
                 decoration: TextDecoration.combine([
-                  if (isUnderlined) TextDecoration.underline,
+                  if (isUnderlined || adaptedHighlight)
+                    TextDecoration.underline,
                   if (isStrikethrough) TextDecoration.lineThrough,
                 ]),
-                color: effectiveColor,
-                backgroundColor: seg.isHighlighted
+                color: adaptedHighlight
+                    ? StudioProjectionColors.gold
+                    : effectiveColor,
+                backgroundColor: seg.isHighlighted && !adaptedHighlight
                     ? (seg.highlightColor ??
                               const Color(StudioColors.highlightGoldArgb))
                           .withValues(alpha: 0.4)
                     : null,
                 height: 1.25,
                 shadows: [
+                  ...outlineShadows,
                   Shadow(
                     color: Colors.black87,
                     blurRadius: 10 * scaleFactor,
@@ -165,7 +188,7 @@ class VirtualSlideCanvas extends StatelessWidget {
                               ? FontWeight.bold
                               : FontWeight.w600,
                           letterSpacing: 2.0 * scaleFactor,
-                          color: const Color(0xFF6EE7B7).withValues(alpha: 0.9),
+                          color: StudioProjectionColors.header,
                           shadows: [
                             Shadow(
                               color: Colors.black87,
@@ -504,18 +527,25 @@ class VirtualSlideCanvas extends StatelessWidget {
               children: [
                 // Layer 0: Isolated Background RepaintBoundary (Procedural GLSL Shaders / Media)
                 RepaintBoundary(
-                  child: BackgroundLayer(
-                    background: effectiveBackground,
-                    templateMode: style.templateMode,
-                    isEcoMode: isEcoMode,
-                    isMuted: isMuted,
+                  child: TickerMode(
+                    enabled:
+                        !holdBackground &&
+                        displayState != ScreenDisplayState.frozen &&
+                        !MediaQuery.disableAnimationsOf(context),
+                    child: BackgroundLayer(
+                      background: effectiveBackground,
+                      templateMode: style.templateMode,
+                      isEcoMode: isEcoMode,
+
+                      isMuted: isMuted,
+                    ),
                   ),
                 ),
 
                 // Layer 1: Isolated Presentation Text & 3-Element Layout RepaintBoundary
                 RepaintBoundary(
                   child: AnimatedOpacity(
-                    duration: const Duration(milliseconds: 220),
+                    duration: StudioMotion.duration(context, StudioMotion.fade),
                     opacity: isTextHidden ? 0.0 : 1.0,
                     child: Padding(
                       padding: EdgeInsets.only(
@@ -552,28 +582,27 @@ class VirtualSlideCanvas extends StatelessWidget {
                 // Layer 2: Sanctuary Logo Overlay
                 IgnorePointer(
                   child: AnimatedOpacity(
-                    duration: const Duration(milliseconds: 250),
+                    duration: StudioMotion.duration(context, StudioMotion.fade),
                     opacity: isLogoScreen ? 1.0 : 0.0,
-                    child: Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.auto_awesome_rounded,
-                            size: (24 * scaleFactor).clamp(28.0, 96.0),
-                            color: StudioColors.accentAmber,
-                          ),
-                          SizedBox(height: 6 * scaleFactor),
-                          Text(
-                            AppBranding.displayName.toUpperCase(),
-                            style: TextStyle(
-                              fontSize: (14 * scaleFactor).clamp(16.0, 52.0),
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 4.0,
-                              color: Colors.white,
+                    child: ColoredBox(
+                      color: StudioProjectionColors.logo,
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const ZestageBrandMark(),
+                            SizedBox(height: 6 * scaleFactor),
+                            Text(
+                              AppBranding.displayName.toUpperCase(),
+                              style: TextStyle(
+                                fontSize: (14 * scaleFactor).clamp(16.0, 52.0),
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 4.0,
+                                color: Colors.white,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -582,9 +611,11 @@ class VirtualSlideCanvas extends StatelessWidget {
                 // Layer 3: Blackout / Panic Curtain
                 IgnorePointer(
                   child: AnimatedOpacity(
-                    duration: const Duration(milliseconds: 250),
+                    duration: StudioMotion.duration(context, StudioMotion.fade),
                     opacity: isBlackout ? 1.0 : 0.0,
-                    child: const ColoredBox(color: Colors.black),
+                    child: const ColoredBox(
+                      color: StudioProjectionColors.canvas,
+                    ),
                   ),
                 ),
               ],

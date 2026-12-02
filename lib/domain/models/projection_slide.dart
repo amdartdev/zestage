@@ -67,14 +67,14 @@ class BackgroundSpec {
   }
 
   Map<String, dynamic> toJson() => {
-        'type': type.name,
-        if (presetIdOrPath != null) 'presetIdOrPath': presetIdOrPath,
-        'primaryColor': primaryColor.toARGB32(),
-        'secondaryColor': secondaryColor.toARGB32(),
-        'accentColor': accentColor.toARGB32(),
-        'speed': speed,
-        'intensity': intensity,
-      };
+    'type': type.name,
+    if (presetIdOrPath != null) 'presetIdOrPath': presetIdOrPath,
+    'primaryColor': primaryColor.toARGB32(),
+    'secondaryColor': secondaryColor.toARGB32(),
+    'accentColor': accentColor.toARGB32(),
+    'speed': speed,
+    'intensity': intensity,
+  };
 
   factory BackgroundSpec.fromJson(Map<String, dynamic> json) {
     const fallback = BackgroundSpec();
@@ -271,7 +271,7 @@ class ProjectionSlide {
       speakerNotes: speakerNotes ?? this.speakerNotes,
       bullets: bullets ?? this.bullets,
       visibleStep: visibleStep ?? this.visibleStep,
-      totalSteps: totalSteps ?? this.totalSteps,
+      totalSteps: totalSteps ?? bullets?.length ?? this.totalSteps,
       isProgressiveReveal: isProgressiveReveal ?? this.isProgressiveReveal,
       verseNumber: verseNumber ?? this.verseNumber,
       stanzaTag: stanzaTag ?? this.stanzaTag,
@@ -284,27 +284,27 @@ class ProjectionSlide {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'category': category.name,
-        'template': template.id,
-        'header': header,
-        if (subHeader != null && subHeader!.isNotEmpty) 'subHeader': subHeader,
-        'body': body,
-        if (secondaryBody != null && secondaryBody!.isNotEmpty)
-          'secondaryBody': secondaryBody,
-        'footer': footer,
-        if (speakerNotes.isNotEmpty) 'speakerNotes': speakerNotes,
-        if (bullets.isNotEmpty) 'bullets': bullets,
-        'visibleStep': visibleStep,
-        'totalSteps': totalSteps,
-        'isProgressiveReveal': isProgressiveReveal,
-        if (verseNumber != null) 'verseNumber': verseNumber,
-        if (stanzaTag != null) 'stanzaTag': stanzaTag,
-        'showChords': showChords,
-        'chordTransposeSemitones': chordTransposeSemitones,
-        'annotations': annotations.map((a) => a.toJson()).toList(),
-        'background': background.toJson(),
-      };
+    'id': id,
+    'category': category.name,
+    'template': template.id,
+    'header': header,
+    if (subHeader != null && subHeader!.isNotEmpty) 'subHeader': subHeader,
+    'body': body,
+    if (secondaryBody != null && secondaryBody!.isNotEmpty)
+      'secondaryBody': secondaryBody,
+    'footer': footer,
+    if (speakerNotes.isNotEmpty) 'speakerNotes': speakerNotes,
+    if (bullets.isNotEmpty) 'bullets': bullets,
+    'visibleStep': visibleStep,
+    'totalSteps': totalSteps,
+    'isProgressiveReveal': isProgressiveReveal,
+    if (verseNumber != null) 'verseNumber': verseNumber,
+    if (stanzaTag != null) 'stanzaTag': stanzaTag,
+    'showChords': showChords,
+    'chordTransposeSemitones': chordTransposeSemitones,
+    'annotations': annotations.map((a) => a.toJson()).toList(),
+    'background': background.toJson(),
+  };
 
   factory ProjectionSlide.fromJson(Map<String, dynamic> json) {
     final bulletsRaw = (json['bullets'] as List<dynamic>? ?? const [])
@@ -315,15 +315,16 @@ class ProjectionSlide {
     final template = templateRaw != null
         ? SlideTemplate.fromId(templateRaw)
         : (bulletsRaw.isNotEmpty
-            ? SlideTemplate.headingBullets
-            : SlideTemplate.titleSubtitle);
+              ? SlideTemplate.headingBullets
+              : SlideTemplate.titleSubtitle);
 
     final totalSteps =
         (json['totalSteps'] as num?)?.toInt() ?? bulletsRaw.length;
-    final visibleStep = (json['visibleStep'] as num?)?.toInt() ??
+    final visibleStep =
+        (json['visibleStep'] as num?)?.toInt() ??
         (bulletsRaw.isNotEmpty ? 1 : 0);
-    final isProgressive = (json['isProgressiveReveal'] as bool?) ??
-        (bulletsRaw.length > 1);
+    final isProgressive =
+        (json['isProgressiveReveal'] as bool?) ?? (bulletsRaw.length > 1);
 
     return ProjectionSlide(
       id: json['id'] as String,
