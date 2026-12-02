@@ -205,10 +205,10 @@ class _NdiFrameCapturerState extends State<NdiFrameCapturer>
             child: VirtualSlideCanvas(
               slide: widget.hub.projectedSlide,
               backgroundOverride: widget.hub.projectedSlide.background,
-              typography: widget.hub.typography,
+              typography: widget.hub.projectedTypography,
               layoutConfig: isLowerThird
-                  ? widget.hub.overlayLayout
-                  : widget.hub.broadcastLayout,
+                  ? widget.hub.projectedOverlayLayout
+                  : widget.hub.projectedBroadcastLayout,
               style: style,
               displayState: widget.hub.displayState,
               holdBackground: widget.hub.frozenSlide != null,

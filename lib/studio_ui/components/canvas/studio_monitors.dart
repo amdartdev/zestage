@@ -82,8 +82,8 @@ class StudioProgramPreview extends StatelessWidget {
             slide: hub.projectedSlide,
             displayState: mode,
             holdBackground: hub.frozenSlide != null,
-            typography: hub.typography,
-            layout: hub.broadcastLayout,
+            typography: hub.projectedTypography,
+            layout: hub.projectedBroadcastLayout,
             isEcoMode: hub.lowSpecEcoMode,
           ),
           if (mode == ScreenDisplayState.blackScreen)
@@ -180,8 +180,8 @@ class _SecondaryFeedPreviewState extends State<SecondaryFeedPreview> {
               : VirtualSlideCanvas(
                   slide: hub.projectedSlide,
                   displayState: hub.displayState,
-                  typography: hub.typography,
-                  layout: hub.overlayLayout,
+                  typography: hub.projectedTypography,
+                  layout: hub.projectedOverlayLayout,
                   style: SlideStyle.lowerThirdDefault,
                 ),
         ),

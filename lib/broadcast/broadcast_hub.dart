@@ -126,7 +126,13 @@ class BroadcastTypographySpec {
 class BroadcastHub extends ChangeNotifier {
   ProjectionSlide _liveSlide;
   ProjectionSlide? _nextSlide;
-  ProjectionSlide? _frozenSnapshot;
+  ({
+    ProjectionSlide slide,
+    BroadcastTypographySpec typography,
+    OutputLayoutConfig broadcastLayout,
+    OutputLayoutConfig overlayLayout,
+  })?
+  _frozenSnapshot;
   BackgroundSpec _activeBackground;
   BroadcastTypographySpec _typography;
   OutputLayoutConfig _broadcastLayout;
@@ -213,8 +219,8 @@ class BroadcastHub extends ChangeNotifier {
         projectedSlide,
         displayState,
         nextSlide: _nextSlide,
-        typography: _typography,
-        layout: _overlayLayout,
+        typography: projectedTypography,
+        layout: projectedOverlayLayout,
         timer: _timerState,
         stageSlide: _liveSlide,
       );
@@ -235,8 +241,14 @@ class BroadcastHub extends ChangeNotifier {
   }
 
   /// The slide actually shown on the live projector (respects Freeze mode).
-  ProjectionSlide get projectedSlide => _frozenSnapshot ?? _liveSlide;
-  ProjectionSlide? get frozenSlide => _frozenSnapshot;
+  ProjectionSlide get projectedSlide => frozenSlide ?? _liveSlide;
+  ProjectionSlide? get frozenSlide => _frozenSnapshot?.slide;
+  BroadcastTypographySpec get projectedTypography =>
+      _frozenSnapshot?.typography ?? _typography;
+  OutputLayoutConfig get projectedBroadcastLayout =>
+      _frozenSnapshot?.broadcastLayout ?? _broadcastLayout;
+  OutputLayoutConfig get projectedOverlayLayout =>
+      _frozenSnapshot?.overlayLayout ?? _overlayLayout;
 
   bool isPanicActive(ScreenDisplayState mode) => _panicModes.contains(mode);
 
@@ -279,7 +291,7 @@ class BroadcastHub extends ChangeNotifier {
   void setTypography(BroadcastTypographySpec typography) {
     if (_typography == typography) return;
     _typography = typography;
-    if (_server.isRunning) {
+    if (_server.isRunning && _frozenSnapshot == null) {
       _server.broadcastTypography(typography);
     }
     notifyListeners();
@@ -296,7 +308,7 @@ class BroadcastHub extends ChangeNotifier {
   void setOverlayLayout(OutputLayoutConfig layout) {
     if (_overlayLayout == layout) return;
     _overlayLayout = layout;
-    if (_server.isRunning) {
+    if (_server.isRunning && _frozenSnapshot == null) {
       _server.broadcastLayout(layout);
     }
     notifyListeners();
@@ -439,9 +451,14 @@ class BroadcastHub extends ChangeNotifier {
           _panicModes.remove(ScreenDisplayState.blackScreen);
           break;
         case ScreenDisplayState.frozen:
-          _frozenSnapshot = _liveSlide.copyWith(
-            annotations: List.unmodifiable(_liveSlide.annotations),
-            bullets: List.unmodifiable(_liveSlide.bullets),
+          _frozenSnapshot = (
+            slide: _liveSlide.copyWith(
+              annotations: List.unmodifiable(_liveSlide.annotations),
+              bullets: List.unmodifiable(_liveSlide.bullets),
+            ),
+            typography: _typography,
+            broadcastLayout: _broadcastLayout,
+            overlayLayout: _overlayLayout,
           );
           break;
         case ScreenDisplayState.displayed:

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zestage/broadcast/broadcast_hub.dart';
 import 'package:zestage/domain/models/projection_slide.dart';
+import 'package:zestage/domain/models/output_layout_config.dart';
 import 'package:zestage/studio_ui/components/common/studio_primitives.dart';
 import 'package:zestage/studio_ui/components/navigation/studio_workspace_rail.dart';
 
@@ -18,6 +19,12 @@ void main() {
       hub.setDisplayState(ScreenDisplayState.textCleared);
       hub.projectSlide(StudioTestHarness.nextCue);
       hub.setBackground(BackgroundSpec.warmGoldGlow);
+      final originalTypography = hub.projectedTypography;
+      final originalLayout = hub.projectedBroadcastLayout;
+      hub.setTypography(originalTypography.copyWith(fontSize: 42));
+      hub.setBroadcastLayout(OutputLayoutConfig.lyricsCentered);
+      expect(hub.projectedTypography, originalTypography);
+      expect(hub.projectedBroadcastLayout, originalLayout);
       expect(hub.displayState, ScreenDisplayState.textCleared);
       expect(hub.projectedSlide.id, StudioTestHarness.firstCue.id);
       expect(
@@ -35,6 +42,8 @@ void main() {
       expect(hub.displayState, ScreenDisplayState.frozen);
       hub.setDisplayState(ScreenDisplayState.frozen);
       expect(hub.projectedSlide.id, StudioTestHarness.nextCue.id);
+      expect(hub.projectedTypography.fontSize, 42);
+      expect(hub.projectedBroadcastLayout, OutputLayoutConfig.lyricsCentered);
     },
   );
 

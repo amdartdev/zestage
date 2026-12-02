@@ -45,6 +45,10 @@ class VirtualSlideCanvas extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final holdMotion =
+        holdBackground ||
+        displayState == ScreenDisplayState.frozen ||
+        MediaQuery.disableAnimationsOf(context);
     final colors = context.studioColors;
     final effectiveBackground =
         backgroundOverride ?? slide?.background ?? BackgroundSpec.shaderAurora;
@@ -528,16 +532,14 @@ class VirtualSlideCanvas extends StatelessWidget {
                 // Layer 0: Isolated Background RepaintBoundary (Procedural GLSL Shaders / Media)
                 RepaintBoundary(
                   child: TickerMode(
-                    enabled:
-                        !holdBackground &&
-                        displayState != ScreenDisplayState.frozen &&
-                        !MediaQuery.disableAnimationsOf(context),
+                    enabled: !holdMotion,
                     child: BackgroundLayer(
                       background: effectiveBackground,
                       templateMode: style.templateMode,
                       isEcoMode: isEcoMode,
 
                       isMuted: isMuted,
+                      isPaused: holdMotion,
                     ),
                   ),
                 ),
