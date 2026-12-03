@@ -30,6 +30,11 @@ enum BackgroundType {
 class BackgroundSpec {
   final BackgroundType type;
   final String? presetIdOrPath;
+  final String? customShaderId;
+
+  /// Identifies the backdrop independently of its rendering preset.
+  ({BackgroundType type, String? shader, String? preset}) get selectionKey =>
+      (type: type, shader: customShaderId, preset: presetIdOrPath);
   final Color primaryColor;
   final Color secondaryColor;
   final Color accentColor;
@@ -39,6 +44,7 @@ class BackgroundSpec {
   const BackgroundSpec({
     this.type = BackgroundType.gradient,
     this.presetIdOrPath,
+    this.customShaderId,
     this.primaryColor = const Color(0xFF0F172A),
     this.secondaryColor = const Color(0xFF1E1B4B),
     this.accentColor = const Color(0xFF312E81),
@@ -49,6 +55,7 @@ class BackgroundSpec {
   BackgroundSpec copyWith({
     BackgroundType? type,
     String? presetIdOrPath,
+    String? customShaderId,
     Color? primaryColor,
     Color? secondaryColor,
     Color? accentColor,
@@ -58,6 +65,10 @@ class BackgroundSpec {
     return BackgroundSpec(
       type: type ?? this.type,
       presetIdOrPath: presetIdOrPath ?? this.presetIdOrPath,
+      customShaderId: customShaderId ??
+          (presetIdOrPath != null || (type != null && type != this.type)
+              ? null
+              : this.customShaderId),
       primaryColor: primaryColor ?? this.primaryColor,
       secondaryColor: secondaryColor ?? this.secondaryColor,
       accentColor: accentColor ?? this.accentColor,
@@ -69,6 +80,7 @@ class BackgroundSpec {
   Map<String, dynamic> toJson() => {
         'type': type.name,
         if (presetIdOrPath != null) 'presetIdOrPath': presetIdOrPath,
+    if (customShaderId != null) 'customShaderId': customShaderId,
         'primaryColor': primaryColor.toARGB32(),
         'secondaryColor': secondaryColor.toARGB32(),
         'accentColor': accentColor.toARGB32(),
@@ -84,6 +96,7 @@ class BackgroundSpec {
         orElse: () => BackgroundType.gradient,
       ),
       presetIdOrPath: json['presetIdOrPath'] as String?,
+      customShaderId: json['customShaderId'] as String?,
       primaryColor: json['primaryColor'] is int
           ? Color(json['primaryColor'] as int)
           : fallback.primaryColor,

@@ -167,10 +167,7 @@ class _StudioShellState extends State<StudioShell> {
     _playlist.addListener(_onPlaylistModified);
 
     // Sync initial shader background & eco mode from settings
-    final defaultBg = BackgroundSpec.forShaderPreset(
-      _settingsController.settings.defaultShaderPreset,
-    );
-    widget.hub.setBackground(defaultBg);
+    widget.hub.setBackground(_defaultBroadcastBackground());
     widget.hub.setEcoMode(_settingsController.isEcoMode);
     widget.hub.setBroadcastLayout(_settingsController.settings.broadcastLayout);
     widget.hub.setOverlayLayout(_settingsController.settings.overlayLayout);
@@ -483,11 +480,23 @@ class _StudioShellState extends State<StudioShell> {
     );
   }
 
+  BackgroundSpec _defaultBroadcastBackground() {
+    final settings = _settingsController.settings;
+    final id = settings.defaultCustomShaderId;
+    return (id == null ? null : widget.repository.getCustomShaderById(id))
+            ?.toBackgroundSpec() ??
+        BackgroundSpec.forShaderPreset(settings.defaultShaderPreset);
+  }
+
   void _onSettingsChanged() {
     final s = _settingsController.settings;
-    final targetBg = BackgroundSpec.forShaderPreset(s.defaultShaderPreset);
-    if (widget.hub.activeBackground.presetIdOrPath != targetBg.presetIdOrPath) {
-      widget.hub.setBackground(targetBg);
+    final active = widget.hub.activeBackground;
+    if (active.customShaderId != s.defaultCustomShaderId ||
+        active.presetIdOrPath != s.defaultShaderPreset) {
+      final targetBg = _defaultBroadcastBackground();
+      if (active.selectionKey != targetBg.selectionKey) {
+        widget.hub.setBackground(targetBg);
+      }
     }
     widget.hub.setEcoMode(_settingsController.isEcoMode);
     widget.hub.setBroadcastLayout(s.broadcastLayout);
@@ -508,6 +517,7 @@ class _StudioShellState extends State<StudioShell> {
       await _settingsController.updateSettings(
         _settingsController.settings.copyWith(
           defaultShaderPreset: background.presetIdOrPath,
+          defaultCustomShaderId: background.customShaderId,
         ),
       );
     }
@@ -1029,10 +1039,7 @@ class _StudioShellState extends State<StudioShell> {
       barrierDismissible: true,
       builder: (context) => ShaderBuilderDialog(
         initialShader: shader,
-        onSave: (saved) {
-          widget.repository.saveCustomShader(saved);
-          setState(() {});
-        },
+        savedShaders: widget.repository.getAllCustomShaders(),
         onTakeLive: (liveShader) {
           widget.repository.saveCustomShader(liveShader);
           _selectBroadcastBackground(liveShader.toBackgroundSpec());
@@ -1239,6 +1246,7 @@ class _StudioShellState extends State<StudioShell> {
                                         );
                                       },
                                       onOpenShaderStudio: _showShaderStudioDialog,
+                                      onSelectShader: _selectBroadcastBackground,
                                       onBackToService: () =>
                                           setState(() => _activeRailIndex = 0),
                                     ),

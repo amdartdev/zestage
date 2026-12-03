@@ -263,6 +263,8 @@ class LiveBroadcastPacket {
       'background': {
         'type': s.background.type.name,
         'presetIdOrPath': s.background.presetIdOrPath,
+        if (s.background.customShaderId != null)
+          'customShaderId': s.background.customShaderId,
         'primaryColor': s.background.primaryColor.toARGB32(),
         'secondaryColor': s.background.secondaryColor.toARGB32(),
       },
@@ -322,6 +324,7 @@ class LiveBroadcastPacket {
           orElse: () => BackgroundType.gradient,
         ),
         presetIdOrPath: bgMap?['presetIdOrPath'] as String?,
+        customShaderId: bgMap?['customShaderId'] as String?,
         primaryColor: primaryColor,
         secondaryColor: secondaryColor,
       ),

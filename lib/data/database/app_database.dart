@@ -1277,6 +1277,9 @@ class LibraryRepository {
     return database.getAllCustomShaders();
   }
 
+  CustomShaderSpec? getCustomShaderById(String id) =>
+      database.getCustomShaderById(id);
+
   void saveCustomShader(CustomShaderSpec shader) {
     database.upsertCustomShader(shader);
   }

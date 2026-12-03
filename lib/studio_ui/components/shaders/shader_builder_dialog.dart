@@ -12,12 +12,14 @@ import 'shader_color_picker_dialog.dart';
 /// custom procedural GLSL background shaders for live projection.
 class ShaderBuilderDialog extends StatefulWidget {
   final CustomShaderSpec? initialShader;
+  final List<CustomShaderSpec> savedShaders;
   final ValueChanged<CustomShaderSpec>? onSave;
   final ValueChanged<CustomShaderSpec>? onTakeLive;
 
   const ShaderBuilderDialog({
     super.key,
     this.initialShader,
+    this.savedShaders = const [],
     this.onSave,
     this.onTakeLive,
   });
@@ -31,27 +33,21 @@ class _ShaderBuilderDialogState extends State<ShaderBuilderDialog> {
   late TextEditingController _nameController;
   late TextEditingController _glslController;
   bool _isPlaying = true;
-  int _activeTab = 0; // 0 = Parameters, 1 = Templates, 2 = Harmonies, 3 = GLSL Source
+  bool _glslEdited = false;
+  String? _selectedTemplateId;
+  int _activeTab =
+      0; // 0 = Parameters, 1 = Templates, 2 = Harmonies, 3 = GLSL Source
   ShaderCompilationResult? _compilationResult;
 
   @override
   void initState() {
     super.initState();
     _draft =
-        widget.initialShader ??
-        CustomShaderSpec(
-          id: 'custom_shader_${DateTime.now().millisecondsSinceEpoch}',
+        widget.initialShader?.asNewShader() ??
+        CustomShaderSpec.blankCanvas().copyWith(
           name: 'My Custom Shader',
-          basePreset: ShaderPreset.aurora,
           primaryColor: const Color(0xFF090D16),
-          secondaryColor: const Color(0xFF1E1B4B),
           accentColor: const Color(0xFF0F766E),
-          speed: 1.0,
-          noiseScale: 1.0,
-          frequency: 1.0,
-          intensity: 1.0,
-          createdAt: DateTime.now(),
-          updatedAt: DateTime.now(),
         );
 
     _nameController = TextEditingController(text: _draft.name);
@@ -76,6 +72,31 @@ class _ShaderBuilderDialogState extends State<ShaderBuilderDialog> {
       );
     });
   }
+
+  void _loadDraft(CustomShaderSpec shader, {String? templateId}) {
+    setState(() {
+      _draft = shader;
+      _glslEdited = false;
+      _selectedTemplateId = templateId;
+      _nameController.text = shader.name;
+      _glslController.text =
+          shader.customGlslCode ??
+          ProceduralShaderCompiler.generateGlslForSpec(shader);
+      _activeTab = 0;
+    });
+    _validateGlsl();
+  }
+
+  CustomShaderSpec _finalDraft() => _draft.copyWith(
+    name: _nameController.text.trim().isEmpty
+        ? 'Custom Shader'
+        : _nameController.text.trim(),
+    customGlslCode:
+        _activeTab == 3 || _glslEdited || _draft.customGlslCode != null
+        ? _glslController.text
+        : null,
+    updatedAt: DateTime.now(),
+  );
 
   void _applyHarmony({
     required Color primary,
@@ -657,16 +678,7 @@ class _ShaderBuilderDialogState extends State<ShaderBuilderDialog> {
     return [
       // Start from Scratch Hero Card
       InkWell(
-        onTap: () {
-          setState(() {
-            _draft = CustomShaderSpec.blankCanvas();
-            _nameController.text = _draft.name;
-            _glslController.text =
-                ProceduralShaderCompiler.generateGlslForSpec(_draft);
-            _validateGlsl();
-            _activeTab = 0; // Switch to Parameters
-          });
-        },
+        onTap: () => _loadDraft(CustomShaderSpec.blankCanvas()),
         borderRadius: BorderRadius.circular(10),
         child: Container(
           padding: const EdgeInsets.all(14),
@@ -740,9 +752,10 @@ class _ShaderBuilderDialogState extends State<ShaderBuilderDialog> {
       ),
       const SizedBox(height: 10),
 
-      ...CustomShaderSpec.defaultPresets.map((preset) {
-        final isCurrent =
-            _draft.name == preset.name && _draft.basePreset == preset.basePreset;
+      ...[...widget.savedShaders, ...CustomShaderSpec.defaultPresets].map((
+        preset,
+      ) {
+        final isCurrent = _selectedTemplateId == preset.id;
         return Container(
           margin: const EdgeInsets.only(bottom: 10),
           decoration: BoxDecoration(
@@ -754,21 +767,10 @@ class _ShaderBuilderDialogState extends State<ShaderBuilderDialog> {
             ),
           ),
           child: InkWell(
-            onTap: () {
-              setState(() {
-                _draft = preset.copyWith(
-                  id: 'custom_shader_${DateTime.now().millisecondsSinceEpoch}',
-                  name: preset.name,
-                  isBuiltIn: false,
-                  updatedAt: DateTime.now(),
-                );
-                _nameController.text = _draft.name;
-                _glslController.text =
-                    ProceduralShaderCompiler.generateGlslForSpec(_draft);
-                _validateGlsl();
-                _activeTab = 0; // Switch to Parameters
-              });
-            },
+            onTap: () => _loadDraft(
+              preset.asNewShader(name: '${preset.name} Copy'),
+              templateId: preset.id,
+            ),
             borderRadius: BorderRadius.circular(10),
             child: Padding(
               padding: const EdgeInsets.all(12),
@@ -850,7 +852,9 @@ class _ShaderBuilderDialogState extends State<ShaderBuilderDialog> {
                       style: TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.w700,
-                        color: isCurrent ? colors.limeDark : colors.textSecondary,
+                        color: isCurrent
+                            ? colors.limeDark
+                            : colors.textSecondary,
                       ),
                     ),
                   ),
@@ -1016,7 +1020,8 @@ class _ShaderBuilderDialogState extends State<ShaderBuilderDialog> {
                 ),
                 color: colors.card,
                 itemBuilder: (context) => ProceduralShaderCompiler
-                    .lowCodeSnippets.entries
+                    .lowCodeSnippets
+                    .entries
                     .map((entry) {
                       return PopupMenuItem<String>(
                         value: entry.key,
@@ -1028,8 +1033,7 @@ class _ShaderBuilderDialogState extends State<ShaderBuilderDialog> {
                     })
                     .toList(),
                 onSelected: (key) {
-                  final snippet =
-                      ProceduralShaderCompiler.lowCodeSnippets[key];
+                  final snippet = ProceduralShaderCompiler.lowCodeSnippets[key];
                   if (snippet != null) {
                     final current = _glslController.text;
                     const hook = 'vec3 color = base + glow;';
@@ -1041,6 +1045,7 @@ class _ShaderBuilderDialogState extends State<ShaderBuilderDialog> {
                     } else {
                       _glslController.text = '$current\n${snippet.code}\n';
                     }
+                    _glslEdited = true;
                     _validateGlsl();
                   }
                 },
@@ -1068,11 +1073,7 @@ class _ShaderBuilderDialogState extends State<ShaderBuilderDialog> {
                         style: TextStyle(fontSize: 11, color: colors.lime),
                       ),
                       const SizedBox(width: 2),
-                      Icon(
-                        Icons.arrow_drop_down,
-                        size: 14,
-                        color: colors.lime,
-                      ),
+                      Icon(Icons.arrow_drop_down, size: 14, color: colors.lime),
                     ],
                   ),
                 ),
@@ -1118,7 +1119,10 @@ class _ShaderBuilderDialogState extends State<ShaderBuilderDialog> {
           decoration: const InputDecoration.collapsed(
             hintText: 'Enter GLSL Fragment Shader...',
           ),
-          onChanged: (_) => _validateGlsl(),
+          onChanged: (_) {
+            _glslEdited = true;
+            _validateGlsl();
+          },
         ),
       ),
 
@@ -1338,10 +1342,14 @@ class _ShaderBuilderDialogState extends State<ShaderBuilderDialog> {
         borderRadius: const BorderRadius.vertical(bottom: Radius.circular(14)),
         border: Border(top: BorderSide(color: colors.borderLight)),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        spacing: 12,
+        runSpacing: 8,
         children: [
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
               TextButton(
                 onPressed: () => Navigator.of(context).pop(),
@@ -1350,7 +1358,6 @@ class _ShaderBuilderDialogState extends State<ShaderBuilderDialog> {
                   style: TextStyle(color: colors.textSecondary),
                 ),
               ),
-              const SizedBox(width: 8),
               OutlinedButton.icon(
                 onPressed: () => _showImportDialog(colors),
                 icon: const Icon(Icons.file_download_outlined, size: 15),
@@ -1360,11 +1367,10 @@ class _ShaderBuilderDialogState extends State<ShaderBuilderDialog> {
                   side: BorderSide(color: colors.borderLight),
                 ),
               ),
-              const SizedBox(width: 8),
               OutlinedButton.icon(
                 onPressed: () {
                   Clipboard.setData(
-                    ClipboardData(text: _draft.exportZShader()),
+                    ClipboardData(text: _finalDraft().exportZShader()),
                   );
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
@@ -1385,12 +1391,14 @@ class _ShaderBuilderDialogState extends State<ShaderBuilderDialog> {
               ),
             ],
           ),
-          Row(
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
             children: [
               if (widget.onTakeLive != null) ...[
                 OutlinedButton.icon(
                   onPressed: () {
-                    widget.onTakeLive!(_draft);
+                    widget.onTakeLive!(_finalDraft());
                     Navigator.of(context).pop();
                   },
                   icon: const Icon(Icons.podcasts_rounded, size: 16),
@@ -1400,19 +1408,10 @@ class _ShaderBuilderDialogState extends State<ShaderBuilderDialog> {
                     side: BorderSide(color: colors.lime),
                   ),
                 ),
-                const SizedBox(width: 10),
               ],
               ElevatedButton.icon(
                 onPressed: () {
-                  final finalSpec = _draft.copyWith(
-                    name: _nameController.text.trim().isEmpty
-                        ? 'Custom Shader'
-                        : _nameController.text.trim(),
-                    customGlslCode: _activeTab == 3
-                        ? _glslController.text
-                        : null,
-                    updatedAt: DateTime.now(),
-                  );
+                  final finalSpec = _finalDraft();
                   widget.onSave?.call(finalSpec);
                   Navigator.of(context).pop(finalSpec);
                 },
@@ -1498,19 +1497,16 @@ class _ShaderBuilderDialogState extends State<ShaderBuilderDialog> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: Text('Cancel', style: TextStyle(color: colors.textSecondary)),
+            child: Text(
+              'Cancel',
+              style: TextStyle(color: colors.textSecondary),
+            ),
           ),
           ElevatedButton(
             onPressed: () {
               try {
                 final imported = CustomShaderSpec.parseZShader(controller.text);
-                setState(() {
-                  _draft = imported;
-                  _nameController.text = imported.name;
-                  _glslController.text = imported.customGlslCode ??
-                      ProceduralShaderCompiler.generateGlslForSpec(imported);
-                  _validateGlsl();
-                });
+                _loadDraft(imported.asNewShader());
                 Navigator.of(ctx).pop();
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(

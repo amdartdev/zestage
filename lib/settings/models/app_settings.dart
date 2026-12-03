@@ -38,6 +38,7 @@ class AppSettings {
   final String defaultFontFamily;
   final double defaultFontSize;
   final String defaultShaderPreset;
+  final String? defaultCustomShaderId;
   final String defaultBibleVersion;
   final String themeMode; // 'dark', 'light', 'system'
 
@@ -75,6 +76,7 @@ class AppSettings {
     this.defaultFontFamily = 'Cormorant Garamond',
     this.defaultFontSize = 32.0,
     this.defaultShaderPreset = 'aurora',
+    this.defaultCustomShaderId,
     this.defaultBibleVersion = 'kjv',
     this.themeMode = 'dark',
     this.broadcastLayout = OutputLayoutConfig.standard,
@@ -120,6 +122,7 @@ class AppSettings {
     String? defaultFontFamily,
     double? defaultFontSize,
     String? defaultShaderPreset,
+    String? defaultCustomShaderId,
     String? defaultBibleVersion,
     String? themeMode,
     OutputLayoutConfig? broadcastLayout,
@@ -157,6 +160,8 @@ class AppSettings {
       defaultFontFamily: defaultFontFamily ?? this.defaultFontFamily,
       defaultFontSize: defaultFontSize ?? this.defaultFontSize,
       defaultShaderPreset: defaultShaderPreset ?? this.defaultShaderPreset,
+      defaultCustomShaderId: defaultCustomShaderId ??
+          (defaultShaderPreset == null ? this.defaultCustomShaderId : null),
       defaultBibleVersion: defaultBibleVersion ?? this.defaultBibleVersion,
       themeMode: themeMode ?? this.themeMode,
       broadcastLayout: broadcastLayout ?? this.broadcastLayout,
@@ -195,6 +200,7 @@ class AppSettings {
       'defaultFontFamily': defaultFontFamily,
       'defaultFontSize': defaultFontSize,
       'defaultShaderPreset': defaultShaderPreset,
+      if (defaultCustomShaderId != null) 'defaultCustomShaderId': defaultCustomShaderId,
       'defaultBibleVersion': defaultBibleVersion,
       'themeMode': themeMode,
       'broadcastLayout': broadcastLayout.toJson(),
@@ -234,6 +240,7 @@ class AppSettings {
       defaultFontSize:
           (json['defaultFontSize'] as num?)?.toDouble() ?? 32.0,
       defaultShaderPreset: json['defaultShaderPreset'] as String? ?? 'aurora',
+      defaultCustomShaderId: json['defaultCustomShaderId'] as String?,
       defaultBibleVersion: json['defaultBibleVersion'] as String? ?? 'kjv',
       themeMode: json['themeMode'] as String? ?? 'dark',
       broadcastLayout: json['broadcastLayout'] != null
