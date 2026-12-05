@@ -16,6 +16,7 @@ import '../common/studio_button.dart';
 import '../slide_studio/slide_studio_modal.dart';
 import 'library_item_tile.dart';
 import 'scripture_explorer_panel.dart';
+import 'shader_preview_card.dart';
 import 'sync_status_footer.dart';
 
 /// 280px left dock managing searchable database items (Songs, Sermon Decks, Scripture).
@@ -109,24 +110,6 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
     widget.onClearSearch();
   }
 
-  void _handleTabSelected(int idx) {
-    if (idx == 2 && widget.searchController.text.trim().isNotEmpty) {
-      final completed = DeterministicBibleAutocomplete.tryAutocomplete(
-        widget.searchController.text,
-        previousInput: _previousSearchQuery,
-      );
-      if (completed != null && completed != widget.searchController.text) {
-        _previousSearchQuery = completed;
-        widget.searchController.value = TextEditingValue(
-          text: completed,
-          selection: TextSelection.collapsed(offset: completed.length),
-        );
-        widget.onSearchQueryChanged(completed);
-      }
-    }
-    widget.onTabSelected(idx);
-  }
-
   @override
   Widget build(BuildContext context) {
     final stopwatch = Stopwatch()..start();
@@ -181,11 +164,22 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
 
           // Row 3: Filter Tab Bar (Songs | Sermon Decks | Scripture)
           Padding(
-            padding: const EdgeInsets.all(StudioSpacing.sm),
-            child: StudioSegmentedControl<int>(
-              labels: const {2: 'Bible', 0: 'Songs', 3: 'Shaders', 1: 'Decks'},
-              value: widget.selectedTabIndex,
-              onChanged: _handleTabSelected,
+            padding: const EdgeInsets.symmetric(horizontal: StudioSpacing.sm),
+            child: Row(
+              children: [
+                Expanded(
+                  child: StudioSegmentedControl<int>(
+                    labels: const {
+                      2: 'Bible',
+                      0: 'Songs',
+                      3: 'Shaders',
+                      1: 'Decks',
+                    },
+                    value: widget.selectedTabIndex,
+                    onChanged: widget.onTabSelected,
+                  ),
+                ),
+              ],
             ),
           ),
           if (verses != null)
@@ -230,12 +224,14 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
                 }
               },
             ),
-          if (widget.selectedTabIndex == 0)
+          if (widget.selectedTabIndex == 0) ...[
+            const SizedBox(height: StudioSpacing.sm),
             StudioButton(
               label: 'Import .vpc',
               dense: true,
               onPressed: widget.onImportPressed,
             ),
+          ],
           const SizedBox(height: 6),
 
           // Row 4: Primary Content List Area
@@ -269,38 +265,74 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
     );
   }
 
-  Widget _buildBackdrops() => ListView(
-    padding: const EdgeInsets.all(StudioSpacing.sm),
-    children: [
-      StudioButton(
-        label: 'Open Lab',
-        dense: true,
-        onPressed: widget.onOpenShaderLab,
-      ),
-      const SizedBox(height: StudioSpacing.sm),
-      Wrap(
-        spacing: StudioSpacing.sm,
-        runSpacing: StudioSpacing.xs,
-        children: [
-          for (final preset in ShaderPreset.values)
-            StudioButton(
-              label: preset.displayName,
-              dense: true,
-              onPressed: () => widget.onSelectBackground?.call(
-                BackgroundSpec.forShaderPreset(preset.id),
+  Widget _buildBackdrops() {
+    const gap = StudioSpacing.sm;
+    final shaders = [
+      for (final preset in ShaderPreset.values)
+        (preset.displayName, BackgroundSpec.forShaderPreset(preset.id)),
+      for (final shader in widget.repository.getAllCustomShaders())
+        (shader.name, shader.toBackgroundSpec()),
+    ];
+    final selectBackground = widget.onSelectBackground;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final gridWidth = constraints.maxWidth - 2 * gap;
+        final columns = gridWidth >= 180 ? 2 : 1;
+        final cardWidth = (gridWidth - gap * (columns - 1)) / columns;
+        final titleHeight = ShaderPreviewCard.titleHeight(context);
+        final previewWidth = (cardWidth - 2 * gap).clamp(0.0, double.infinity);
+
+        return CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.all(gap),
+              sliver: SliverToBoxAdapter(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        '1-Click Live Backdrop',
+                        style: StudioTheme.ofTypography(context).bodySmall,
+                      ),
+                    ),
+                    StudioButton(
+                      label: 'Open Lab',
+                      dense: true,
+                      onPressed: widget.onOpenShaderLab,
+                    ),
+                  ],
+                ),
               ),
             ),
-          for (final shader in widget.repository.getAllCustomShaders())
-            StudioButton(
-              label: shader.name,
-              dense: true,
-              onPressed: () =>
-                  widget.onSelectBackground?.call(shader.toBackgroundSpec()),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(gap, 0, gap, gap),
+              sliver: SliverGrid.builder(
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  crossAxisSpacing: gap,
+                  mainAxisSpacing: gap,
+                  mainAxisExtent: previewWidth * 9 / 16 + titleHeight + 3 * gap,
+                ),
+                itemCount: shaders.length,
+                itemBuilder: (context, index) {
+                  final (title, background) = shaders[index];
+                  return ShaderPreviewCard(
+                    title: title,
+                    background: background,
+                    onPressed: selectBackground == null
+                        ? null
+                        : () => selectBackground(background),
+                  );
+                },
+              ),
             ),
-        ],
-      ),
-    ],
-  );
+          ],
+        );
+      },
+    );
+  }
 
   Widget _buildTabContent({
     required BuildContext context,

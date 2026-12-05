@@ -4,15 +4,13 @@ import 'package:flutter/services.dart';
 import '../../broadcast/broadcast_hub.dart';
 import '../../broadcast/display_manager.dart';
 import '../../broadcast/ndi/ndi_bindings.dart';
-import '../../core/fonts/font_manager.dart';
 import '../../core/theme/studio_theme.dart';
 import '../../rendering/shaders/procedural_shader_manager.dart';
 import '../models/app_settings.dart';
 import '../services/settings_controller.dart';
 import '../../core/shortcuts/shortcut_controller.dart';
 import 'shortcuts_settings_tab.dart';
-import '../../studio_ui/components/common/studio_primitives.dart';
-import '../../studio_ui/components/common/studio_button.dart';
+import 'slide_font_options.dart';
 import 'output_layout_designer_dialog.dart';
 import 'overlay_layout_designer_dialog.dart';
 
@@ -20,8 +18,6 @@ import 'overlay_layout_designer_dialog.dart';
 /// appearance/light mode toggles, and streaming endpoints.
 class SettingsDialog extends StatefulWidget {
   final SettingsController settingsController;
-  final Widget? bibleVersions;
-  final ValueChanged<String>? onFeedback;
   final DisplayManager displayManager;
   final BroadcastHub? hub;
   final ShortcutController? shortcutController;
@@ -29,8 +25,6 @@ class SettingsDialog extends StatefulWidget {
   const SettingsDialog({
     super.key,
     required this.settingsController,
-    this.bibleVersions,
-    this.onFeedback,
     required this.displayManager,
     this.hub,
     this.shortcutController,
@@ -62,8 +56,6 @@ class SettingsDialog extends StatefulWidget {
 class _SettingsDialogState extends State<SettingsDialog>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
-  int _section = 0;
-  bool _changingPort = false;
   late AppSettings _draft;
   late final TextEditingController _ndiSourceNameController;
   late final ShortcutController _shortcutController;
@@ -96,7 +88,7 @@ class _SettingsDialogState extends State<SettingsDialog>
           : null,
     );
     widget.settingsController.updateSettings(_draft);
-    if (widget.bibleVersions == null) Navigator.of(context).pop();
+    Navigator.of(context).pop();
     final palette = StudioPalette.of(context);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -118,109 +110,6 @@ class _SettingsDialogState extends State<SettingsDialog>
   @override
   Widget build(BuildContext context) {
     final palette = StudioPalette.of(context);
-
-    if (widget.bibleVersions != null) {
-      const sections = [
-        'Bible Versions',
-        'Displays',
-        'Broadcast',
-        'Appearance & Performance',
-        'Keyboard Shortcuts',
-      ];
-      final content = switch (_section) {
-        0 => widget.bibleVersions!,
-        1 => _workspaceDisplays(),
-        2 => _workspaceBroadcast(),
-        3 => _workspaceAppearance(),
-        _ => Column(
-          children: [
-            const ListTile(
-              title: Text('Quick Jump'),
-              trailing: Text('Ctrl+K', style: StudioTypography.telemetry),
-            ),
-            Expanded(
-              child: ShortcutsSettingsTab(
-                shortcutController: _shortcutController,
-                onShortcutsSaved:
-                    widget.settingsController.updateCustomShortcuts,
-              ),
-            ),
-          ],
-        ),
-      };
-      return FloatingBayContainer(
-        title: 'Settings',
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final narrow = constraints.maxWidth < 650;
-            final navigation = [
-              for (var index = 0; index < sections.length; index++)
-                StudioButton(
-                  label: sections[index],
-                  icon: const [
-                    Icons.menu_book_outlined,
-                    Icons.desktop_windows_outlined,
-                    Icons.cell_tower,
-                    Icons.palette_outlined,
-                    Icons.keyboard_outlined,
-                  ][index],
-                  leading: true,
-                  variant: _section == index
-                      ? StudioButtonVariant.selected
-                      : StudioButtonVariant.ghost,
-                  onPressed: () => setState(() => _section = index),
-                ),
-            ];
-            if (narrow) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Wrap(spacing: StudioSpacing.sm, children: navigation),
-                  const SizedBox(height: StudioSpacing.md),
-                  Expanded(child: content),
-                ],
-              );
-            }
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  width: 216,
-                  child: Align(
-                    alignment: Alignment.topCenter,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: palette.surface,
-                        borderRadius: BorderRadius.circular(StudioRadii.md),
-                        border: Border.all(color: palette.border),
-                      ),
-                      padding: const EdgeInsets.all(StudioSpacing.sm),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        mainAxisSize: MainAxisSize.min,
-                        children: navigation,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: StudioSpacing.md),
-                Expanded(
-                  child: Container(
-                    padding: const EdgeInsets.all(StudioSpacing.lg),
-                    decoration: BoxDecoration(
-                      color: palette.surface,
-                      borderRadius: BorderRadius.circular(StudioRadii.lg),
-                      border: Border.all(color: palette.border),
-                    ),
-                    child: content,
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-      );
-    }
 
     return Dialog(
       backgroundColor: palette.panel,
@@ -394,210 +283,6 @@ class _SettingsDialogState extends State<SettingsDialog>
           ],
         ),
       ),
-    );
-  }
-
-  Widget _workspaceDisplays() {
-    final settings = widget.settingsController;
-    final current = settings.settings;
-    final displays = widget.displayManager.displays;
-    DropdownButtonFormField<String> displayField(
-      String label,
-      String? id,
-      ValueChanged<String?> onChanged,
-    ) => DropdownButtonFormField<String>(
-      key: ValueKey((label, id)),
-      initialValue: displays.any((display) => display.id == id) ? id : null,
-      isExpanded: true,
-      decoration: InputDecoration(labelText: label),
-      items: [
-        for (final display in displays)
-          DropdownMenuItem(value: display.id, child: Text(display.name)),
-      ],
-      onChanged: displays.isEmpty ? null : onChanged,
-    );
-    return ListView(
-      children: [
-        displayField(
-          'Sanctuary projector',
-          current.targetProjectorDisplayId ??
-              widget.displayManager.targetProjectorDisplay?.id,
-          settings.setTargetProjectorDisplay,
-        ),
-        displayField(
-          'Stage confidence monitor',
-          current.stageDisplayId,
-          (id) => settings.updateSettings(
-            settings.settings.copyWith(stageDisplayId: id),
-          ),
-        ),
-        const SizedBox(height: StudioSpacing.lg),
-        const Text('Projector margins'),
-        Wrap(
-          spacing: StudioSpacing.sm,
-          runSpacing: StudioSpacing.sm,
-          children: [
-            for (final (label, value) in [
-              ('Top', current.overscanTop),
-              ('Right', current.overscanRight),
-              ('Bottom', current.overscanBottom),
-              ('Left', current.overscanLeft),
-            ])
-              SizedBox(
-                width: 102,
-                child: TextFormField(
-                  initialValue: value.toStringAsFixed(0),
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  decoration: InputDecoration(
-                    labelText: label,
-                    suffixText: 'px',
-                  ),
-                  onChanged: (input) {
-                    final margin = double.tryParse(input);
-                    if (margin == null || margin > 120) return;
-                    final old = settings.settings;
-                    settings.setOverscanMargins(
-                      OverscanMargins(
-                        top: label == 'Top' ? margin : old.overscanTop,
-                        right: label == 'Right' ? margin : old.overscanRight,
-                        bottom: label == 'Bottom' ? margin : old.overscanBottom,
-                        left: label == 'Left' ? margin : old.overscanLeft,
-                      ),
-                    );
-                  },
-                  autovalidateMode: AutovalidateMode.onUserInteraction,
-                  validator: (input) {
-                    final number = int.tryParse(input ?? '');
-                    return number == null || number > 120 ? '0–120 px' : null;
-                  },
-                ),
-              ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _workspaceBroadcast() {
-    final settings = widget.settingsController;
-    final current = settings.settings;
-    return ListView(
-      children: [
-        const Text('NDI'),
-        TextFormField(
-          initialValue: current.ndiSourceName,
-          decoration: const InputDecoration(labelText: 'NDI source name'),
-          onFieldSubmitted: (value) {
-            if (value.trim().isEmpty) return;
-            settings.updateSettings(
-              settings.settings.copyWith(ndiSourceName: value.trim()),
-            );
-          },
-        ),
-        SwitchListTile(
-          title: const Text('Send transparency'),
-          value: current.ndiOutputMode == 'transparentLowerThird',
-          onChanged: (value) => settings.updateSettings(
-            settings.settings.copyWith(
-              ndiOutputMode: value ? 'transparentLowerThird' : 'fullScreen',
-            ),
-          ),
-        ),
-        const SizedBox(height: StudioSpacing.lg),
-        const Text('Local feeds'),
-        TextFormField(
-          initialValue: current.broadcastPort.toString(),
-          enabled: !_changingPort,
-          decoration: const InputDecoration(labelText: 'Broadcast port'),
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          autovalidateMode: AutovalidateMode.onUserInteraction,
-          validator: (input) {
-            final port = int.tryParse(input ?? '');
-            return port == null || port < 1024 || port > 65535
-                ? '1024–65535'
-                : null;
-          },
-          onFieldSubmitted: (input) async {
-            final port = int.tryParse(input);
-            if (port == null || port < 1024 || port > 65535 || _changingPort) {
-              return;
-            }
-            setState(() => _changingPort = true);
-            try {
-              final applied = await widget.hub?.changeServerPort(port) ?? true;
-              if (applied) {
-                await settings.updateSettings(
-                  settings.settings.copyWith(broadcastPort: port),
-                );
-              } else if (mounted) {
-                widget.onFeedback?.call('Could not open broadcast port $port');
-              }
-            } finally {
-              if (mounted) setState(() => _changingPort = false);
-            }
-          },
-        ),
-        for (final path in const ['overlay', 'stage'])
-          ListTile(
-            title: Text('http://localhost:${current.broadcastPort}/$path'),
-            trailing: IconButton(
-              icon: const Icon(Icons.copy),
-              tooltip: 'Copy $path URL',
-              onPressed: () async {
-                await Clipboard.setData(
-                  ClipboardData(
-                    text: 'http://localhost:${current.broadcastPort}/$path',
-                  ),
-                );
-                if (mounted) widget.onFeedback?.call('Copied $path URL');
-              },
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _workspaceAppearance() {
-    final settings = widget.settingsController;
-    final current = settings.settings;
-    return ListView(
-      children: [
-        ListTile(
-          title: const Text('Booth theme'),
-          trailing: StudioThemeSelector(
-            value: current.themeMode,
-            onChanged: settings.setThemeMode,
-          ),
-        ),
-        DropdownButtonFormField<String>(
-          key: ValueKey(current.defaultFontFamily),
-          initialValue: _resolveFontFamily(current.defaultFontFamily),
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Slide font'),
-          items: _buildFontItems(current.defaultFontFamily),
-          onChanged: (value) {
-            if (value != null) settings.setDefaultFontFamily(value);
-          },
-        ),
-        const SizedBox(height: StudioSpacing.lg),
-        StudioSliderField(
-          label: 'Outline thickness',
-          value: current.outlineThickness,
-          min: 1,
-          max: 4,
-          readout: '${current.outlineThickness.toStringAsFixed(1)} px',
-          onChanged: (value) => settings.updateSettings(
-            settings.settings.copyWith(outlineThickness: value),
-          ),
-        ),
-        SwitchListTile(
-          title: const Text('Eco Mode'),
-          value: current.lowSpecEcoMode,
-          onChanged: (_) => settings.toggleEcoMode(),
-        ),
-      ],
     );
   }
 
@@ -1550,11 +1235,14 @@ class _SettingsDialogState extends State<SettingsDialog>
             style: TextStyle(color: palette.textSecondary, fontSize: 11),
           ),
           trailing: DropdownButton<String>(
-            value: _resolveFontFamily(_draft.defaultFontFamily),
+            value: resolveSlideFontFamily(_draft.defaultFontFamily),
             dropdownColor: palette.panel,
             menuMaxHeight: 380,
             style: TextStyle(color: palette.textPrimary),
-            items: _buildFontItems(_draft.defaultFontFamily),
+            items: buildSlideFontItems(
+              _draft.defaultFontFamily,
+              itemWidth: 170,
+            ),
             onChanged: (font) {
               if (font != null) {
                 setState(
@@ -1694,47 +1382,5 @@ class _SettingsDialogState extends State<SettingsDialog>
         ),
       ),
     );
-  }
-
-  String _resolveFontFamily(String current) {
-    final available = FontManager().availableFonts;
-    final match = available.where(
-      (f) => f.family.toLowerCase() == current.toLowerCase(),
-    );
-    if (match.isNotEmpty) return match.first.family;
-    return current;
-  }
-
-  List<DropdownMenuItem<String>> _buildFontItems(String current) {
-    final available = FontManager().availableFonts;
-    final items = available.map((f) {
-      return DropdownMenuItem<String>(
-        value: f.family,
-        child: SizedBox(
-          width: 170,
-          child: Text(
-            f.displayName,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontFamily: f.family),
-          ),
-        ),
-      );
-    }).toList();
-
-    if (!available.any(
-      (f) => f.family.toLowerCase() == current.toLowerCase(),
-    )) {
-      items.insert(
-        0,
-        DropdownMenuItem<String>(
-          value: current,
-          child: SizedBox(
-            width: 170,
-            child: Text(current, overflow: TextOverflow.ellipsis),
-          ),
-        ),
-      );
-    }
-    return items;
   }
 }

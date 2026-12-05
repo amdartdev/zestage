@@ -165,9 +165,24 @@ class StudioSegmentedControl<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.studioPalette;
+    final viewport = MediaQuery.sizeOf(context);
+    final aspectRatio = viewport.height == 0 ? 1.0 : viewport.aspectRatio;
+    // Keep the previous responsive type scale local to this widget's viewport.
+    const baseLabelSize = 11.0;
+    final labelSize =
+        ((viewport.width + viewport.height) * baseLabelSize / 100 +
+            MediaQuery.devicePixelRatioOf(context) * aspectRatio) *
+        baseLabelSize /
+        208;
     return SegmentedButton<T>(
       showSelectedIcon: false,
       style: ButtonStyle(
+        textStyle: WidgetStateProperty.resolveWith(
+          (states) => Theme.of(context).textTheme.bodySmall!.copyWith(
+            fontSize: labelSize.clamp(11, 12),
+            overflow: TextOverflow.fade,
+          ),
+        ),
         visualDensity: VisualDensity.compact,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         backgroundColor: WidgetStateProperty.resolveWith(
@@ -260,10 +275,12 @@ class StudioThemeSelector extends StatelessWidget {
     super.key,
     required this.value,
     required this.onChanged,
+    this.expanded = false,
   });
 
   final String value;
   final ValueChanged<String> onChanged;
+  final bool expanded;
 
   @override
   Widget build(BuildContext context) {
@@ -273,6 +290,7 @@ class StudioThemeSelector extends StatelessWidget {
             ? value
             : 'system',
         isDense: true,
+        isExpanded: expanded,
         items: const [
           DropdownMenuItem(value: 'dark', child: Text('Dark')),
           DropdownMenuItem(value: 'light', child: Text('Light')),

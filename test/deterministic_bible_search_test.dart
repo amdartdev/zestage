@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zestage/broadcast/broadcast_hub.dart';
 import 'package:zestage/core/theme/studio_theme.dart';
 import 'package:zestage/data/database/app_database.dart';
 import 'package:zestage/data/database/bible_service.dart';
@@ -12,6 +13,7 @@ import 'package:zestage/domain/models/projection_slide.dart';
 import 'package:zestage/domain/models/service_playlist.dart';
 import 'package:zestage/studio_ui/components/library/content_library_panel.dart';
 import 'package:zestage/studio_ui/components/library/scripture_explorer_panel.dart';
+import 'package:zestage/studio_ui/studio_shell.dart';
 
 String _buildTestKjvJson() {
   return jsonEncode({
@@ -265,7 +267,7 @@ void main() {
         tester.view.devicePixelRatio = 1.0;
         addTearDown(() => tester.view.resetPhysicalSize());
 
-        final searchController = TextEditingController();
+        final searchController = TextEditingController(text: 'John 3');
         PlaylistItem? addedItem;
 
         await tester.pumpWidget(
@@ -278,7 +280,7 @@ void main() {
                 child: ScriptureExplorerPanel(
                   bibleService: bibleService,
                   repository: repository,
-                  searchQuery: '',
+                  searchQuery: 'John 3',
                   searchController: searchController,
                   onSearchQueryChanged: (_) {},
                   onAddItemToService: (item) => addedItem = item,
@@ -287,6 +289,8 @@ void main() {
             ),
           ),
         );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Browse'));
         await tester.pumpAndSettle();
 
         // Breadcrumbs & Translation Pill
@@ -389,6 +393,88 @@ void main() {
       },
     );
 
+    testWidgets('Bible search survives tab changes until explicitly cleared', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1600, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final hub = BroadcastHub(
+        initialSlide: const ProjectionSlide(
+          id: 'initial',
+          category: SlideCategory.custom,
+          header: '',
+          body: '',
+          footer: '',
+        ),
+      );
+      addTearDown(hub.dispose);
+      var session = 0;
+      Future<void> mountStudio() async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: StudioTheme.darkTheme,
+            home: StudioShell(
+              key: ValueKey(session++),
+              hub: hub,
+              repository: repository,
+              bibleService: bibleService,
+              playlist: ServicePlaylist(),
+            ),
+          ),
+        );
+        await tester.pump();
+      }
+
+      final library = find.byType(ContentLibraryPanel);
+      final search = find.descendant(
+        of: library,
+        matching: find.byType(TextField),
+      );
+      Future<void> selectTab(int index) async {
+        tester.widget<ContentLibraryPanel>(library).onTabSelected(index);
+        await tester.pump();
+      }
+
+      await mountStudio();
+      await selectTab(2);
+      expect(find.text('All (66)'), findsOneWidget);
+      expect(find.text('Ch. 3'), findsNothing);
+      await tester.enterText(search, 'ps 23:2-3');
+      await tester.pump();
+      expect(find.textContaining('He maketh me to lie down'), findsOneWidget);
+      await selectTab(0);
+      await tester.enterText(search, 'another search');
+      await tester.pump();
+      await selectTab(2);
+      expect(tester.widget<TextField>(search).controller!.text, 'Psalms 23:2-3');
+      expect(find.textContaining('He maketh me to lie down'), findsOneWidget);
+
+      final clear = find.descendant(
+        of: library,
+        matching: find.byIcon(Icons.close),
+      );
+      await tester.tap(clear.first);
+      await tester.pump();
+      await selectTab(0);
+      expect(
+        tester.widget<TextField>(search).controller!.text,
+        'another search',
+      );
+      await selectTab(2);
+      expect(tester.widget<TextField>(search).controller!.text, isEmpty);
+      expect(find.text('All (66)'), findsOneWidget);
+      expect(find.text('Ch. 3'), findsNothing);
+
+      await tester.enterText(search, 'ps 23');
+      await tester.pump();
+      await mountStudio();
+      await selectTab(2);
+      expect(tester.widget<TextField>(search).controller!.text, isEmpty);
+      expect(find.text('All (66)'), findsOneWidget);
+    });
+
     testWidgets(
       'Hierarchical drill-down: All Books -> Select Genesis -> Select Ch 1 -> Shows verses',
       (tester) async {
@@ -419,14 +505,11 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Tap 'John' breadcrumb to navigate to Book Selector
-        await tester.tap(find.text('John'));
-        await tester.pumpAndSettle();
-
         // Filter tabs are visible
         expect(find.text('All (66)'), findsOneWidget);
         expect(find.text('OT (39)'), findsOneWidget);
         expect(find.text('NT (27)'), findsOneWidget);
+        expect(find.text('Ch. 3'), findsNothing);
 
         // Tap 'Genesis'
         await tester.tap(find.text('Genesis'));

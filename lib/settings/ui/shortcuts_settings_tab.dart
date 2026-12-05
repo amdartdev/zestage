@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../../core/shortcuts/shortcut_binding.dart';
 import '../../core/shortcuts/shortcut_controller.dart';
 import '../../core/shortcuts/studio_action.dart';
@@ -528,45 +527,8 @@ class _KeyBindingRecorderDialogState extends State<KeyBindingRecorderDialog> {
   }
 
   void _handleKeyEvent(KeyEvent event) {
-    if (event is! KeyDownEvent) return;
-
-    final pressedKey = event.logicalKey;
-
-    // Check modifier states from HardwareKeyboard
-    final isCtrl = HardwareKeyboard.instance.isControlPressed;
-    final isMeta = HardwareKeyboard.instance.isMetaPressed;
-    final isShift = HardwareKeyboard.instance.isShiftPressed;
-    final isAlt = HardwareKeyboard.instance.isAltPressed;
-
-    // If the pressed key itself is a modifier, do not finalize trigger key
-    if (_isModifierKey(pressedKey)) {
-      return;
-    }
-
-    setState(() {
-      _capturedBinding = ShortcutBinding(
-        trigger: pressedKey,
-        control: isCtrl,
-        meta: isMeta,
-        shift: isShift,
-        alt: isAlt,
-      );
-    });
-  }
-
-  bool _isModifierKey(LogicalKeyboardKey key) {
-    return key == LogicalKeyboardKey.control ||
-        key == LogicalKeyboardKey.controlLeft ||
-        key == LogicalKeyboardKey.controlRight ||
-        key == LogicalKeyboardKey.shift ||
-        key == LogicalKeyboardKey.shiftLeft ||
-        key == LogicalKeyboardKey.shiftRight ||
-        key == LogicalKeyboardKey.alt ||
-        key == LogicalKeyboardKey.altLeft ||
-        key == LogicalKeyboardKey.altRight ||
-        key == LogicalKeyboardKey.meta ||
-        key == LogicalKeyboardKey.metaLeft ||
-        key == LogicalKeyboardKey.metaRight;
+    final binding = ShortcutBinding.capture(event);
+    if (binding != null) setState(() => _capturedBinding = binding);
   }
 
   @override

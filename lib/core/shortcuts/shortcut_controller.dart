@@ -1,6 +1,8 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import 'shortcut_binding.dart';
 import 'studio_action.dart';
 
@@ -109,14 +111,10 @@ class ShortcutController extends ChangeNotifier {
     StudioAction.freeze: const [
       ShortcutBinding.single(LogicalKeyboardKey.keyF),
     ],
-    StudioAction.logo: const [
-      ShortcutBinding.single(LogicalKeyboardKey.keyL),
-    ],
+    StudioAction.logo: const [ShortcutBinding.single(LogicalKeyboardKey.keyL)],
 
     // Live Formatting & Highlighting
-    StudioAction.bold: const [
-      ShortcutBinding.primary(LogicalKeyboardKey.keyB),
-    ],
+    StudioAction.bold: const [ShortcutBinding.primary(LogicalKeyboardKey.keyB)],
     StudioAction.italic: const [
       ShortcutBinding.primary(LogicalKeyboardKey.keyI),
     ],
@@ -271,7 +269,7 @@ class ShortcutController extends ChangeNotifier {
       if (excludingAction != null && entry.key == excludingAction) {
         continue;
       }
-      if (entry.value.contains(binding)) {
+      if (entry.value.any(binding.hasSameKeystroke)) {
         return entry.key;
       }
     }
@@ -331,4 +329,3 @@ class ShortcutController extends ChangeNotifier {
     } catch (_) {}
   }
 }
-

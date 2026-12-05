@@ -15,6 +15,7 @@ class StudioButton extends StatelessWidget {
   final bool dense;
   final String? tooltip;
   final bool leading;
+  final Alignment alignment;
 
   const StudioButton({
     super.key,
@@ -26,6 +27,7 @@ class StudioButton extends StatelessWidget {
     this.dense = false,
     this.tooltip,
     this.leading = false,
+    this.alignment = Alignment.center,
   });
 
   @override
@@ -69,6 +71,7 @@ class StudioButton extends StatelessWidget {
     Widget content = TextButton(
       onPressed: onPressed,
       style: ButtonStyle(
+        alignment: alignment,
         minimumSize: WidgetStatePropertyAll(Size(0, dense ? 28 : 36)),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         padding: WidgetStatePropertyAll(

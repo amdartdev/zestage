@@ -186,7 +186,8 @@ class DisplayManager extends ChangeNotifier {
   }
 
   /// Manually selects a target display for projector output.
-  void selectProjectorDisplay(String displayId) {
+  void selectProjectorDisplay(String? displayId) {
+    if (_selectedProjectorDisplayId == displayId) return;
     _selectedProjectorDisplayId = displayId;
     notifyListeners();
   }

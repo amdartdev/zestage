@@ -123,7 +123,7 @@ class RunOfShowPanel extends StatelessWidget {
     );
 
     return Container(
-      width: 330,
+      width: double.infinity,
       decoration: BoxDecoration(
         color: colors.subPanel,
         border: Border(right: BorderSide(color: colors.border)),

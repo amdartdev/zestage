@@ -19,6 +19,7 @@ import '../broadcast/display_manager.dart';
 import '../broadcast/ndi/ndi_frame_capturer.dart';
 import '../broadcast/ndi/ndi_sender_service.dart';
 import '../broadcast/projector_output_window.dart';
+import '../core/shortcuts/shortcut_binding.dart';
 import '../core/shortcuts/shortcut_controller.dart';
 import '../core/shortcuts/studio_action.dart';
 import '../core/theme/studio_theme.dart';
@@ -47,7 +48,7 @@ import 'components/shaders/shader_builder_dialog.dart';
 import 'controllers/slide_formatting_controller.dart';
 import '../settings/services/settings_controller.dart';
 import '../settings/ui/output_layout_designer_dialog.dart';
-import '../settings/ui/settings_dialog.dart';
+import 'workspaces/settings_workspace.dart';
 
 /// Main Broadcast Studio Console Coordinator for Zestage.
 /// Strictly coordinates top-level layout composition while delegating
@@ -80,6 +81,7 @@ class _StudioShellState extends State<StudioShell> {
   bool _railCollapsed = false;
   bool _overlayLayout = false;
   bool _quickJumpOpen = false;
+  bool _recordingSettingsShortcut = false;
   final _toasts = StudioToastController();
   bool _gridCues = false;
   bool _compactCues = false;
@@ -90,7 +92,13 @@ class _StudioShellState extends State<StudioShell> {
   int _selectedLibraryTab = 0; // 0 = Songs, 1 = Scripture, 2 = Media
 
   // Search & Content state
-  String _searchQuery = '';
+  String _bibleSearchQuery = '';
+  String _otherLibrarySearchQuery = '';
+  static const _bibleTab = 2;
+
+  String get _searchQuery => _selectedLibraryTab == _bibleTab
+      ? _bibleSearchQuery
+      : _otherLibrarySearchQuery;
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   late final ServicePlaylist _playlist;
@@ -184,10 +192,7 @@ class _StudioShellState extends State<StudioShell> {
     _playlist.addListener(_onPlaylistModified);
 
     // Sync initial shader background & eco mode from settings
-    final defaultBg = BackgroundSpec.forShaderPreset(
-      _settingsController.settings.defaultShaderPreset,
-    );
-    widget.hub.setBackground(defaultBg);
+    widget.hub.setBackground(_defaultBroadcastBackground());
     widget.hub.setEcoMode(_settingsController.isEcoMode);
     widget.hub.setBroadcastLayout(_settingsController.settings.broadcastLayout);
     widget.hub.setOverlayLayout(_settingsController.settings.overlayLayout);
@@ -516,11 +521,23 @@ class _StudioShellState extends State<StudioShell> {
     );
   }
 
+  BackgroundSpec _defaultBroadcastBackground() {
+    final settings = _settingsController.settings;
+    final id = settings.defaultCustomShaderId;
+    return (id == null ? null : widget.repository.getCustomShaderById(id))
+            ?.toBackgroundSpec() ??
+        BackgroundSpec.forShaderPreset(settings.defaultShaderPreset);
+  }
+
   void _onSettingsChanged() {
     final s = _settingsController.settings;
-    final targetBg = BackgroundSpec.forShaderPreset(s.defaultShaderPreset);
-    if (widget.hub.activeBackground.presetIdOrPath != targetBg.presetIdOrPath) {
-      widget.hub.setBackground(targetBg);
+    final active = widget.hub.activeBackground;
+    if (active.customShaderId != s.defaultCustomShaderId ||
+        active.presetIdOrPath != s.defaultShaderPreset) {
+      final targetBg = _defaultBroadcastBackground();
+      if (active.selectionKey != targetBg.selectionKey) {
+        widget.hub.setBackground(targetBg);
+      }
     }
     if (_formattingController.fontFamily != s.defaultFontFamily) {
       _formattingController.setFontFamily(s.defaultFontFamily);
@@ -548,6 +565,7 @@ class _StudioShellState extends State<StudioShell> {
       await _settingsController.updateSettings(
         _settingsController.settings.copyWith(
           defaultShaderPreset: background.presetIdOrPath,
+          defaultCustomShaderId: background.customShaderId,
         ),
       );
     }
@@ -641,6 +659,28 @@ class _StudioShellState extends State<StudioShell> {
     _shortcutController.dispose();
     _formattingController.dispose();
     super.dispose();
+  }
+
+  void _selectLibraryTab(int index) {
+    if (_selectedLibraryTab == index) return;
+    setState(() => _selectedLibraryTab = index);
+    final query = _searchQuery;
+    if (_searchController.text == query) return;
+    _searchController.value = TextEditingValue(
+      text: query,
+      selection: TextSelection.collapsed(offset: query.length),
+    );
+  }
+
+  void _changeLibrarySearchQuery(String query) {
+    if (_searchQuery == query) return;
+    setState(() {
+      if (_selectedLibraryTab == _bibleTab) {
+        _bibleSearchQuery = query;
+      } else {
+        _otherLibrarySearchQuery = query;
+      }
+    });
   }
 
   void _previewLibraryItem(PlaylistItem item) {
@@ -960,8 +1000,8 @@ class _StudioShellState extends State<StudioShell> {
       case StudioAction.globalSearch:
         setState(() {
           _workspace = StudioWorkspace.live;
-          _selectedLibraryTab = 0;
         });
+        _selectLibraryTab(0);
         _focusLibrarySearch();
         _searchController.selection = TextSelection(
           baseOffset: 0,
@@ -1009,10 +1049,7 @@ class _StudioShellState extends State<StudioShell> {
       barrierDismissible: true,
       builder: (context) => ShaderBuilderDialog(
         initialShader: shader,
-        onSave: (saved) {
-          widget.repository.saveCustomShader(saved);
-          setState(() {});
-        },
+        savedShaders: widget.repository.getAllCustomShaders(),
         onTakeLive: (liveShader) {
           widget.repository.saveCustomShader(liveShader);
           _selectBroadcastBackground(liveShader.toBackgroundSpec());
@@ -1107,12 +1144,16 @@ class _StudioShellState extends State<StudioShell> {
   }
 
   KeyEventResult _handleGlobalKey(KeyEvent event) {
-    if (event is! KeyDownEvent || event.logicalKey != LogicalKeyboardKey.keyK) {
+    if (event is! KeyDownEvent || _recordingSettingsShortcut) {
       return KeyEventResult.ignored;
     }
     final keyboard = HardwareKeyboard.instance;
-    if (!(keyboard.isControlPressed || keyboard.isMetaPressed) ||
-        keyboard.isAltPressed) {
+    if (!ShortcutBinding.opensQuickJump(
+      event.logicalKey,
+      control: keyboard.isControlPressed,
+      meta: keyboard.isMetaPressed,
+      alt: keyboard.isAltPressed,
+    )) {
       return KeyEventResult.ignored;
     }
     final route = ModalRoute.of(context);
@@ -1226,7 +1267,13 @@ class _StudioShellState extends State<StudioShell> {
         StudioCommand(
           '${verse.reference} · ${verse.translationAbbrev}',
           'Scripture',
-          () => _cueCommandItem(PlaylistItem.fromVerse(verse)),
+          () {
+            _bibleSearchQuery = verse.reference;
+            if (_selectedLibraryTab == _bibleTab) {
+              _searchController.text = _bibleSearchQuery;
+            }
+            _cueCommandItem(PlaylistItem.fromVerse(verse));
+          },
         ),
       for (final song in widget.repository.searchSongs(input).take(6))
         StudioCommand(
@@ -1590,21 +1637,19 @@ class _StudioShellState extends State<StudioShell> {
             mediaService: _mediaStorageService,
             onAddItemToService: _addItemToPlan,
             onOpenShaderStudio: _showShaderStudioDialog,
+            onSelectShader: _selectBroadcastBackground,
             onBackToService: () => _openWorkspace(StudioWorkspace.live),
           ),
         ),
-        StudioWorkspace.settings => SettingsDialog(
+        StudioWorkspace.settings => SettingsWorkspace(
           settingsController: _settingsController,
           displayManager: _displayManager,
           hub: widget.hub,
           shortcutController: _shortcutController,
           onFeedback: _toast,
-          bibleVersions: BibleVersionsManager(
-            service: _bibleService,
-            showHeading: true,
-            settings: _settingsController,
-            hub: widget.hub,
-          ),
+          bibleService: _bibleService,
+          onRecordingChanged: (recording) =>
+              _recordingSettingsShortcut = recording,
         ),
       };
 
@@ -1623,9 +1668,9 @@ class _StudioShellState extends State<StudioShell> {
         searchShortcutHint: _shortcutController.getShortcutHint(
           StudioAction.globalSearch,
         ),
-        onTabSelected: (index) => setState(() => _selectedLibraryTab = index),
-        onSearchQueryChanged: (query) => setState(() => _searchQuery = query),
-        onClearSearch: () => setState(() => _searchQuery = ''),
+        onTabSelected: _selectLibraryTab,
+        onSearchQueryChanged: _changeLibrarySearchQuery,
+        onClearSearch: () => _changeLibrarySearchQuery(''),
         onPreviewItem: _previewLibraryItem,
         onAddItemToService: _addItemToPlan,
         onImportPressed: _showImportDialog,

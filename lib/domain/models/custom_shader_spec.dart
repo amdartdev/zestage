@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 
@@ -162,9 +163,24 @@ class CustomShaderSpec {
     updatedAt: DateTime(2026, 1, 1),
   );
 
+  static String _newId(DateTime now) =>
+      'custom_shader_${now.microsecondsSinceEpoch}_${Random.secure().nextInt(1 << 30)}';
+
+  /// Copies the shader settings into a new, independently saved shader.
+  CustomShaderSpec asNewShader({String? name}) {
+    final now = DateTime.now();
+    return copyWith(
+      id: _newId(now),
+      name: name,
+      isBuiltIn: false,
+      createdAt: now,
+      updatedAt: now,
+    );
+  }
+
   /// Clean blank-canvas starting point for building custom shaders from scratch.
   static CustomShaderSpec blankCanvas() => CustomShaderSpec(
-    id: 'custom_shader_${DateTime.now().millisecondsSinceEpoch}',
+    id: _newId(DateTime.now()),
     name: 'Untitled Shader',
     basePreset: ShaderPreset.aurora,
     primaryColor: const Color(0xFF070B12),
@@ -196,6 +212,7 @@ class CustomShaderSpec {
     return BackgroundSpec(
       type: BackgroundType.shaderPreset,
       presetIdOrPath: basePreset.id,
+      customShaderId: id,
       primaryColor: primaryColor,
       secondaryColor: secondaryColor,
       accentColor: accentColor,

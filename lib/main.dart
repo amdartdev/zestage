@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:sizer/sizer.dart';
 import 'package:video_player_win/video_player_win_plugin.dart';
 
 import 'broadcast/broadcast_hub.dart';
@@ -118,20 +119,24 @@ class ZestageStudioApp extends StatelessWidget {
       return ListenableBuilder(
         listenable: controller,
         builder: (context, _) {
-          return MaterialApp(
-            title: AppBranding.studioWindowTitle,
-            debugShowCheckedModeBanner: false,
-            theme: StudioTheme.lightTheme,
-            darkTheme: StudioTheme.darkTheme,
-            themeMode: controller.flutterThemeMode,
-            home: StudioShell(
-              hub: hub,
-              repository: repository,
-              bibleService: bibleService,
-              playlist: playlist,
-              displayManager: displayManager,
-              settingsController: settingsController,
-            ),
+          return Sizer(
+            builder: (context, orientation, screenType) {
+              return MaterialApp(
+                title: AppBranding.studioWindowTitle,
+                debugShowCheckedModeBanner: false,
+                theme: StudioTheme.lightTheme,
+                darkTheme: StudioTheme.darkTheme,
+                themeMode: controller.flutterThemeMode,
+                home: StudioShell(
+                  hub: hub,
+                  repository: repository,
+                  bibleService: bibleService,
+                  playlist: playlist,
+                  displayManager: displayManager,
+                  settingsController: settingsController,
+                ),
+              );
+            },
           );
         },
       );

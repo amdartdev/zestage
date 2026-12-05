@@ -50,17 +50,22 @@ class StudioWorkspaceRail extends StatelessWidget {
     );
     Widget destination(StudioWorkspace workspace) => Semantics(
       selected: value == workspace,
-      child: StudioButton(
-        key: ValueKey('workspace-${workspace.name}'),
-        label: collapsed ? null : workspace.label,
-        icon: workspace.icon,
-        tooltip: workspace.label,
-        leading: !collapsed,
-        dense: true,
-        variant: value == workspace
-            ? StudioButtonVariant.selected
-            : StudioButtonVariant.ghost,
-        onPressed: () => onSelect(workspace),
+      child: Container(
+        height: 38,
+        margin: const EdgeInsets.only(bottom: StudioSpacing.sm),
+        child: StudioButton(
+          key: ValueKey('workspace-${workspace.name}'),
+          label: collapsed ? null : workspace.label,
+          icon: workspace.icon,
+          tooltip: workspace.label,
+          leading: !collapsed,
+          alignment: Alignment.centerLeft,
+          dense: true,
+          variant: value == workspace
+              ? StudioButtonVariant.selected
+              : StudioButtonVariant.ghost,
+          onPressed: () => onSelect(workspace),
+        ),
       ),
     );
     return SizedBox(

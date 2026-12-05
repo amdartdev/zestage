@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -24,20 +25,71 @@ class ShortcutBinding {
 
   /// Factory helper for simple single-key triggers without modifiers.
   const ShortcutBinding.single(this.trigger)
-      : control = false,
-        meta = false,
-        shift = false,
-        alt = false,
-        isPrimaryModifier = false;
+    : control = false,
+      meta = false,
+      shift = false,
+      alt = false,
+      isPrimaryModifier = false;
 
   /// Factory helper for Primary Modifier + Key (Ctrl on Windows/Linux, Cmd on macOS).
   const ShortcutBinding.primary(
     this.trigger, {
     this.shift = false,
     this.alt = false,
-  })  : isPrimaryModifier = true,
-        control = false,
-        meta = false;
+  }) : isPrimaryModifier = true,
+       control = false,
+       meta = false;
+
+  /// Captures a shortcut when a trigger key is pressed, with its held modifiers.
+  static ShortcutBinding? capture(KeyEvent event) {
+    if (event is! KeyDownEvent ||
+        LogicalKeyboardKey.collapseSynonyms({event.logicalKey}).any(
+          const [
+            LogicalKeyboardKey.control,
+            LogicalKeyboardKey.alt,
+            LogicalKeyboardKey.shift,
+            LogicalKeyboardKey.meta,
+          ].contains,
+        )) {
+      return null;
+    }
+    final keyboard = HardwareKeyboard.instance;
+    return ShortcutBinding(
+      trigger: event.logicalKey,
+      control: keyboard.isControlPressed,
+      meta: keyboard.isMetaPressed,
+      shift: keyboard.isShiftPressed,
+      alt: keyboard.isAltPressed,
+    );
+  }
+
+  /// Matches the Studio's fixed Quick Jump shortcut on either platform.
+  static bool opensQuickJump(
+    LogicalKeyboardKey trigger, {
+    required bool control,
+    required bool meta,
+    required bool alt,
+  }) => trigger == LogicalKeyboardKey.keyK && (control || meta) && !alt;
+
+  bool get isReservedForQuickJump {
+    final activator = toSingleActivator();
+    return opensQuickJump(
+      trigger,
+      control: activator.control,
+      meta: activator.meta,
+      alt: activator.alt,
+    );
+  }
+
+  /// Compares the keys pressed, resolving the platform's primary modifier.
+  bool hasSameKeystroke(ShortcutBinding other) {
+    if (trigger != other.trigger || shift != other.shift || alt != other.alt) {
+      return false;
+    }
+    final left = toSingleActivator();
+    final right = other.toSingleActivator();
+    return left.control == right.control && left.meta == right.meta;
+  }
 
   /// Converts this binding into a Flutter native [SingleActivator].
   SingleActivator toSingleActivator({bool? isMacOS}) {
@@ -110,26 +162,30 @@ class ShortcutBinding {
 
     // Function keys (F1..F12)
     final debugName = key.debugName ?? '';
-    if (debugName.toLowerCase().startsWith('f') && int.tryParse(debugName.substring(1)) != null) {
+    if (debugName.toLowerCase().startsWith('f') &&
+        int.tryParse(debugName.substring(1)) != null) {
       return debugName.toUpperCase();
     }
 
-    return debugName.isNotEmpty ? debugName : (label.isNotEmpty ? label : 'Key');
+    return debugName.isNotEmpty
+        ? debugName
+        : (label.isNotEmpty ? label : 'Key');
   }
 
   Map<String, dynamic> toJson() => {
-        'keyId': trigger.keyId,
-        'control': control,
-        'meta': meta,
-        'shift': shift,
-        'alt': alt,
-        'isPrimaryModifier': isPrimaryModifier,
-      };
+    'keyId': trigger.keyId,
+    'control': control,
+    'meta': meta,
+    'shift': shift,
+    'alt': alt,
+    'isPrimaryModifier': isPrimaryModifier,
+  };
 
   factory ShortcutBinding.fromJson(Map<String, dynamic> json) {
     final keyId = json['keyId'] as int? ?? LogicalKeyboardKey.space.keyId;
     return ShortcutBinding(
-      trigger: LogicalKeyboardKey.findKeyByKeyId(keyId) ?? LogicalKeyboardKey(keyId),
+      trigger:
+          LogicalKeyboardKey.findKeyByKeyId(keyId) ?? LogicalKeyboardKey(keyId),
       control: json['control'] as bool? ?? false,
       meta: json['meta'] as bool? ?? false,
       shift: json['shift'] as bool? ?? false,
@@ -151,16 +207,9 @@ class ShortcutBinding {
   }
 
   @override
-  int get hashCode => Object.hash(
-        trigger,
-        control,
-        meta,
-        shift,
-        alt,
-        isPrimaryModifier,
-      );
+  int get hashCode =>
+      Object.hash(trigger, control, meta, shift, alt, isPrimaryModifier);
 
   @override
   String toString() => displayLabel();
 }
-

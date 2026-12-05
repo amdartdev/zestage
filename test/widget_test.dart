@@ -9,12 +9,16 @@ import 'package:zestage/data/database/bible_service.dart';
 import 'package:zestage/data/database/smart_search_parser.dart';
 import 'package:zestage/data/importers/vpc_importer.dart';
 import 'package:zestage/domain/models/bible_models.dart';
+import 'package:zestage/domain/models/custom_shader_spec.dart';
 import 'package:zestage/domain/models/projection_slide.dart';
 import 'package:zestage/domain/models/service_playlist.dart';
 import 'package:zestage/domain/models/song_models.dart';
 import 'package:zestage/domain/models/verse_annotation.dart';
 import 'package:zestage/main.dart';
+import 'package:zestage/rendering/shaders/procedural_shader_manager.dart';
+import 'package:zestage/settings/services/settings_controller.dart';
 import 'package:zestage/studio_ui/components/canvas/sanctuary_preview_canvas.dart';
+import 'package:zestage/studio_ui/components/library/shader_preview_card.dart';
 import 'package:zestage/studio_ui/components/navigation/left_navigation_rail.dart';
 import 'package:zestage/studio_ui/components/sequence/verse_slide_card.dart';
 import 'package:zestage/studio_ui/components/toolbar/slide_formatting_toolbar.dart';
@@ -1260,7 +1264,7 @@ void main() {
   );
 
   testWidgets(
-    'Media tab lists all 5 procedural GLSL shaders and applies selected shader to broadcast background',
+    'Shaders tab previews built-in and saved shaders in a two-column grid and applies the selected backdrop',
     (tester) async {
       tester.view.physicalSize = const Size(1600, 900);
       tester.view.devicePixelRatio = 1.0;
@@ -1289,7 +1293,11 @@ void main() {
       addTearDown(db.close);
 
       final repo = LibraryRepository(database: db, bibleService: bibleSvc);
+      final savedShader = CustomShaderSpec.sundaySunrise;
+      repo.saveCustomShader(savedShader);
       final playlist = ServicePlaylist();
+      final settings = SettingsController();
+      addTearDown(settings.dispose);
       final hub = BroadcastHub(
         initialSlide: const ProjectionSlide(
           id: 'standby',
@@ -1307,6 +1315,7 @@ void main() {
           repository: repo,
           bibleService: bibleSvc,
           playlist: playlist,
+          settingsController: settings,
         ),
       );
       await tester.pump(const Duration(milliseconds: 100));
@@ -1314,18 +1323,34 @@ void main() {
       // Default shader preset is Northern Lights Aurora ('aurora')
       expect(hub.activeBackground.presetIdOrPath, equals('aurora'));
 
-      // Switch to Media tab in ContentLibraryPanel
       await tester.tap(find.text('Shaders').first);
       await tester.pump(const Duration(milliseconds: 100));
 
-      // Verify all 5 GLSL shaders are visible in the Media library
+      final cards = find.byType(ShaderPreviewCard);
+      final grid = find.byType(SliverGrid);
+      expect(tester.widget<SliverGrid>(grid).delegate.estimatedChildCount, 6);
+      final firstCard = tester.getTopLeft(cards.at(0));
+      final secondCard = tester.getTopLeft(cards.at(1));
+      final thirdCard = tester.getTopLeft(cards.at(2));
+      expect(secondCard.dy, firstCard.dy);
+      expect(secondCard.dx, greaterThan(firstCard.dx));
+      expect(thirdCard.dx, firstCard.dx);
+      expect(thirdCard.dy, greaterThan(firstCard.dy));
+
+      final previews = find.descendant(
+        of: cards,
+        matching: find.byType(ProceduralShaderBackground),
+      );
+      expect(previews, findsNWidgets(cards.evaluate().length));
+
       expect(find.text('Northern Lights Aurora'), findsOneWidget);
       expect(find.text('Warm Floating Bokeh'), findsOneWidget);
       expect(find.text('Heavenly God Rays'), findsOneWidget);
       expect(find.text('Deep Ocean Waves'), findsOneWidget);
-      expect(find.text('Starlight Particles'), findsOneWidget);
 
       // Select 'Heavenly God Rays' shader
+      await tester.ensureVisible(find.text('Heavenly God Rays'));
+      await tester.pump();
       await tester.tap(find.text('Heavenly God Rays'));
       await tester.pump(const Duration(milliseconds: 100));
 
@@ -1333,11 +1358,46 @@ void main() {
       expect(hub.liveSlide.background.presetIdOrPath, equals('light_rays'));
 
       // Select 'Starlight Particles' shader
+      final shaderScroll = find.ancestor(
+        of: grid,
+        matching: find.byType(Scrollable),
+      );
+      await tester.scrollUntilVisible(
+        find.text('Starlight Particles'),
+        80,
+        scrollable: shaderScroll,
+      );
+      await tester.pump();
       await tester.tap(find.text('Starlight Particles'));
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(hub.activeBackground.presetIdOrPath, equals('particles'));
       expect(hub.liveSlide.background.presetIdOrPath, equals('particles'));
+
+      final savedTitle = find.text(savedShader.name);
+      final savedCard = find.ancestor(of: savedTitle, matching: cards);
+      final savedPreviewFinder = find.descendant(
+        of: savedCard,
+        matching: find.byType(ProceduralShaderBackground),
+      );
+      final savedPreview = tester.widget<ProceduralShaderBackground>(
+        savedPreviewFinder,
+      );
+      expect(savedPreview.preset, savedShader.basePreset);
+      expect(savedPreview.primaryColor, savedShader.primaryColor);
+      expect(savedPreview.speed, savedShader.speed);
+      expect(savedPreview.isEcoMode, isTrue);
+      expect(
+        TickerMode.valuesOf(tester.element(savedPreviewFinder)).enabled,
+        isTrue,
+      );
+
+      await tester.ensureVisible(savedTitle);
+      await tester.pump();
+      await tester.tap(savedTitle);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(hub.activeBackground.primaryColor, savedShader.primaryColor);
+      expect(hub.activeBackground.speed, savedShader.speed);
 
       await tester.pumpWidget(const SizedBox());
     },

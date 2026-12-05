@@ -26,6 +26,7 @@ class MediaManagerView extends StatefulWidget {
   final MediaStorageService mediaService;
   final ValueChanged<PlaylistItem>? onAddItemToService;
   final VoidCallback? onOpenShaderStudio;
+  final ValueChanged<BackgroundSpec>? onSelectShader;
   final VoidCallback? onBackToService;
 
   const MediaManagerView({
@@ -35,6 +36,7 @@ class MediaManagerView extends StatefulWidget {
     required this.mediaService,
     this.onAddItemToService,
     this.onOpenShaderStudio,
+    this.onSelectShader,
     this.onBackToService,
   });
 
@@ -89,7 +91,13 @@ class _MediaManagerViewState extends State<MediaManagerView> {
   }
 
   void _sendBackgroundToOutput(BackgroundSpec background, String title) {
-    widget.hub.setBackground(background);
+    final selectShader = widget.onSelectShader;
+    if (selectShader != null &&
+        background.type == BackgroundType.shaderPreset) {
+      selectShader(background);
+    } else {
+      widget.hub.setBackground(background);
+    }
     final colors = context.studioColors;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -531,8 +539,8 @@ class _MediaManagerViewState extends State<MediaManagerView> {
               runSpacing: 12,
               children: filteredTemplates.map((preset) {
                 final isLive =
-                    widget.hub.activeBackground.presetIdOrPath ==
-                    preset.background.presetIdOrPath;
+                    widget.hub.activeBackground.selectionKey ==
+                    preset.background.selectionKey;
 
                 return _TemplatePresetCard(
                   title: preset.title,

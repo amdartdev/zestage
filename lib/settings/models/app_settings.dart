@@ -41,6 +41,7 @@ class AppSettings {
   final double defaultFontSize;
   final double outlineThickness;
   final String defaultShaderPreset;
+  final String? defaultCustomShaderId;
   final String defaultBibleVersion;
   final String themeMode; // 'dark', 'light', 'system'
 
@@ -83,6 +84,7 @@ class AppSettings {
     this.defaultFontSize = 32.0,
     this.outlineThickness = 2.5,
     this.defaultShaderPreset = 'aurora',
+    this.defaultCustomShaderId,
     this.defaultBibleVersion = 'kjv',
     this.themeMode = 'dark',
     this.broadcastLayout = OutputLayoutConfig.standard,
@@ -118,6 +120,7 @@ class AppSettings {
     double? overscanRight,
     double? overscanBottom,
     String? targetProjectorDisplayId,
+    bool clearTargetProjectorDisplayId = false,
     bool? autoLaunchProjectorOnStartup,
     int? broadcastPort,
     bool? autoStartBroadcastServer,
@@ -131,6 +134,7 @@ class AppSettings {
     double? defaultFontSize,
     double? outlineThickness,
     String? defaultShaderPreset,
+    String? defaultCustomShaderId,
     String? defaultBibleVersion,
     String? themeMode,
     OutputLayoutConfig? broadcastLayout,
@@ -155,8 +159,9 @@ class AppSettings {
       overscanTop: overscanTop ?? this.overscanTop,
       overscanRight: overscanRight ?? this.overscanRight,
       overscanBottom: overscanBottom ?? this.overscanBottom,
-      targetProjectorDisplayId:
-          targetProjectorDisplayId ?? this.targetProjectorDisplayId,
+      targetProjectorDisplayId: clearTargetProjectorDisplayId
+          ? null
+          : targetProjectorDisplayId ?? this.targetProjectorDisplayId,
       autoLaunchProjectorOnStartup:
           autoLaunchProjectorOnStartup ?? this.autoLaunchProjectorOnStartup,
       broadcastPort: broadcastPort ?? this.broadcastPort,
@@ -172,6 +177,9 @@ class AppSettings {
       defaultFontSize: defaultFontSize ?? this.defaultFontSize,
       outlineThickness: outlineThickness ?? this.outlineThickness,
       defaultShaderPreset: defaultShaderPreset ?? this.defaultShaderPreset,
+      defaultCustomShaderId:
+          defaultCustomShaderId ??
+          (defaultShaderPreset == null ? this.defaultCustomShaderId : null),
       defaultBibleVersion: defaultBibleVersion ?? this.defaultBibleVersion,
       themeMode: themeMode ?? this.themeMode,
       broadcastLayout: broadcastLayout ?? this.broadcastLayout,
@@ -217,6 +225,8 @@ class AppSettings {
       'defaultFontSize': defaultFontSize,
       'outlineThickness': outlineThickness,
       'defaultShaderPreset': defaultShaderPreset,
+      if (defaultCustomShaderId != null)
+        'defaultCustomShaderId': defaultCustomShaderId,
       'defaultBibleVersion': defaultBibleVersion,
       'themeMode': themeMode,
       'broadcastLayout': broadcastLayout.toJson(),
@@ -259,6 +269,7 @@ class AppSettings {
       outlineThickness: ((json['outlineThickness'] as num?)?.toDouble() ?? 2.5)
           .clamp(1.0, 4.0),
       defaultShaderPreset: json['defaultShaderPreset'] as String? ?? 'aurora',
+      defaultCustomShaderId: json['defaultCustomShaderId'] as String?,
       defaultBibleVersion: json['defaultBibleVersion'] as String? ?? 'kjv',
       themeMode: json['themeMode'] as String? ?? 'dark',
       broadcastLayout: json['broadcastLayout'] != null

@@ -84,14 +84,32 @@ class SettingsController extends ChangeNotifier {
   void _syncWithDisplayManager() {
     if (_displayManager == null) return;
     _displayManager!.setOverscanMargins(_settings.overscanMargins);
-    if (_settings.targetProjectorDisplayId != null) {
-      _displayManager!.selectProjectorDisplay(
-        _settings.targetProjectorDisplayId!,
-      );
-    }
+    _displayManager!.selectProjectorDisplay(_settings.targetProjectorDisplayId);
   }
 
   Future<void> _pendingSave = Future.value();
+  bool _applyingBroadcastPort = false;
+
+  bool get isApplyingBroadcastPort => _applyingBroadcastPort;
+
+  /// Saves a port only when the broadcast server accepts the change.
+  Future<bool> applyBroadcastPort(
+    int port,
+    Future<bool> Function(int) changeServerPort,
+  ) async {
+    if (_applyingBroadcastPort || port < 1024 || port > 65535) return false;
+    if (port == _settings.broadcastPort) return true;
+    _applyingBroadcastPort = true;
+    notifyListeners();
+    try {
+      if (!await changeServerPort(port)) return false;
+      await updateSettings(_settings.copyWith(broadcastPort: port));
+      return true;
+    } finally {
+      _applyingBroadcastPort = false;
+      notifyListeners();
+    }
+  }
 
   /// Updates settings and persists to disk.
   Future<void> updateSettings(AppSettings newSettings) async {
@@ -124,7 +142,10 @@ class SettingsController extends ChangeNotifier {
   /// Sets default target display ID for sanctuary projection.
   Future<void> setTargetProjectorDisplay(String? displayId) async {
     await updateSettings(
-      _settings.copyWith(targetProjectorDisplayId: displayId),
+      _settings.copyWith(
+        targetProjectorDisplayId: displayId,
+        clearTargetProjectorDisplayId: displayId == null,
+      ),
     );
   }
 

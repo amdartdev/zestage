@@ -517,6 +517,9 @@ extension StudioThemeContextX on BuildContext {
 }
 
 abstract final class StudioTheme {
+  static TextTheme ofTypography(BuildContext context) =>
+      Theme.of(context).textTheme;
+
   static ThemeData get darkTheme {
     return ThemeData(
       useMaterial3: true,

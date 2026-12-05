@@ -60,13 +60,13 @@ class BibleVersionsManager extends StatefulWidget {
     required this.service,
     this.settings,
     this.hub,
-    this.showHeading = false,
+    this.header,
   });
 
   final BibleService service;
   final SettingsController? settings;
   final BroadcastHub? hub;
-  final bool showHeading;
+  final Widget? header;
 
   @override
   State<BibleVersionsManager> createState() => _BibleVersionsManagerState();
@@ -76,13 +76,16 @@ class _BibleVersionsManagerState extends State<BibleVersionsManager> {
   bool _catalog = false;
   bool _busy = false;
   String _query = '';
+  String? _catalogLanguage;
   String? _confirming;
   String? _status;
   final _importPath = TextEditingController();
+  final _dialogResultsScroll = ScrollController();
 
   @override
   void dispose() {
     _importPath.dispose();
+    _dialogResultsScroll.dispose();
     super.dispose();
   }
 
@@ -91,6 +94,10 @@ class _BibleVersionsManagerState extends State<BibleVersionsManager> {
     return slide?.category == SlideCategory.bible &&
         (translation == version.abbreviation.toLowerCase() ||
             translation == version.name.toLowerCase());
+  }
+
+  void _resetDialogResultsScroll() {
+    if (_dialogResultsScroll.hasClients) _dialogResultsScroll.jumpTo(0);
   }
 
   String? _blocked(BibleMetadata version) {
@@ -138,26 +145,55 @@ class _BibleVersionsManagerState extends State<BibleVersionsManager> {
             .toList();
         final palette = context.studioPalette;
         final pins = widget.settings?.settings.pinnedBibleVersions ?? const [];
-        final items = (_catalog ? explore : installed)
-            .where(
-              (item) => '${item.name} ${item.abbreviation} ${item.languageName}'
-                  .toLowerCase()
-                  .contains(_query),
-            )
-            .toList();
-        return Column(
+        final languageNames = <String, String>{};
+        final matchingByLanguage = <String, List<BibleMetadata>>{};
+        bool matchesSearch(BibleMetadata version) =>
+            '${version.name} ${version.abbreviation} ${version.languageName}'
+                .toLowerCase()
+                .contains(_query);
+        if (_catalog) {
+          for (final version in explore) {
+            final language = version.language.trim().toLowerCase();
+            final code = language.isEmpty ? 'und' : language;
+            final name = version.languageName.trim();
+            languageNames.putIfAbsent(
+              code,
+              () => name.isNotEmpty
+                  ? name
+                  : (code == 'und' ? 'Unknown language' : code),
+            );
+            if (matchesSearch(version)) {
+              (matchingByLanguage[code] ??= []).add(version);
+            }
+          }
+        }
+        final languages = languageNames.entries.toList()
+          ..sort(
+            (a, b) => a.value.toLowerCase().compareTo(b.value.toLowerCase()),
+          );
+        final selectedLanguage = languageNames.containsKey(_catalogLanguage)
+            ? _catalogLanguage
+            : null;
+        final items = <BibleMetadata>[];
+        final languageHeadings = <int, String>{};
+        if (_catalog) {
+          for (final language in languages) {
+            if (selectedLanguage != null && selectedLanguage != language.key) {
+              continue;
+            }
+            final group = matchingByLanguage[language.key];
+            if (group == null) continue;
+            languageHeadings[items.length] = language.value;
+            items.addAll(group);
+          }
+        } else {
+          items.addAll(installed.where(matchesSearch));
+        }
+        final header = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (widget.showHeading) ...[
-              Text(
-                'Bible Versions',
-                style: Theme.of(context).textTheme.headlineMedium
-                    ?.copyWith(fontSize: 24),
-              ),
-              const SizedBox(height: StudioSpacing.xs),
-              const Text(
-                'Download editions for offline use and pin the ones you use most.',
-              ),
+            if (widget.header case final heading?) ...[
+              heading,
               const SizedBox(height: StudioSpacing.lg),
             ],
             StudioSegmentedControl<bool>(
@@ -166,12 +202,47 @@ class _BibleVersionsManagerState extends State<BibleVersionsManager> {
                 true: 'Explore Catalog (${explore.length})',
               },
               value: _catalog,
-              onChanged: (value) => setState(() {
-                _catalog = value;
-                _confirming = null;
-              }),
+              onChanged: (value) {
+                _resetDialogResultsScroll();
+                setState(() {
+                  _catalog = value;
+                  _confirming = null;
+                });
+              },
             ),
             const SizedBox(height: StudioSpacing.sm),
+            if (_catalog && languages.isNotEmpty) ...[
+              DropdownButtonFormField<String>(
+                initialValue: selectedLanguage ?? '',
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: 'Language',
+                  isDense: true,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(StudioRadii.sm),
+                  ),
+                ),
+                items: [
+                  const DropdownMenuItem(
+                    value: '',
+                    child: Text('All languages'),
+                  ),
+                  for (final language in languages)
+                    DropdownMenuItem(
+                      value: language.key,
+                      child: Text(
+                        language.value,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: (value) {
+                  _resetDialogResultsScroll();
+                  setState(() => _catalogLanguage = value == '' ? null : value);
+                },
+              ),
+              const SizedBox(height: StudioSpacing.sm),
+            ],
             TextField(
               decoration: InputDecoration(
                 prefixIcon: const Icon(Icons.search),
@@ -188,220 +259,228 @@ class _BibleVersionsManagerState extends State<BibleVersionsManager> {
                   setState(() => _query = query.trim().toLowerCase()),
             ),
             const SizedBox(height: StudioSpacing.sm),
-            Expanded(
-              child: items.isEmpty
-                  ? const Center(child: Text('No matching Bible versions'))
-                  : ListView.separated(
-                      itemCount: items.length,
-                      separatorBuilder: (_, _) =>
-                          const SizedBox(height: StudioSpacing.sm),
-                      itemBuilder: (context, index) {
-                        final version = items[index];
-                        final pinned = pins.contains(version.id);
-                        final active =
-                            widget.service.activeVersion?.id == version.id;
-                        final blocked = _catalog ? null : _blocked(version);
-                        final onAir = _uses(widget.hub?.liveSlide, version);
-                        final metadata = Row(
+          ],
+        );
+        final results = items.isEmpty
+            ? const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.all(StudioSpacing.lg),
+                  child: Center(child: Text('No matching Bible versions')),
+                ),
+              )
+            : SliverList.separated(
+                itemCount: items.length,
+                separatorBuilder: (_, _) =>
+                    const SizedBox(height: StudioSpacing.sm),
+                itemBuilder: (context, index) {
+                  final version = items[index];
+                  final pinned = pins.contains(version.id);
+                  final active = widget.service.activeVersion?.id == version.id;
+                  final blocked = _catalog ? null : _blocked(version);
+                  final onAir = _uses(widget.hub?.liveSlide, version);
+                  final metadata = Row(
+                    children: [
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: palette.subPanel,
+                          border: Border.all(color: palette.border),
+                          borderRadius: BorderRadius.circular(StudioRadii.xs),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(StudioSpacing.sm),
+                          child: Text(
+                            version.abbreviation,
+                            style: StudioTypography.telemetry,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: StudioSpacing.sm),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: palette.subPanel,
-                                border: Border.all(color: palette.border),
-                                borderRadius: BorderRadius.circular(
-                                  StudioRadii.xs,
-                                ),
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.all(StudioSpacing.sm),
-                                child: Text(
-                                  version.abbreviation,
-                                  style: StudioTypography.telemetry,
-                                ),
-                              ),
+                            Text(
+                              version.name,
+                              style: Theme.of(context).textTheme.titleMedium,
                             ),
-                            const SizedBox(width: StudioSpacing.sm),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    version.name,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium,
-                                  ),
-                                  if (active || pinned || onAir)
-                                    Text(
-                                      [
-                                        if (active) 'Selected',
-                                        if (pinned) 'Pinned',
-                                        if (onAir) 'On air',
-                                      ].join(' · '),
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall,
-                                    ),
-                                ],
+                            if (active || pinned || onAir)
+                              Text(
+                                [
+                                  if (active) 'Selected',
+                                  if (pinned) 'Pinned',
+                                  if (onAir) 'On air',
+                                ].join(' · '),
+                                style: Theme.of(context).textTheme.bodySmall,
                               ),
-                            ),
                           ],
-                        );
-                        final actions = Wrap(
-                          spacing: StudioSpacing.sm,
-                          children: [
-                            if (!active && !_catalog)
-                              StudioButton(
-                                label: 'Use',
-                                dense: true,
-                                onPressed: _busy
-                                    ? null
-                                    : () => _run(() async {
-                                        await widget.service
-                                            .loadAndActivateVersion(version.id);
-                                      }),
-                              ),
-                            if (_catalog)
-                              StudioButton(
-                                label: 'Download',
-                                dense: true,
-                                onPressed: _busy
-                                    ? null
-                                    : () => _run(() async {
-                                        await widget.service.pinVersionOffline(
-                                          version.id,
-                                        );
-                                      }),
-                              ),
-                            if (!_catalog && widget.settings != null)
-                              StudioButton(
-                                label: pinned ? 'Unpin' : 'Pin',
-                                dense: true,
-                                onPressed: !pinned && pins.length >= 3
-                                    ? null
-                                    : () {
-                                        final settings = widget.settings!;
-                                        final updated = [
-                                          ...settings
-                                              .settings
-                                              .pinnedBibleVersions,
-                                        ];
-                                        if (!updated.remove(version.id)) {
-                                          updated.add(version.id);
-                                        }
-                                        settings.updateSettings(
-                                          settings.settings.copyWith(
-                                            pinnedBibleVersions: updated,
-                                          ),
-                                        );
-                                      },
-                              ),
-                            if (!_catalog)
+                        ),
+                      ),
+                    ],
+                  );
+                  final actions = Wrap(
+                    spacing: StudioSpacing.sm,
+                    children: [
+                      if (!active && !_catalog)
+                        StudioButton(
+                          label: 'Use',
+                          dense: true,
+                          onPressed: _busy
+                              ? null
+                              : () => _run(() async {
+                                  await widget.service.loadAndActivateVersion(
+                                    version.id,
+                                  );
+                                }),
+                        ),
+                      if (_catalog)
+                        StudioButton(
+                          label: 'Download',
+                          dense: true,
+                          onPressed: _busy
+                              ? null
+                              : () => _run(() async {
+                                  await widget.service.pinVersionOffline(
+                                    version.id,
+                                  );
+                                }),
+                        ),
+                      if (!_catalog && widget.settings != null)
+                        StudioButton(
+                          label: pinned ? 'Unpin' : 'Pin',
+                          dense: true,
+                          onPressed: !pinned && pins.length >= 3
+                              ? null
+                              : () {
+                                  final settings = widget.settings!;
+                                  final updated = [
+                                    ...settings.settings.pinnedBibleVersions,
+                                  ];
+                                  if (!updated.remove(version.id)) {
+                                    updated.add(version.id);
+                                  }
+                                  settings.updateSettings(
+                                    settings.settings.copyWith(
+                                      pinnedBibleVersions: updated,
+                                    ),
+                                  );
+                                },
+                        ),
+                      if (!_catalog)
+                        StudioButton(
+                          label: 'Remove',
+                          dense: true,
+                          onPressed: _busy || blocked != null
+                              ? null
+                              : () => setState(() => _confirming = version.id),
+                        ),
+                    ],
+                  );
+                  final card = Container(
+                    padding: const EdgeInsets.all(StudioSpacing.sm),
+                    decoration: BoxDecoration(
+                      color: active ? palette.accentSoft : palette.subPanel,
+                      border: Border.all(
+                        color: active ? palette.accentBorder : palette.border,
+                      ),
+                      borderRadius: BorderRadius.circular(StudioRadii.sm),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            if (constraints.maxWidth < 465) {
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [metadata, actions],
+                              );
+                            }
+                            return Row(
+                              children: [
+                                Expanded(child: metadata),
+                                const SizedBox(width: StudioSpacing.sm),
+                                actions,
+                              ],
+                            );
+                          },
+                        ),
+                        if (blocked != null) Text(blocked),
+                        if (_confirming == version.id && blocked == null)
+                          Wrap(
+                            spacing: StudioSpacing.sm,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              const Text('Remove this version?'),
                               StudioButton(
                                 label: 'Remove',
                                 dense: true,
-                                onPressed: _busy || blocked != null
+                                variant: StudioButtonVariant.danger,
+                                onPressed: _busy
                                     ? null
-                                    : () => setState(
-                                        () => _confirming = version.id,
-                                      ),
+                                    : () => _run(() async {
+                                        final reason = _blocked(version);
+                                        if (reason != null) {
+                                          throw StateError(reason);
+                                        }
+                                        if (!await widget.service
+                                            .deleteBibleVersion(version.id)) {
+                                          throw StateError(
+                                            'Could not remove ${version.abbreviation}',
+                                          );
+                                        }
+                                        final settings = widget.settings;
+                                        if (settings != null) {
+                                          await settings.updateSettings(
+                                            settings.settings.copyWith(
+                                              pinnedBibleVersions: settings
+                                                  .settings
+                                                  .pinnedBibleVersions
+                                                  .where(
+                                                    (id) => id != version.id,
+                                                  )
+                                                  .toList(),
+                                            ),
+                                          );
+                                        }
+                                        if (mounted) _confirming = null;
+                                      }),
                               ),
-                          ],
-                        );
-                        return Container(
-                          padding: const EdgeInsets.all(StudioSpacing.sm),
-                          decoration: BoxDecoration(
-                            color: active
-                                ? palette.accentSoft
-                                : palette.subPanel,
-                            border: Border.all(
-                              color: active
-                                  ? palette.accentBorder
-                                  : palette.border,
-                            ),
-                            borderRadius: BorderRadius.circular(StudioRadii.sm),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              LayoutBuilder(
-                                builder: (context, constraints) {
-                                  if (constraints.maxWidth < 465) {
-                                    return Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [metadata, actions],
-                                    );
-                                  }
-                                  return Row(
-                                    children: [
-                                      Expanded(child: metadata),
-                                      const SizedBox(width: StudioSpacing.sm),
-                                      actions,
-                                    ],
-                                  );
-                                },
+                              StudioButton(
+                                label: 'Cancel',
+                                dense: true,
+                                onPressed: () =>
+                                    setState(() => _confirming = null),
                               ),
-                              if (blocked != null) Text(blocked),
-                              if (_confirming == version.id && blocked == null)
-                                Wrap(
-                                  spacing: StudioSpacing.sm,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    const Text('Remove this version?'),
-                                    StudioButton(
-                                      label: 'Remove',
-                                      dense: true,
-                                      variant: StudioButtonVariant.danger,
-                                      onPressed: _busy
-                                          ? null
-                                          : () => _run(() async {
-                                              final reason = _blocked(version);
-                                              if (reason != null) {
-                                                throw StateError(reason);
-                                              }
-                                              if (!await widget.service
-                                                  .deleteBibleVersion(
-                                                    version.id,
-                                                  )) {
-                                                throw StateError(
-                                                  'Could not remove ${version.abbreviation}',
-                                                );
-                                              }
-                                              final settings = widget.settings;
-                                              if (settings != null) {
-                                                await settings.updateSettings(
-                                                  settings.settings.copyWith(
-                                                    pinnedBibleVersions:
-                                                        settings
-                                                            .settings
-                                                            .pinnedBibleVersions
-                                                            .where(
-                                                              (id) =>
-                                                                  id !=
-                                                                  version.id,
-                                                            )
-                                                            .toList(),
-                                                  ),
-                                                );
-                                              }
-                                              if (mounted) _confirming = null;
-                                            }),
-                                    ),
-                                    StudioButton(
-                                      label: 'Cancel',
-                                      dense: true,
-                                      onPressed: () =>
-                                          setState(() => _confirming = null),
-                                    ),
-                                  ],
-                                ),
                             ],
                           ),
-                        );
-                      },
+                      ],
                     ),
-            ),
+                  );
+                  final languageHeading = languageHeadings[index];
+                  if (languageHeading == null) return card;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: StudioSpacing.sm,
+                        ),
+                        child: Semantics(
+                          header: true,
+                          child: Text(
+                            languageHeading,
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                        ),
+                      ),
+                      card,
+                    ],
+                  );
+                },
+              );
+        final footer = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             if (_busy) const LinearProgressIndicator(),
             if (_status != null) Text(_status!),
             if (widget.settings != null)
@@ -432,6 +511,28 @@ class _BibleVersionsManagerState extends State<BibleVersionsManager> {
                 ),
               ],
             ),
+          ],
+        );
+        if (widget.header != null) {
+          return CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(child: header),
+              results,
+              SliverToBoxAdapter(child: footer),
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            header,
+            Expanded(
+              child: CustomScrollView(
+                controller: _dialogResultsScroll,
+                slivers: [results],
+              ),
+            ),
+            footer,
           ],
         );
       },
