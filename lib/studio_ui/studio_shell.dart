@@ -1,4 +1,16 @@
 import 'dart:async';
+
+import 'components/canvas/studio_monitors.dart';
+import 'components/common/studio_button.dart';
+import 'components/common/studio_primitives.dart';
+import 'components/navigation/command_palette_dialog.dart';
+import 'components/navigation/studio_workspace_rail.dart';
+import '../domain/models/output_layout_config.dart';
+import '../domain/models/song_models.dart';
+import '../data/database/smart_search_parser.dart';
+import '../rendering/shaders/procedural_shader_manager.dart';
+import '../settings/ui/overlay_layout_designer_dialog.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -7,6 +19,7 @@ import '../broadcast/display_manager.dart';
 import '../broadcast/ndi/ndi_frame_capturer.dart';
 import '../broadcast/ndi/ndi_sender_service.dart';
 import '../broadcast/projector_output_window.dart';
+import '../core/shortcuts/shortcut_binding.dart';
 import '../core/shortcuts/shortcut_controller.dart';
 import '../core/shortcuts/studio_action.dart';
 import '../core/theme/studio_theme.dart';
@@ -21,17 +34,11 @@ import '../domain/models/service_plan.dart';
 import '../domain/models/service_playlist.dart';
 import '../domain/models/verse_annotation.dart';
 
-import 'components/canvas/sanctuary_preview_canvas.dart';
-import 'components/canvas/workspace_header.dart';
 import 'components/slide_studio/slide_studio_modal.dart';
 import 'components/common/import_archive_dialog.dart';
 import 'components/library/bible_translations_dialog.dart';
 import 'components/library/content_library_panel.dart';
 import 'components/media/media_manager_view.dart';
-import 'components/navigation/left_navigation_rail.dart';
-import 'components/navigation/top_header_bar.dart';
-import 'components/playback/playback_control_bar.dart';
-import 'components/playback/up_next_cue_drawer.dart';
 import 'components/sequence/empty_workspace_state.dart';
 import 'components/sequence/slide_sequence_list.dart';
 import 'components/service_plan/missing_translations_dialog.dart';
@@ -41,7 +48,7 @@ import 'components/shaders/shader_builder_dialog.dart';
 import 'controllers/slide_formatting_controller.dart';
 import '../settings/services/settings_controller.dart';
 import '../settings/ui/output_layout_designer_dialog.dart';
-import '../settings/ui/settings_dialog.dart';
+import 'workspaces/settings_workspace.dart';
 
 /// Main Broadcast Studio Console Coordinator for Zestage.
 /// Strictly coordinates top-level layout composition while delegating
@@ -70,12 +77,28 @@ class StudioShell extends StatefulWidget {
 
 class _StudioShellState extends State<StudioShell> {
   // Navigation & View state
-  int _activeRailIndex = 0; // 0 = Service, 1 = Library, 2 = Media, 3 = Team
+  StudioWorkspace _workspace = StudioWorkspace.live;
+  bool _railCollapsed = false;
+  bool _overlayLayout = false;
+  bool _quickJumpOpen = false;
+  bool _recordingSettingsShortcut = false;
+  final _toasts = StudioToastController();
+  bool _gridCues = false;
+  bool _compactCues = false;
+  int _cueScale = 1;
+  TextAlign _cueAlignment = TextAlign.left;
+  PresentationDeck? _editorDeck;
+  int _editorSession = 0;
   int _selectedLibraryTab = 0; // 0 = Songs, 1 = Scripture, 2 = Media
-  int _viewMode = 0; // 0 = Stage, 1 = Slides
 
   // Search & Content state
-  String _searchQuery = '';
+  String _bibleSearchQuery = '';
+  String _otherLibrarySearchQuery = '';
+  static const _bibleTab = 2;
+
+  String get _searchQuery => _selectedLibraryTab == _bibleTab
+      ? _bibleSearchQuery
+      : _otherLibrarySearchQuery;
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   late final ServicePlaylist _playlist;
@@ -122,6 +145,7 @@ class _StudioShellState extends State<StudioShell> {
   @override
   void initState() {
     super.initState();
+    FocusManager.instance.addEarlyKeyEventHandler(_handleGlobalKey);
     _formattingController = SlideFormattingController();
     _formattingController.addListener(_onFormattingChanged);
     _playlist =
@@ -139,7 +163,8 @@ class _StudioShellState extends State<StudioShell> {
     );
 
     // Startup Session Restoration: Restore last active service plan if autosave enabled
-    if (widget.playlist == null && _settingsController.settings.autoSaveService) {
+    if (widget.playlist == null &&
+        _settingsController.settings.autoSaveService) {
       final lastId = _settingsController.settings.lastActiveServicePlanId;
       ServicePlan? restoredPlan;
       if (lastId != null && lastId.isNotEmpty) {
@@ -167,10 +192,7 @@ class _StudioShellState extends State<StudioShell> {
     _playlist.addListener(_onPlaylistModified);
 
     // Sync initial shader background & eco mode from settings
-    final defaultBg = BackgroundSpec.forShaderPreset(
-      _settingsController.settings.defaultShaderPreset,
-    );
-    widget.hub.setBackground(defaultBg);
+    widget.hub.setBackground(_defaultBroadcastBackground());
     widget.hub.setEcoMode(_settingsController.isEcoMode);
     widget.hub.setBroadcastLayout(_settingsController.settings.broadcastLayout);
     widget.hub.setOverlayLayout(_settingsController.settings.overlayLayout);
@@ -247,7 +269,9 @@ class _StudioShellState extends State<StudioShell> {
           _activeSlideIndex = 0;
         });
         _settingsController.updateSettings(
-          _settingsController.settings.copyWith(lastActiveServicePlanId: plan.id),
+          _settingsController.settings.copyWith(
+            lastActiveServicePlanId: plan.id,
+          ),
         );
       },
       onWarningIndicesChanged: (indices) {
@@ -259,7 +283,8 @@ class _StudioShellState extends State<StudioShell> {
   }
 
   void _handleNewServicePlan() {
-    if (_settingsController.settings.autoSaveService && _playlist.items.isNotEmpty) {
+    if (_settingsController.settings.autoSaveService &&
+        _playlist.items.isNotEmpty) {
       _performAutosave();
     }
     final now = DateTime.now();
@@ -274,9 +299,9 @@ class _StudioShellState extends State<StudioShell> {
     _settingsController.updateSettings(
       _settingsController.settings.copyWith(lastActiveServicePlanId: newId),
     );
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Created new service plan')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Created new service plan')));
   }
 
   void _handleSaveServicePlan() {
@@ -325,13 +350,18 @@ class _StudioShellState extends State<StudioShell> {
             decoration: InputDecoration(
               filled: true,
               fillColor: colors.panel,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(6),
+              ),
             ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(),
-              child: Text('Cancel', style: TextStyle(color: colors.textSecondary)),
+              child: Text(
+                'Cancel',
+                style: TextStyle(color: colors.textSecondary),
+              ),
             ),
             ElevatedButton(
               onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
@@ -359,7 +389,9 @@ class _StudioShellState extends State<StudioShell> {
       _playlist.setName(title);
       _activePlanId = newPlan.id;
       _settingsController.updateSettings(
-        _settingsController.settings.copyWith(lastActiveServicePlanId: newPlan.id),
+        _settingsController.settings.copyWith(
+          lastActiveServicePlanId: newPlan.id,
+        ),
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -395,13 +427,18 @@ class _StudioShellState extends State<StudioShell> {
             decoration: InputDecoration(
               filled: true,
               fillColor: colors.panel,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(6),
+              ),
             ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(),
-              child: Text('Cancel', style: TextStyle(color: colors.textSecondary)),
+              child: Text(
+                'Cancel',
+                style: TextStyle(color: colors.textSecondary),
+              ),
             ),
             ElevatedButton(
               onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
@@ -474,6 +511,7 @@ class _StudioShellState extends State<StudioShell> {
       BroadcastTypographySpec(
         fontFamily: _formattingController.fontFamily,
         fontSize: _formattingController.fontSize,
+        outlineThickness: _settingsController.settings.outlineThickness,
         isBold: _formattingController.isBold,
         isItalic: _formattingController.isItalic,
         isStrikethrough: _formattingController.isStrikethrough,
@@ -483,11 +521,30 @@ class _StudioShellState extends State<StudioShell> {
     );
   }
 
+  BackgroundSpec _defaultBroadcastBackground() {
+    final settings = _settingsController.settings;
+    final id = settings.defaultCustomShaderId;
+    return (id == null ? null : widget.repository.getCustomShaderById(id))
+            ?.toBackgroundSpec() ??
+        BackgroundSpec.forShaderPreset(settings.defaultShaderPreset);
+  }
+
   void _onSettingsChanged() {
     final s = _settingsController.settings;
-    final targetBg = BackgroundSpec.forShaderPreset(s.defaultShaderPreset);
-    if (widget.hub.activeBackground.presetIdOrPath != targetBg.presetIdOrPath) {
-      widget.hub.setBackground(targetBg);
+    final active = widget.hub.activeBackground;
+    if (active.customShaderId != s.defaultCustomShaderId ||
+        active.presetIdOrPath != s.defaultShaderPreset) {
+      final targetBg = _defaultBroadcastBackground();
+      if (active.selectionKey != targetBg.selectionKey) {
+        widget.hub.setBackground(targetBg);
+      }
+    }
+    if (_formattingController.fontFamily != s.defaultFontFamily) {
+      _formattingController.setFontFamily(s.defaultFontFamily);
+    } else {
+      widget.hub.setTypography(
+        widget.hub.typography.copyWith(outlineThickness: s.outlineThickness),
+      );
     }
     widget.hub.setEcoMode(_settingsController.isEcoMode);
     widget.hub.setBroadcastLayout(s.broadcastLayout);
@@ -508,6 +565,7 @@ class _StudioShellState extends State<StudioShell> {
       await _settingsController.updateSettings(
         _settingsController.settings.copyWith(
           defaultShaderPreset: background.presetIdOrPath,
+          defaultCustomShaderId: background.customShaderId,
         ),
       );
     }
@@ -539,23 +597,12 @@ class _StudioShellState extends State<StudioShell> {
     return null;
   }
 
-  void _openSettings() {
-    SettingsDialog.show(
-      context: context,
-      settingsController: _settingsController,
-      displayManager: _displayManager,
-      hub: widget.hub,
-      shortcutController: _shortcutController,
-    );
-  }
+  void _openSettings() => _openWorkspace(StudioWorkspace.settings);
 
-  void _openOutputLayoutDesigner() {
-    BroadcastOutputLayoutDialog.show(
-      context: context,
-      hub: widget.hub,
-      settingsController: _settingsController,
-    );
-  }
+  void _openOutputLayoutDesigner() => _openWorkspace(StudioWorkspace.layouts);
+
+  void _openWorkspace(StudioWorkspace workspace) =>
+      setState(() => _workspace = workspace);
 
   void _toggleProjector() {
     ProjectorWindowLauncher.toggle(
@@ -601,6 +648,8 @@ class _StudioShellState extends State<StudioShell> {
 
   @override
   void dispose() {
+    FocusManager.instance.removeEarlyKeyEventHandler(_handleGlobalKey);
+    _toasts.dispose();
     _autosaveTimer?.cancel();
     _playlist.removeListener(_onPlaylistModified);
     _settingsController.removeListener(_onSettingsChanged);
@@ -610,6 +659,28 @@ class _StudioShellState extends State<StudioShell> {
     _shortcutController.dispose();
     _formattingController.dispose();
     super.dispose();
+  }
+
+  void _selectLibraryTab(int index) {
+    if (_selectedLibraryTab == index) return;
+    setState(() => _selectedLibraryTab = index);
+    final query = _searchQuery;
+    if (_searchController.text == query) return;
+    _searchController.value = TextEditingValue(
+      text: query,
+      selection: TextSelection.collapsed(offset: query.length),
+    );
+  }
+
+  void _changeLibrarySearchQuery(String query) {
+    if (_searchQuery == query) return;
+    setState(() {
+      if (_selectedLibraryTab == _bibleTab) {
+        _bibleSearchQuery = query;
+      } else {
+        _otherLibrarySearchQuery = query;
+      }
+    });
   }
 
   void _previewLibraryItem(PlaylistItem item) {
@@ -743,10 +814,6 @@ class _StudioShellState extends State<StudioShell> {
     }
   }
 
-  void _advanceNext() {
-    _stepSlide(1);
-  }
-
   void _updateSlideAtIndex(int slideIndex, ProjectionSlide updatedSlide) {
     if (_standalonePreviewItem != null) {
       final updatedSlides = List<ProjectionSlide>.from(
@@ -764,52 +831,19 @@ class _StudioShellState extends State<StudioShell> {
     }
   }
 
-  void _handleAnnotationCreated(VerseAnnotation annotation) {
-    final slide = _currentSlide;
-    if (slide == null) return;
-
-    final updatedAnnotations = threadFormattingOnRange(
-      annotations: slide.annotations,
-      startOffset: annotation.startOffset,
-      endOffset: annotation.endOffset,
-      addTypes: annotation.types,
-      setTextColorArgb: annotation.customTextColorArgb,
-      setHighlightColorArgb: annotation.customHighlightColorArgb,
-    );
-
-    final updatedSlide = slide.copyWith(annotations: updatedAnnotations);
-    _updateSlideAtIndex(_activeSlideIndex, updatedSlide);
-    widget.hub.projectSlide(updatedSlide);
-    _formattingController.updateActiveSlideAnnotations(updatedAnnotations);
-    setState(() {});
-  }
-
   void _handleAnnotationsUpdated(List<VerseAnnotation> annotations) {
-    final slide = _currentSlide;
-    if (slide == null) return;
-
+    final index =
+        _formattingController.selectionSlideIndex ?? _activeSlideIndex;
+    final item = _currentPlaylistItem;
+    if (item == null || index < 0 || index >= item.slides.length) return;
+    final slide = item.slides[index];
     final updatedSlide = slide.copyWith(annotations: annotations);
-    _updateSlideAtIndex(_activeSlideIndex, updatedSlide);
-    widget.hub.projectSlide(updatedSlide);
+    _updateSlideAtIndex(index, updatedSlide);
+    if (widget.hub.liveSlide.id == slide.id) {
+      widget.hub.replaceLiveAnnotations(annotations);
+    }
     _formattingController.updateActiveSlideAnnotations(annotations);
     setState(() {});
-  }
-
-  void _handleClearSelectionFormatting() {
-    final slide = _currentSlide;
-    if (slide == null) return;
-
-    if (_formattingController.hasActiveSelection) {
-      final updated = _formattingController.clearSelectionFormatting();
-      if (updated != null) {
-        final updatedSlide = slide.copyWith(annotations: updated);
-        _updateSlideAtIndex(_activeSlideIndex, updatedSlide);
-        widget.hub.projectSlide(updatedSlide);
-        setState(() {});
-      }
-    } else {
-      _clearAnnotations();
-    }
   }
 
   void _toggleFormatEmphasis(EmphasisType type) {
@@ -827,23 +861,24 @@ class _StudioShellState extends State<StudioShell> {
     }
   }
 
-  static const _highlightPalette = [
-    StudioColors.highlightGoldArgb, // Yellow / Gold
-    StudioColors.highlightLimeArgb, // Green / Lime
-    StudioColors.highlightBlueArgb, // Cyan / Blue
-    0xD9E91E63, // Magenta
-  ];
-
   void _applyHighlightColor(int colorIndex) {
-    if (colorIndex < 1 || colorIndex > _highlightPalette.length) return;
-    final colorArgb = _highlightPalette[colorIndex - 1];
-    if (_formattingController.hasActiveSelection) {
-      final updated =
-          _formattingController.setHighlightColorForSelection(colorArgb);
-      if (updated != null) {
-        _handleAnnotationsUpdated(updated);
-      }
-    }
+    if (!_formattingController.hasActiveSelection) return;
+    final updated = switch (colorIndex) {
+      1 => _formattingController.setHighlightColorForSelection(
+        StudioColors.highlightGoldArgb,
+      ),
+      2 => _formattingController.setTextColorForSelection(
+        StudioColors.textGoldArgb,
+      ),
+      3 => _formattingController.setTextColorForSelection(
+        StudioColors.textCyanArgb,
+      ),
+      4 => _formattingController.toggleEmphasisForSelection(
+        EmphasisType.spotlightDim,
+      ),
+      _ => null,
+    };
+    if (updated != null) _handleAnnotationsUpdated(updated);
   }
 
   void _togglePastorSpotlight() {
@@ -952,8 +987,10 @@ class _StudioShellState extends State<StudioShell> {
         } else {
           final slide = _currentSlide;
           if (slide != null) {
-            final nextSlide =
-                _computeNextSlide(_activeItemIndex, _activeSlideIndex);
+            final nextSlide = _computeNextSlide(
+              _activeItemIndex,
+              _activeSlideIndex,
+            );
             widget.hub.projectSlide(slide, nextSlide: nextSlide);
           }
         }
@@ -962,10 +999,10 @@ class _StudioShellState extends State<StudioShell> {
       // Workspace & Search
       case StudioAction.globalSearch:
         setState(() {
-          _activeRailIndex = 0;
-          _selectedLibraryTab = 0;
+          _workspace = StudioWorkspace.live;
         });
-        _searchFocusNode.requestFocus();
+        _selectLibraryTab(0);
+        _focusLibrarySearch();
         _searchController.selection = TextSelection(
           baseOffset: 0,
           extentOffset: _searchController.text.length,
@@ -983,25 +1020,6 @@ class _StudioShellState extends State<StudioShell> {
     }
   }
 
-  void _clearAnnotations() {
-    final slide = _currentSlide;
-    if (slide == null) return;
-    final updatedSlide = slide.copyWith(annotations: const []);
-    _updateSlideAtIndex(_activeSlideIndex, updatedSlide);
-    widget.hub.projectSlide(updatedSlide);
-    _formattingController.updateActiveSlideAnnotations(const []);
-    _formattingController.clearSelection();
-    setState(() {});
-  }
-
-  void _resetSlideFormatting() {
-    _formattingController.setFontFamily('Cormorant Garamond');
-    _formattingController.setFontSize(32.0);
-    _formattingController.setTextAlign(TextAlign.center);
-    _formattingController.setCustomTextColor(null);
-    _clearAnnotations();
-  }
-
   void _showImportDialog() {
     ImportArchiveDialog.show(
       context: context,
@@ -1016,6 +1034,8 @@ class _StudioShellState extends State<StudioShell> {
       context: context,
       bibleService: _bibleService,
       repository: widget.repository,
+      settings: _settingsController,
+      hub: widget.hub,
     ).then((_) {
       if (mounted) {
         setState(() {});
@@ -1029,10 +1049,7 @@ class _StudioShellState extends State<StudioShell> {
       barrierDismissible: true,
       builder: (context) => ShaderBuilderDialog(
         initialShader: shader,
-        onSave: (saved) {
-          widget.repository.saveCustomShader(saved);
-          setState(() {});
-        },
+        savedShaders: widget.repository.getAllCustomShaders(),
         onTakeLive: (liveShader) {
           widget.repository.saveCustomShader(liveShader);
           _selectBroadcastBackground(liveShader.toBackgroundSpec());
@@ -1048,40 +1065,19 @@ class _StudioShellState extends State<StudioShell> {
   }
 
   void _showCreateCustomSlideDialog({String? presentationId}) {
-    PresentationDeck? initialDeck;
-    if (presentationId != null) {
-      initialDeck = widget.repository.loadPresentation(presentationId);
-    }
-
-    SlideStudioModal.show(
-      context: context,
-      repository: widget.repository,
-      bibleService: widget.repository.bibleService,
-      initialDeck: initialDeck,
-      onSaveToService: (item) {
-        _playlist.addItem(item);
-        final newIdx = _playlist.items.length - 1;
-        _selectPlaylistItem(newIdx);
-        final colors = context.studioColors;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Added "${item.title}" to Service Plan'),
-            duration: const Duration(milliseconds: 1500),
-            backgroundColor: colors.deepGreen,
-          ),
-        );
-      },
-    ).then((_) {
-      if (mounted) {
-        setState(() {});
-      }
+    setState(() {
+      _editorDeck = presentationId == null
+          ? null
+          : widget.repository.loadPresentation(presentationId);
+      _editorSession++;
+      _workspace = StudioWorkspace.slides;
     });
   }
 
   void _handleShareNetworkUrls() {
     final port = _settingsController.settings.broadcastPort;
     final urlSummary =
-        'Stage Monitor: http://localhost:$port/stage | OBS Overlay: http://localhost:$port/obs';
+        'Stage Monitor: http://localhost:$port/stage | OBS Overlay: http://localhost:$port/overlay';
     Clipboard.setData(ClipboardData(text: urlSummary));
     final colors = context.studioColors;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -1111,531 +1107,940 @@ class _StudioShellState extends State<StudioShell> {
     );
   }
 
+  void _addItemToPlan(PlaylistItem item) {
+    final wasEmpty = _playlist.items.isEmpty;
+    _playlist.addItem(item);
+    if (wasEmpty && _standalonePreviewItem == null) _selectPlaylistItem(0);
+    _toast('Added "${item.title}" to Service Plan');
+  }
+
+  void _toast(String message) {
+    _toasts.show(message);
+  }
+
+  void _cueSelected() {
+    final slide = _currentSlide;
+    if (slide == null) return;
+    widget.hub.projectSlide(slide);
+    widget.hub.setNextSlide(
+      _computeNextSlide(_activeItemIndex, _activeSlideIndex),
+    );
+  }
+
+  void _deletePlanItem(int index) {
+    if (index < 0 || index >= _playlist.items.length) return;
+    setState(() {
+      _playlist.removeItem(index);
+      if (_playlist.items.isEmpty) {
+        _activeItemIndex = -1;
+        _activeSlideIndex = 0;
+      } else if (index == _activeItemIndex) {
+        _activeItemIndex = index.clamp(0, _playlist.items.length - 1);
+        _activeSlideIndex = 0;
+      } else if (index < _activeItemIndex) {
+        _activeItemIndex--;
+      }
+    });
+  }
+
+  KeyEventResult _handleGlobalKey(KeyEvent event) {
+    if (event is! KeyDownEvent || _recordingSettingsShortcut) {
+      return KeyEventResult.ignored;
+    }
+    final keyboard = HardwareKeyboard.instance;
+    if (!ShortcutBinding.opensQuickJump(
+      event.logicalKey,
+      control: keyboard.isControlPressed,
+      meta: keyboard.isMetaPressed,
+      alt: keyboard.isAltPressed,
+    )) {
+      return KeyEventResult.ignored;
+    }
+    final route = ModalRoute.of(context);
+    if (_quickJumpOpen || route?.isCurrent == false) {
+      return KeyEventResult.ignored;
+    }
+    _openQuickJump();
+    return KeyEventResult.handled;
+  }
+
+  Future<void> _openQuickJump() async {
+    if (_quickJumpOpen) return;
+    _quickJumpOpen = true;
+    final focus = FocusManager.instance.primaryFocus;
+    try {
+      final command = await showDialog<StudioCommand>(
+        context: context,
+        builder: (_) => CommandPaletteDialog(search: _commands),
+      );
+      if (!mounted) return;
+      if (focus?.context != null) focus!.requestFocus();
+      command?.run();
+    } finally {
+      _quickJumpOpen = false;
+    }
+  }
+
+  List<StudioCommand> _commands(String query) {
+    final input = query.trim().toLowerCase();
+    final commands = <StudioCommand>[
+      for (final workspace in StudioWorkspace.values)
+        StudioCommand(
+          workspace.label,
+          'Workspaces',
+          () => _openWorkspace(workspace),
+        ),
+      for (final action in const [
+        StudioAction.blackout,
+        StudioAction.clearText,
+        StudioAction.freeze,
+        StudioAction.logo,
+        StudioAction.toggleProjector,
+        StudioAction.toggleNdi,
+      ])
+        StudioCommand(
+          action.label,
+          'Broadcast Actions',
+          () => _handleStudioAction(StudioActionIntent(action)),
+        ),
+      StudioCommand(
+        'Rename Service Plan',
+        'Service Plans',
+        _handleRenameServicePlan,
+      ),
+      StudioCommand(
+        'Projector Preview',
+        'Broadcast Actions',
+        _openProjectorPreview,
+      ),
+      StudioCommand(
+        'Copy network URLs',
+        'Broadcast Actions',
+        _handleShareNetworkUrls,
+      ),
+      StudioCommand(
+        'Collapse or expand rail',
+        'Broadcast Actions',
+        _toggleRail,
+      ),
+      for (final mode in const ['dark', 'light', 'system'])
+        StudioCommand(
+          '${mode[0].toUpperCase()}${mode.substring(1)} Theme',
+          'Broadcast Actions',
+          () => _settingsController.setThemeMode(mode),
+        ),
+      for (final background in const [
+        BackgroundSpec.shaderAurora,
+        BackgroundSpec.shaderWarmBokeh,
+        BackgroundSpec.shaderLightRays,
+        BackgroundSpec.shaderDeepOcean,
+        BackgroundSpec.shaderParticles,
+      ])
+        StudioCommand(
+          ShaderPreset.fromId(background.presetIdOrPath).displayName,
+          'Live Backdrops',
+          () => _selectBroadcastBackground(background),
+        ),
+      for (final shader in widget.repository.getAllCustomShaders())
+        StudioCommand(
+          shader.name,
+          'Live Backdrops',
+          () => _selectBroadcastBackground(shader.toBackgroundSpec()),
+        ),
+    ];
+    if (input.isEmpty) {
+      return [
+        StudioCommand(
+          'Browse Scripture & Hymns',
+          'Scripture & Hymns',
+          _focusLibrarySearch,
+        ),
+        ...commands,
+      ];
+    }
+    return [
+      for (final verse in SmartSearchParser.executeSearch(
+        rawQuery: input,
+        bibleService: _bibleService,
+        repository: widget.repository,
+      ).bibleVerses.take(6))
+        StudioCommand(
+          '${verse.reference} · ${verse.translationAbbrev}',
+          'Scripture',
+          () {
+            _bibleSearchQuery = verse.reference;
+            if (_selectedLibraryTab == _bibleTab) {
+              _searchController.text = _bibleSearchQuery;
+            }
+            _cueCommandItem(PlaylistItem.fromVerse(verse));
+          },
+        ),
+      for (final song in widget.repository.searchSongs(input).take(6))
+        StudioCommand(
+          song.title,
+          'Songs',
+          () => _cueCommandItem(PlaylistItem.fromSong(song)),
+        ),
+      for (final deck
+          in widget.repository.listPresentations(query: input).take(6))
+        StudioCommand(deck.title, 'Slide Decks', () {
+          final item = widget.repository.loadPresentation(deck.id);
+          if (item != null) _cueCommandItem(item.toPlaylistItem());
+        }),
+      ...commands.where(
+        (command) =>
+            '${command.title} ${command.group}'.toLowerCase().contains(input),
+      ),
+    ].take(18).toList();
+  }
+
+  void _cueCommandItem(PlaylistItem item) {
+    _openWorkspace(StudioWorkspace.live);
+    _previewLibraryItem(item);
+    _cueSelected();
+  }
+
+  void _focusLibrarySearch() {
+    _openWorkspace(StudioWorkspace.live);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _searchFocusNode.requestFocus();
+    });
+  }
+
+  void _toggleRail() => setState(() => _railCollapsed = !_railCollapsed);
+
+  static const _layoutPresets = OutputLayoutEditor.presets;
+
+  void _applyProgramLayout(OutputLayoutConfig? layout) {
+    if (layout == null) return;
+    widget.hub.setBroadcastLayout(layout);
+    _settingsController.setBroadcastLayout(layout);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final currentItem = _currentPlaylistItem;
-    final currentSlide = _currentSlide;
-    final totalSlides = currentItem?.slides.length ?? 0;
-
     return ListenableBuilder(
-      listenable: _shortcutController,
-      builder: (context, _) {
-        return Shortcuts(
-          shortcuts: _shortcutController.buildShortcutsMap(),
-          child: Actions(
-            actions: <Type, Action<Intent>>{
-              StudioActionIntent: FocusSafeStudioAction(
-                onInvokeAction: _handleStudioAction,
-              ),
-            },
-            child: Focus(
-              autofocus: true,
-              child: ListenableBuilder(
-            listenable: Listenable.merge([
-              widget.hub,
-              _displayManager,
-              _settingsController,
-              _playlist,
-            ]),
-            builder: (context, _) {
-              final colors = context.studioColors;
-              return Scaffold(
-                backgroundColor: colors.background,
-                body: Stack(
-                  children: [
-                    SafeArea(
-                      child: Column(
-                        children: [
-                          // Top Header Bar
-                          TopHeaderBar(
-                            serviceTitle: _playlist.name,
-                            isBroadcasting: widget.hub.ndiOutputEnabled,
-                            isProjectorLive: _displayManager.isProjectorLive,
-                            projectorDisplayName:
-                                _displayManager.targetProjectorDisplay?.name,
-                            prevShortcutHint: _shortcutController
-                                .getShortcutHint(StudioAction.previousSlide),
-                            nextShortcutHint: _shortcutController
-                                .getShortcutHint(StudioAction.nextSlide),
-                            projectorShortcutHint: _shortcutController
-                                .getShortcutHint(StudioAction.toggleProjector),
-                            onToggleProjector: _toggleProjector,
-                            onOpenProjectorPreview: _openProjectorPreview,
-                            onToggleBroadcast: _toggleNdiStream,
-                            onImportVpc: _showImportDialog,
-                            onStepPrevious: () => _stepSlide(-1),
-                            onStepNext: () => _stepSlide(1),
-                            onShare: _handleShareNetworkUrls,
-                            onServiceTitleTapped: _showServicePlanManagerDialog,
-                            onNewPlan: _handleNewServicePlan,
-                            onOpenPlanManager: _showServicePlanManagerDialog,
-                            onSavePlan: _handleSaveServicePlan,
-                            onSavePlanAs: _handleSavePlanAs,
-                            onRenamePlan: _handleRenameServicePlan,
-                            onSelectRecentPlan: _handleSelectRecentPlan,
-                            recentPlans: widget.repository.listServicePlans(),
-                            onMenuSelected: (menu) {
-                              if (menu == 'File') {
-                                _showServicePlanManagerDialog();
-                              } else if (menu == 'Edit' || menu == 'Tools') {
-                                _openSettings();
-                              } else if (menu == 'View') {
-                                _openProjectorPreview();
-                              } else if (menu == 'Present') {
-                                _toggleProjector();
-                              } else if (menu == 'Help') {
-                                _showManageBiblesDialog();
-                              }
-                            },
-                          ),
-
-                          // Studio Workspace Rack
-                          Expanded(
-                            child: Row(
-                              children: [
-                                // Left Navigation Rail (68px)
-                                LeftNavigationRail(
-                                  selectedIndex: _activeRailIndex,
-                                  onDestinationSelected: (idx) {
-                                    if (idx == 3) {
-                                      _openSettings();
-                                      return;
-                                    }
-                                    setState(() {
-                                      _activeRailIndex = idx;
-                                      if (idx == 0) {
-                                        _selectedLibraryTab = 0;
-                                      }
-                                    });
-                                  },
-                                  onSettingsPressed: _openSettings,
-                                ),
-
-                                if (_activeRailIndex == 2)
-                                  Expanded(
-                                    child: MediaManagerView(
-                                      hub: widget.hub,
-                                      repository: widget.repository,
-                                      mediaService: _mediaStorageService,
-                                      onAddItemToService: (item) {
-                                        final wasEmpty = _playlist.items.isEmpty;
-                                        _playlist.addItem(item);
-                                        if (wasEmpty &&
-                                            _standalonePreviewItem == null) {
-                                          _selectPlaylistItem(0);
-                                        } else {
-                                          setState(() {});
-                                        }
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          SnackBar(
-                                            content: Text(
-                                              'Added "${item.title}" to Service Plan',
-                                            ),
-                                            duration: const Duration(
-                                              milliseconds: 1500,
-                                            ),
-                                            backgroundColor: colors.deepGreen,
-                                          ),
-                                        );
-                                      },
-                                      onOpenShaderStudio: _showShaderStudioDialog,
-                                      onBackToService: () =>
-                                          setState(() => _activeRailIndex = 0),
-                                    ),
-                                  )
-                                else ...[
-                                  // Column 1: Content Library (280px)
-                                  ContentLibraryPanel(
-                                    repository: widget.repository,
-                                    bibleService: _bibleService,
-                                    selectedTabIndex: _selectedLibraryTab,
-                                    searchQuery: _searchQuery,
-                                    searchController: _searchController,
-                                    searchFocusNode: _searchFocusNode,
-                                    searchShortcutHint: _shortcutController
-                                        .getShortcutHint(StudioAction.globalSearch),
-                                    onTabSelected: (idx) {
-                                      setState(() => _selectedLibraryTab = idx);
-                                    },
-                                    onSearchQueryChanged: (query) {
-                                      setState(() => _searchQuery = query);
-                                    },
-                                    onClearSearch: () {
-                                      setState(() => _searchQuery = '');
-                                    },
-                                    onPreviewItem: _previewLibraryItem,
-                                    onAddItemToService: (item) {
-                                      final wasEmpty = _playlist.items.isEmpty;
-                                      _playlist.addItem(item);
-                                      if (wasEmpty &&
-                                          _standalonePreviewItem == null) {
-                                        _selectPlaylistItem(0);
-                                      } else {
-                                        setState(() {});
-                                      }
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(
-                                          content: Text(
-                                            'Added "${item.title}" to Service Plan',
-                                          ),
-                                          duration: const Duration(
-                                            milliseconds: 1500,
-                                          ),
-                                          backgroundColor: colors.deepGreen,
-                                        ),
-                                      );
-                                    },
-                                    onImportPressed: _showImportDialog,
-                                    onManageBiblesPressed:
-                                        _showManageBiblesDialog,
-                                    onOpenSlideStudio: ({presentationId}) =>
-                                        _showCreateCustomSlideDialog(
-                                      presentationId: presentationId,
-                                    ),
+      listenable: Listenable.merge([
+        _shortcutController,
+        widget.hub,
+        _displayManager,
+        _settingsController,
+        _playlist,
+        _bibleService,
+      ]),
+      builder: (context, _) => Shortcuts(
+        shortcuts: {
+          const SingleActivator(LogicalKeyboardKey.escape):
+              const _ClearCueEmphasisIntent(),
+          ..._shortcutController.buildShortcutsMap(),
+        },
+        child: Actions(
+          actions: {
+            StudioActionIntent: FocusSafeStudioAction(
+              onInvokeAction: _handleStudioAction,
+            ),
+            _ClearCueEmphasisIntent: CallbackAction<_ClearCueEmphasisIntent>(
+              onInvoke: (_) {
+                if (_formattingController.hasActiveSelection &&
+                    !FocusSafeStudioAction.isTextInputFocused()) {
+                  _handleAnnotationsUpdated(const []);
+                }
+                return null;
+              },
+            ),
+          },
+          child: Focus(
+            autofocus: true,
+            child: Scaffold(
+              backgroundColor: context.studioPalette.page,
+              body: StudioToastOverlay(
+                controller: _toasts,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final compact = constraints.maxWidth <= 1200;
+                    final narrow = constraints.maxWidth <= 1024;
+                    return Stack(
+                      children: [
+                        SafeArea(
+                          child: Column(
+                            children: [
+                              _buildBroadcastHeader(context, compact),
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(
+                                    StudioSpacing.bayGap,
                                   ),
-
-                                // Right Working Area: Top Elevated Preview Monitor + Dual Sub-Columns Below
-                                Expanded(
-                                  child: Column(
+                                  child: Row(
                                     children: [
-                                      // Top Elevated Preview Monitor & Controls Deck (~224px)
-                                      Container(
-                                        decoration: BoxDecoration(
-                                          color: colors.isDark
-                                              ? colors.panel
-                                              : colors.card,
-                                          border: Border(
-                                            bottom: BorderSide(
-                                              color: colors.border,
-                                            ),
-                                          ),
-                                        ),
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 14,
-                                          vertical: 10,
-                                        ),
-                                        height: 234,
-                                        child: Row(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.stretch,
-                                          children: [
-                                            // 16:9 Presentation Output Monitor
-                                            Expanded(
-                                              child: Align(
-                                                alignment: Alignment.centerLeft,
-                                                child: AspectRatio(
-                                                  aspectRatio: 16 / 9,
-                                                  child: SanctuaryPreviewCanvas(
-                                                    slide: currentSlide,
-                                                    activeBackground: widget
-                                                        .hub
-                                                        .activeBackground,
-                                                    currentSlideIndex:
-                                                        _activeSlideIndex,
-                                                    totalSlideCount:
-                                                        totalSlides,
-                                                    isBlanked:
-                                                        widget
-                                                            .hub
-                                                            .displayState ==
-                                                        ScreenDisplayState
-                                                            .blackScreen,
-                                                    isEcoMode:
-                                                        _settingsController
-                                                            .isEcoMode,
-                                                    controller:
-                                                        _formattingController,
-                                                    layoutConfig:
-                                                        widget.hub.broadcastLayout,
-                                                    onClearAnnotations:
-                                                        _clearAnnotations,
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                            const SizedBox(width: 14),
-
-                                            // Playback Actions & Up Next Cue Drawer (350px)
-                                            SizedBox(
-                                              width: 350,
-                                              child: Column(
-                                                mainAxisAlignment:
-                                                    MainAxisAlignment
-                                                        .spaceBetween,
-                                                children: [
-                                                  PlaybackControlBar(
-                                                    currentSlideIndex:
-                                                        _activeSlideIndex,
-                                                    totalSlides: totalSlides,
-                                                    isBlanked:
-                                                        widget
-                                                            .hub
-                                                            .displayState ==
-                                                        ScreenDisplayState
-                                                            .blackScreen,
-                                                    onPresent: () {
-                                                      final slide =
-                                                          _currentSlide;
-                                                      if (slide != null) {
-                                                        final nextSlide =
-                                                            _computeNextSlide(
-                                                              _activeItemIndex,
-                                                              _activeSlideIndex,
-                                                            );
-                                                        widget.hub.projectSlide(
-                                                          slide,
-                                                          nextSlide: nextSlide,
-                                                        );
-                                                        ScaffoldMessenger.of(
-                                                          context,
-                                                        ).showSnackBar(
-                                                          SnackBar(
-                                                            content: const Text(
-                                                              'Slide taken LIVE on output',
-                                                            ),
-                                                            duration:
-                                                                const Duration(
-                                                                  milliseconds:
-                                                                      1500,
-                                                                ),
-                                                            backgroundColor:
-                                                                colors
-                                                                    .deepGreen,
-                                                          ),
-                                                        );
-                                                      }
-                                                    },
-                                                    onToggleBlank: () {
-                                                      final isBlanked =
-                                                          widget
-                                                              .hub
-                                                              .displayState ==
-                                                          ScreenDisplayState
-                                                              .blackScreen;
-                                                      widget.hub.setDisplayState(
-                                                        isBlanked
-                                                            ? ScreenDisplayState
-                                                                  .displayed
-                                                            : ScreenDisplayState
-                                                                  .blackScreen,
-                                                      );
-                                                      setState(() {});
-                                                    },
-                                                    onClear:
-                                                        _handleClearSelectionFormatting,
-                                                    onStepPrevious: () =>
-                                                        _stepSlide(-1),
-                                                    onStepNext: () =>
-                                                        _stepSlide(1),
-                                                    presentShortcutHint:
-                                                        _shortcutController
-                                                            .getShortcutHint(
-                                                              StudioAction
-                                                                  .presentLive,
-                                                            ),
-                                                    blankShortcutHint:
-                                                        _shortcutController
-                                                            .getShortcutHint(
-                                                              StudioAction
-                                                                  .blackout,
-                                                            ),
-                                                    clearShortcutHint:
-                                                        _shortcutController
-                                                            .getShortcutHint(
-                                                              StudioAction
-                                                                  .clearText,
-                                                            ),
-                                                  ),
-                                                  UpNextCueDrawer(
-                                                    currentItem: currentItem,
-                                                    activeSlideIndex:
-                                                        _activeSlideIndex,
-                                                    onAdvanceNext: _advanceNext,
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ],
-                                        ),
+                                      StudioWorkspaceRail(
+                                        value: _workspace,
+                                        compact: compact,
+                                        collapsed: _railCollapsed,
+                                        onSelect: _openWorkspace,
+                                        onToggle: _toggleRail,
                                       ),
-
-                                      // Dual Columns Below Preview: Service Plan + Sanctuary Display
+                                      const SizedBox(
+                                        width: StudioSpacing.bayGap,
+                                      ),
                                       Expanded(
-                                        child: Row(
-                                          children: [
-                                            // Sub-Column 1: Run of Show / Service Plan (330px)
-                                            RunOfShowPanel(
-                                              warningItemIndices: _warningItemIndices,
-                                              onNewPlan: _handleNewServicePlan,
-                                              onOpenPlanManager: _showServicePlanManagerDialog,
-                                              onSavePlan: _handleSaveServicePlan,
-                                              onSavePlanAs: _handleSavePlanAs,
-                                              playlist: _playlist,
-                                              activeItemIndex: _activeItemIndex,
-                                              onItemSelected:
-                                                  _selectPlaylistItem,
-                                              onAddItemPressed:
-                                                  _showCreateCustomSlideDialog,
-                                              onClearServicePressed:
-                                                  _handleClearServicePlan,
-                                              onItemDeleted: (index) {
-                                                if (index >= 0 &&
-                                                    index <
-                                                        _playlist
-                                                            .items
-                                                            .length) {
-                                                  _playlist.removeItem(index);
-                                                  if (_playlist.items.isEmpty) {
-                                                    _activeItemIndex = -1;
-                                                    _activeSlideIndex = 0;
-                                                    widget.hub.projectSlide(
-                                                      const ProjectionSlide(
-                                                        id: 'standby',
-                                                        category: SlideCategory
-                                                            .custom,
-                                                        header: '',
-                                                        body: '',
-                                                        footer: '',
-                                                      ),
-                                                    );
-                                                  } else if (_activeItemIndex >=
-                                                      _playlist.items.length) {
-                                                    _activeItemIndex =
-                                                        _playlist.items.length -
-                                                        1;
-                                                    _activeSlideIndex = 0;
-                                                  }
-                                                  setState(() {});
-                                                }
-                                              },
-                                            ),
-
-                                            // Sub-Column 2: Sanctuary Display / Slide Workspace (Flex-1)
-                                            Expanded(
-                                              child: Container(
-                                                color: colors.background,
-                                                child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    // Workspace Header (Output 1 title, Stage/Slides toggle, Subheader & Toolbar)
-                                                    WorkspaceHeader(
-                                                      viewMode: _viewMode,
-                                                      onViewModeChanged:
-                                                          (mode) => setState(
-                                                            () => _viewMode =
-                                                                mode,
-                                                          ),
-                                                      controller:
-                                                          _formattingController,
-                                                      onResetSlideFormatting:
-                                                          _resetSlideFormatting,
-                                                      onAnnotationCreated:
-                                                          _handleAnnotationCreated,
-                                                      onAnnotationsUpdated:
-                                                          _handleAnnotationsUpdated,
-                                                      onClearSelectionFormatting:
-                                                          _handleClearSelectionFormatting,
-                                                      onSettingsPressed:
-                                                          _openSettings,
-                                                      onConfigureOutputLayout:
-                                                          _openOutputLayoutDesigner,
-                                                      currentItemTitle:
-                                                          currentItem?.title,
-                                                      currentItemSubtitle:
-                                                          currentItem?.subtitle,
-                                                      totalSlides: totalSlides,
-                                                      isStandalonePreview:
-                                                          _standalonePreviewItem !=
-                                                          null,
-                                                      onAddToServicePlan:
-                                                          _standalonePreviewItem !=
-                                                              null
-                                                          ? _addCurrentPreviewItemToService
-                                                          : null,
-                                                      isNdiActive: widget
-                                                          .hub
-                                                          .ndiOutputEnabled,
-                                                      onToggleNdi:
-                                                          _toggleNdiStream,
-                                                    ),
-
-                                                    // Scrollable Slide Sequence Cards or First-Run Empty State
-                                                    Expanded(
-                                                      child:
-                                                          currentItem != null &&
-                                                              currentItem
-                                                                  .slides
-                                                                  .isNotEmpty
-                                                          ? ListView(
-                                                              padding:
-                                                                  const EdgeInsets.symmetric(
-                                                                    horizontal:
-                                                                        20,
-                                                                    vertical:
-                                                                        14,
-                                                                  ),
-                                                              children: [
-                                                                SlideSequenceList(
-                                                                  slides:
-                                                                      currentItem
-                                                                          .slides,
-                                                                  activeSlideIndex:
-                                                                      _activeSlideIndex,
-                                                                  controller:
-                                                                      _formattingController,
-                                                                  onSlideSelected:
-                                                                      _selectSlide,
-                                                                ),
-                                                              ],
-                                                            )
-                                                          : EmptyWorkspaceState(
-                                                              songCount: widget
-                                                                  .repository
-                                                                  .database
-                                                                  .songCount,
-                                                              installedBiblesCount:
-                                                                  _bibleService
-                                                                      .installedVersions
-                                                                      .length,
-                                                              onImportSongbook:
-                                                                  _showImportDialog,
-                                                              onManageBibles:
-                                                                  _showManageBiblesDialog,
-                                                              onCreateCustomSlide:
-                                                                  _showCreateCustomSlideDialog,
-                                                            ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
+                                        child: _buildWorkspace(context, narrow),
                                       ),
                                     ],
                                   ),
                                 ),
-                              ],
+                              ),
+                              StatusTelemetryBar(
+                                hub: widget.hub,
+                                projectorActive:
+                                    _displayManager.isProjectorLive,
+                              ),
                             ],
                           ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    NdiFrameCapturer(
-                      hub: widget.hub,
-                      sender: widget.hub.ndiSender,
-                    ),
-                  ],
+                        ),
+                        NdiFrameCapturer(
+                          hub: widget.hub,
+                          sender: widget.hub.ndiSender,
+                        ),
+                      ],
+                    );
+                  },
                 ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBroadcastHeader(BuildContext context, bool compact) {
+    final palette = context.studioPalette;
+    final hub = widget.hub;
+    final plans = widget.repository.listServicePlans();
+    final selected = plans.any((plan) => plan.id == _activePlanId)
+        ? _activePlanId
+        : null;
+    final zones = [
+      Wrap(
+        spacing: StudioSpacing.sm,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          const ZestageBrandMark(),
+          Text('Zestage', style: Theme.of(context).textTheme.titleMedium),
+          if (!compact)
+            Text(
+              'STUDIO',
+              style: StudioTypography.telemetry.copyWith(color: palette.accent),
+            ),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 164),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                isExpanded: true,
+                isDense: true,
+                value: selected,
+                hint: Text(
+                  _playlist.name,
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 1,
+                ),
+                items: [
+                  for (final plan in plans)
+                    DropdownMenuItem(
+                      value: plan.id,
+                      child: Text(plan.title, overflow: TextOverflow.ellipsis),
+                    ),
+                ],
+                onChanged: (value) {
+                  if (value != null) _handleSelectRecentPlan(value);
+                },
+              ),
+            ),
+          ),
+          StudioButton(
+            label: 'Plans',
+            icon: Icons.folder_outlined,
+            dense: true,
+            onPressed: _showServicePlanManagerDialog,
+          ),
+          StudioButton(
+            label: compact ? null : 'Quick Jump',
+            tooltip: 'Quick Jump',
+            icon: Icons.search,
+            dense: true,
+            shortcutHint: 'Ctrl+K',
+            onPressed: _openQuickJump,
+          ),
+        ],
+      ),
+      Wrap(
+        spacing: StudioSpacing.xs,
+        children: [
+          _HeaderSwitch(
+            label: 'Projector',
+            active: _displayManager.isProjectorLive,
+            activeColor: palette.live,
+            onPressed: _toggleProjector,
+          ),
+          _HeaderSwitch(
+            label: 'NDI',
+            active: hub.ndiOutputEnabled,
+            activeColor: palette.telemetry,
+            onPressed: _toggleNdiStream,
+          ),
+          _HeaderSwitch(
+            label: 'OBS :${_settingsController.settings.broadcastPort}',
+            active: hub.obsServerEnabled,
+            activeColor: palette.telemetry,
+            onPressed: () => hub.toggleObsServer(
+              port: _settingsController.settings.broadcastPort,
+            ),
+          ),
+        ],
+      ),
+      Wrap(
+        spacing: StudioSpacing.xs,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          for (final (mode, action, label) in const [
+            (ScreenDisplayState.blackScreen, StudioAction.blackout, 'Blackout'),
+            (ScreenDisplayState.textCleared, StudioAction.clearText, 'Clear'),
+            (ScreenDisplayState.frozen, StudioAction.freeze, 'Freeze'),
+            (ScreenDisplayState.logoScreen, StudioAction.logo, 'Logo'),
+          ])
+            Semantics(
+              toggled: hub.isPanicActive(mode),
+              child: StudioButton(
+                key: ValueKey('panic-${action.name}'),
+                label: label,
+                dense: true,
+                shortcutHint: compact
+                    ? null
+                    : _shortcutController.getShortcutHint(action),
+                variant: !hub.isPanicActive(mode)
+                    ? StudioButtonVariant.ghost
+                    : mode == ScreenDisplayState.frozen
+                    ? StudioButtonVariant.primary
+                    : StudioButtonVariant.danger,
+                onPressed: () =>
+                    _handleStudioAction(StudioActionIntent(action)),
+              ),
+            ),
+          StudioThemeSelector(
+            value: _settingsController.settings.themeMode,
+            onChanged: _settingsController.setThemeMode,
+          ),
+        ],
+      ),
+    ];
+    return Material(
+      color: palette.panel,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minHeight: 56,
+          minWidth: double.infinity,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: StudioSpacing.md,
+            vertical: StudioSpacing.sm,
+          ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth <= 1000) {
+                return Wrap(
+                  spacing: StudioSpacing.md,
+                  runSpacing: StudioSpacing.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: zones,
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(flex: 43, child: zones[0]),
+                  Expanded(flex: 23, child: Center(child: zones[1])),
+                  Expanded(
+                    flex: 34,
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: zones[2],
+                    ),
+                  ),
+                ],
               );
             },
           ),
         ),
       ),
     );
-  },
-);
+  }
+
+  Widget _buildWorkspace(BuildContext context, bool narrow) =>
+      switch (_workspace) {
+        StudioWorkspace.live => _buildLiveStudio(context, narrow),
+        StudioWorkspace.stage => StageMonitorWorkspace(
+          hub: widget.hub,
+          port: _settingsController.settings.broadcastPort,
+          step: _stepSlide,
+        ),
+        StudioWorkspace.slides => FloatingBayContainer(
+          padding: EdgeInsets.zero,
+          child: SlideStudioModal(
+            key: ValueKey(_editorSession),
+            embedded: true,
+            repository: widget.repository,
+            bibleService: _bibleService,
+            initialDeck: _editorDeck,
+            onSaveToService: _addItemToPlan,
+            onCueLive: (slide) => widget.hub.projectSlide(slide),
+            onLiveEdit: widget.hub.updateLiveSlide,
+          ),
+        ),
+        StudioWorkspace.layouts => FloatingBayContainer(
+          title: 'Output Layouts',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: StudioSegmentedControl<bool>(
+                  labels: const {
+                    false: 'Unified Broadcast',
+                    true: 'OBS Lower-Third Overlay',
+                  },
+                  value: _overlayLayout,
+                  onChanged: (overlay) =>
+                      setState(() => _overlayLayout = overlay),
+                ),
+              ),
+              const SizedBox(height: StudioSpacing.sm),
+              Expanded(
+                child: _overlayLayout
+                    ? OverlayLayoutDialog(
+                        embedded: true,
+                        hub: widget.hub,
+                        settingsController: _settingsController,
+                      )
+                    : BroadcastOutputLayoutDialog(
+                        embedded: true,
+                        hub: widget.hub,
+                        settingsController: _settingsController,
+                      ),
+              ),
+            ],
+          ),
+        ),
+        StudioWorkspace.shaders => FloatingBayContainer(
+          padding: EdgeInsets.zero,
+          child: MediaManagerView(
+            hub: widget.hub,
+            repository: widget.repository,
+            mediaService: _mediaStorageService,
+            onAddItemToService: _addItemToPlan,
+            onOpenShaderStudio: _showShaderStudioDialog,
+            onSelectShader: _selectBroadcastBackground,
+            onBackToService: () => _openWorkspace(StudioWorkspace.live),
+          ),
+        ),
+        StudioWorkspace.settings => SettingsWorkspace(
+          settingsController: _settingsController,
+          displayManager: _displayManager,
+          hub: widget.hub,
+          shortcutController: _shortcutController,
+          onFeedback: _toast,
+          bibleService: _bibleService,
+          onRecordingChanged: (recording) =>
+              _recordingSettingsShortcut = recording,
+        ),
+      };
+
+  Widget _buildLiveStudio(BuildContext context, bool narrow) {
+    const gap = SizedBox(height: StudioSpacing.bayGap);
+    final library = FloatingBayContainer(
+      title: 'Library',
+      padding: EdgeInsets.zero,
+      child: ContentLibraryPanel(
+        repository: widget.repository,
+        bibleService: _bibleService,
+        selectedTabIndex: _selectedLibraryTab,
+        searchQuery: _searchQuery,
+        searchController: _searchController,
+        searchFocusNode: _searchFocusNode,
+        searchShortcutHint: _shortcutController.getShortcutHint(
+          StudioAction.globalSearch,
+        ),
+        onTabSelected: _selectLibraryTab,
+        onSearchQueryChanged: _changeLibrarySearchQuery,
+        onClearSearch: () => _changeLibrarySearchQuery(''),
+        onPreviewItem: _previewLibraryItem,
+        onAddItemToService: _addItemToPlan,
+        onImportPressed: _showImportDialog,
+        onManageBiblesPressed: _showManageBiblesDialog,
+        onOpenSlideStudio: _showCreateCustomSlideDialog,
+        onOpenShaderLab: () => _openWorkspace(StudioWorkspace.shaders),
+        onSelectBackground: _selectBroadcastBackground,
+        pinnedBibleVersions: _settingsController.settings.pinnedBibleVersions,
+      ),
+    );
+    final plan = FloatingBayContainer(
+      padding: EdgeInsets.zero,
+      child: RunOfShowPanel(
+        warningItemIndices: _warningItemIndices,
+        onNewPlan: _handleNewServicePlan,
+        onOpenPlanManager: _showServicePlanManagerDialog,
+        onSavePlan: _handleSaveServicePlan,
+        onSavePlanAs: _handleSavePlanAs,
+        playlist: _playlist,
+        activeItemIndex: _activeItemIndex,
+        onItemSelected: _selectPlaylistItem,
+        onAddItemPressed: _showCreateCustomSlideDialog,
+        onClearServicePressed: _handleClearServicePlan,
+        onItemDeleted: _deletePlanItem,
+      ),
+    );
+    final cueDeck = _buildCueDeck(context);
+    final program = DarkCalibratedMonitorScope(
+      child: FloatingBayContainer(
+        title: 'Program',
+        child: ListView(
+          children: [
+            StudioProgramPreview(
+              hub: widget.hub,
+              projectorActive: _displayManager.isProjectorLive,
+            ),
+            const SizedBox(height: StudioSpacing.sm),
+            StudioTransport(
+              step: _stepSlide,
+              previousHint: _shortcutController.getShortcutHint(
+                StudioAction.previousSlide,
+              ),
+              nextHint: _shortcutController.getShortcutHint(
+                StudioAction.nextSlide,
+              ),
+            ),
+            DropdownButtonHideUnderline(
+              child: DropdownButton<OutputLayoutConfig>(
+                isExpanded: true,
+                value: _layoutPresets
+                    .where(
+                      (preset) => preset.id == widget.hub.broadcastLayout.id,
+                    )
+                    .firstOrNull,
+                hint: const Text('Custom output layout'),
+                items: [
+                  for (final preset in _layoutPresets)
+                    DropdownMenuItem(
+                      value: preset,
+                      child: Text(
+                        preset.isLowerThird ? 'Lower-Third' : preset.name,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: _applyProgramLayout,
+              ),
+            ),
+            Text(
+              'Up Next · ${widget.hub.nextSlide?.header ?? 'End of current cue list'}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+      ),
+    );
+    final secondary = DarkCalibratedMonitorScope(
+      child: FloatingBayContainer(
+        title: 'Secondary Feed',
+        child: SecondaryFeedPreview(hub: widget.hub),
+      ),
+    );
+    if (narrow) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final columns = constraints.maxWidth >= 580;
+          return SingleChildScrollView(
+            child: Column(
+              children: [
+                if (columns)
+                  SizedBox(
+                    height: 320,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: program),
+                        const SizedBox(width: StudioSpacing.bayGap),
+                        Expanded(child: secondary),
+                      ],
+                    ),
+                  )
+                else ...[
+                  SizedBox(height: 300, child: program),
+                  gap,
+                  SizedBox(height: 250, child: secondary),
+                ],
+                gap,
+                if (columns)
+                  SizedBox(
+                    height: 370,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: library),
+                        const SizedBox(width: StudioSpacing.bayGap),
+                        Expanded(child: plan),
+                      ],
+                    ),
+                  )
+                else ...[
+                  SizedBox(height: 380, child: library),
+                  gap,
+                  SizedBox(height: 280, child: plan),
+                ],
+                gap,
+                SizedBox(height: 540, child: cueDeck),
+              ],
+            ),
+          );
+        },
+      );
+    }
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          flex: 88,
+          child: Column(
+            children: [
+              Expanded(flex: 61, child: library),
+              gap,
+              Expanded(flex: 39, child: plan),
+            ],
+          ),
+        ),
+        const SizedBox(width: StudioSpacing.bayGap),
+        Expanded(flex: 140, child: cueDeck),
+        const SizedBox(width: StudioSpacing.bayGap),
+        Expanded(
+          flex: 100,
+          child: Column(
+            children: [
+              Expanded(flex: 56, child: program),
+              gap,
+              Expanded(flex: 44, child: secondary),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCueDeck(BuildContext context) {
+    final item = _currentPlaylistItem;
+    final palette = context.studioPalette;
+    return FloatingBayContainer(
+      title: item == null ? 'Cue Deck' : 'Cue Deck · ${item.title}',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: StudioSpacing.sm,
+            runSpacing: StudioSpacing.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              StudioSegmentedControl<int>(
+                labels: const {0: 'S', 1: 'M', 2: 'L'},
+                value: _cueScale,
+                onChanged: (scale) => setState(() => _cueScale = scale),
+              ),
+              StudioSegmentedControl<TextAlign>(
+                labels: const {
+                  TextAlign.left: 'Left',
+                  TextAlign.center: 'Center',
+                  TextAlign.right: 'Right',
+                },
+                value: _cueAlignment,
+                onChanged: (align) => setState(() => _cueAlignment = align),
+              ),
+              StudioSegmentedControl<bool>(
+                labels: const {true: 'Grid', false: 'List'},
+                value: _gridCues,
+                onChanged: (grid) => setState(() => _gridCues = grid),
+              ),
+              FilterChip(
+                label: const Text('Compact'),
+                selected: _compactCues,
+                onSelected: (value) => setState(() => _compactCues = value),
+              ),
+              StudioButton(
+                label: 'Cue Selected Live',
+                dense: true,
+                variant: StudioButtonVariant.danger,
+                onPressed: item == null ? null : _cueSelected,
+              ),
+              if (_standalonePreviewItem != null)
+                StudioButton(
+                  label: 'Add to Plan',
+                  dense: true,
+                  onPressed: _addCurrentPreviewItemToService,
+                ),
+              if (item?.category == SlideCategory.song) ...[
+                if (_capoHint() case final hint?)
+                  Text(hint, style: StudioTypography.telemetry),
+                StudioButton(
+                  label:
+                      'Chords ${_currentSlide?.showChords == true ? 'On' : 'Off'}',
+                  dense: true,
+                  onPressed: _toggleChords,
+                ),
+                StudioButton(
+                  label: '−1',
+                  dense: true,
+                  onPressed: () => _transpose(-1),
+                ),
+                Text(
+                  '${_currentSlide?.chordTransposeSemitones ?? 0}',
+                  style: StudioTypography.telemetry,
+                ),
+                StudioButton(
+                  label: '+1',
+                  dense: true,
+                  onPressed: () => _transpose(1),
+                ),
+              ],
+            ],
+          ),
+          Divider(color: palette.border),
+          Expanded(
+            child: item == null || item.slides.isEmpty
+                ? SingleChildScrollView(
+                    child: EmptyWorkspaceState(
+                      songCount: widget.repository.database.songCount,
+                      installedBiblesCount:
+                          _bibleService.installedVersions.length,
+                      onImportSongbook: _showImportDialog,
+                      onManageBibles: _showManageBiblesDialog,
+                      onCreateCustomSlide: _showCreateCustomSlideDialog,
+                    ),
+                  )
+                : SlideSequenceList(
+                    slides: item.slides,
+                    activeSlideIndex: _activeSlideIndex,
+                    controller: _formattingController,
+                    onSlideSelected: _selectSlide,
+                    grid: _gridCues,
+                    compact: _compactCues,
+                    textAlign: _cueAlignment,
+                    textScale: [0.85, 1.0, 1.25][_cueScale],
+                    liveSlideId: widget.hub.liveSlide.id,
+                    onAnnotationsUpdated: _handleAnnotationsUpdated,
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String? _capoHint() {
+    final cue = _currentSlide;
+    if (cue == null) return null;
+    final chords = ChordParser.parseLine(
+      cue.body,
+      transposeSemitones: cue.chordTransposeSemitones,
+    );
+    for (final segment in chords) {
+      final chord = segment.chord;
+      if (chord == null) continue;
+      final root = RegExp(r'^[A-G][#b]?').stringMatch(chord);
+      if (root == null) continue;
+      for (var capo = 0; capo <= 6; capo++) {
+        final shape = ChordParser.transposeChord(root, -capo);
+        if (const {'G', 'C', 'D', 'E', 'A'}.contains(shape)) {
+          return capo == 0 ? 'Open $shape' : 'Capo $capo · $shape shape';
+        }
+      }
+      break;
+    }
+    return null;
+  }
+
+  void _toggleChords() {
+    final slide = _currentSlide;
+    if (slide != null) {
+      _updateCurrentChords(slide.copyWith(showChords: !slide.showChords));
+    }
+  }
+
+  void _transpose(int delta) {
+    final slide = _currentSlide;
+    if (slide == null) return;
+    _updateCurrentChords(
+      slide.copyWith(
+        showChords: true,
+        chordTransposeSemitones: (slide.chordTransposeSemitones + delta).clamp(
+          -6,
+          6,
+        ),
+      ),
+    );
+  }
+
+  void _updateCurrentChords(ProjectionSlide slide) {
+    _updateSlideAtIndex(_activeSlideIndex, slide);
+    widget.hub.updateLiveSlide(slide);
+    setState(() {});
+  }
+}
+
+class _ClearCueEmphasisIntent extends Intent {
+  const _ClearCueEmphasisIntent();
+}
+
+class _HeaderSwitch extends StatelessWidget {
+  const _HeaderSwitch({
+    required this.label,
+    required this.active,
+    required this.activeColor,
+    required this.onPressed,
+  });
+  final String label;
+  final bool active;
+  final Color activeColor;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.studioPalette;
+    return Semantics(
+      toggled: active,
+      child: TextButton(
+        style: TextButton.styleFrom(
+          foregroundColor: active ? activeColor : palette.textSecondary,
+          backgroundColor: active
+              ? activeColor.withValues(alpha: 0.14)
+              : palette.subPanel,
+          side: BorderSide(
+            color: active
+                ? activeColor.withValues(alpha: 0.44)
+                : palette.border,
+          ),
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.symmetric(horizontal: StudioSpacing.sm),
+        ),
+        onPressed: onPressed,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.circle,
+              size: 7,
+              color: active ? activeColor : palette.textMuted,
+            ),
+            const SizedBox(width: StudioSpacing.xs),
+            Text(label),
+          ],
+        ),
+      ),
+    );
   }
 }

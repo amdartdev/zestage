@@ -1,47 +1,104 @@
 import 'package:flutter/material.dart';
 
+abstract final class StudioTypography {
+  static const telemetry = TextStyle(
+    fontFamily: 'JetBrains Mono',
+    fontFamilyFallback: ['Cascadia Mono', 'Consolas'],
+    fontFeatures: [FontFeature.tabularFigures()],
+    fontSize: 11.5,
+  );
+}
+
+abstract final class StudioSpacing {
+  static const double xs = 4,
+      sm = 8,
+      bayGap = 10,
+      md = 12,
+      lg = 16,
+      xl = 20,
+      xxl = 24;
+}
+
+abstract final class StudioRadii {
+  static const double xs = 5, sm = 7, md = 10, lg = 13, dock = 18, pill = 999;
+}
+
+abstract final class StudioMotion {
+  static const fast = Duration(milliseconds: 140);
+  static const fade = Duration(milliseconds: 200);
+  static const marker = Duration(milliseconds: 240);
+  static const curve = Cubic(0.22, 1, 0.36, 1);
+
+  static Duration duration(BuildContext context, Duration value) =>
+      MediaQuery.disableAnimationsOf(context) ? Duration.zero : value;
+}
+
+abstract final class StudioProjectionColors {
+  static const canvas = Color(0xFF070A10);
+  static const logo = Color(0xFF0B0F17);
+  static const text = Color(0xFFF5F7FA);
+  static const header = Color(0xFFF5D587);
+  static const footer = Color(0xD1F0F3F9);
+  static const stroke = Color(0xE0070A10);
+  static const marker = Color(0xF2E8A33D);
+  static const markerInk = Color(0xFF120E07);
+  static const gold = Color(0xFFF8D46B);
+  static const cyan = Color(0xFF5CD0FA);
+  static const obsPlate = Color(0xD90A0E16);
+}
+
+abstract final class StudioStageColors {
+  static const ground = Color(0xFF080B10);
+  static const bar = Color(0xFF0F141E);
+  static const card = Color(0xFF141A27);
+  static const border = Color(0x1AE8EEF8);
+  static const primary = Color(0xFFF2F5F9);
+  static const secondary = Color(0xFFC2CAD9);
+  static const muted = Color(0xFF8D98B0);
+}
+
 /// Broadcast-grade dark studio palette and theme tokens from the
 /// "Sanctuary Live Deck" design system (Zestage Studio).
 abstract final class StudioColors {
   // Navigation rail & base surfaces
-  static const Color rail = Color(0xFF080C11);
-  static const Color railHover = Color(0xFF111822);
-  static const Color background = Color.fromARGB(255, 0, 0, 0);
-  static const Color panel = Color.fromARGB(255, 0, 0, 0);
-  static const Color subPanel = Color.fromARGB(255, 0, 0, 0);
-  static const Color card = Color(0xFF161F2C);
-  static const Color cardHover = Color(0xFF182330);
-  static const Color elevated = Color(0xFF223143);
+  static const Color rail = Color(0xFF0D1119);
+  static const Color railHover = Color(0xFF1E2738);
+  static const Color background = Color(0xFF0A0D12);
+  static const Color panel = Color(0xFF11161F);
+  static const Color subPanel = Color(0xFF0D1119);
+  static const Color card = Color(0xFF171E2B);
+  static const Color cardHover = Color(0xFF1E2738);
+  static const Color elevated = Color(0xFF1C2434);
 
   // Structural borders & hairlines
-  static const Color border = Color(0xFF1E293B);
-  static const Color borderLight = Color(0xFF243042);
-  static const Color borderActive = Color(0xFF3B495A);
+  static const Color border = Color(0x14E8EEF8);
+  static const Color borderLight = Color(0x0DE8EEF8);
+  static const Color borderActive = Color(0x29E8EEF8);
 
   // Typography
-  static const Color textPrimary = Color(0xFFFFFFFF);
-  static const Color textSecondary = Color(0xFFCBD5E1);
-  static const Color textMuted = Color(0xFF94A3B8);
-  static const Color textDark = Color(0xFF003915);
+  static const Color textPrimary = Color(0xFFEDF1F7);
+  static const Color textSecondary = Color(0xFFB1BACB);
+  static const Color textMuted = Color(0xFF8793A8);
+  static const Color textDark = Color(0xFF141008);
 
   // Signal / Chromatic System (Electric Lime On-Air & Cue Highlights)
-  static const Color lime = Color(0xFF4BE277);
-  static const Color limeDark = Color(0xFF003915);
-  static const Color limeContainer = Color(0xFF22C55E);
-  static const Color limeHover = Color(0xFF3CD368);
-  static const Color standbyAccent = Color(0xFF84CC16);
+  static const Color lime = Color(0xFFE8A33D);
+  static const Color limeDark = Color(0xFF141008);
+  static const Color limeContainer = Color(0x21E8A33D);
+  static const Color limeHover = Color(0xFFF0B454);
+  static const Color standbyAccent = Color(0xFFF8D46B);
   static const Color emergencyRed = Color(0xFFEF4444);
 
   // Deep green accents & containers
-  static const Color deepGreen = Color(0xFF12281C);
-  static const Color deepGreenBorder = Color(0xFF1D412D);
-  static const Color bannerGreen = Color(0xFF14281E);
-  static const Color bannerGreenBorder = Color(0xFF1E4830);
+  static const Color deepGreen = Color(0x21E8A33D);
+  static const Color deepGreenBorder = Color(0x57E8A33D);
+  static const Color bannerGreen = Color(0x2138BDF8);
+  static const Color bannerGreenBorder = Color(0x5C38BDF8);
 
   // Stage preview radial gradient colors
-  static const Color stageGradientCenter = Color(0xFF0D3B24);
-  static const Color stageGradientMid = Color(0xFF082417);
-  static const Color stageGradientOuter = Color(0xFF04120B);
+  static const Color stageGradientCenter = Color(0xFF141A27);
+  static const Color stageGradientMid = Color(0xFF0F141E);
+  static const Color stageGradientOuter = Color(0xFF080B10);
 
   // Legacy compatibility mappings
   static const Color panelSurface = panel;
@@ -51,7 +108,7 @@ abstract final class StudioColors {
   static const Color borderFocused = lime;
   static const Color liveProgramRed = emergencyRed;
   static const Color previewGreen = lime;
-  static const Color accentAmber = Color(0xFFF59E0B);
+  static const Color accentAmber = Color(0xFFE8A33D);
   static const Color accentCyan = Color(0xFF38BDF8);
   static const Color accentBlue = Color(0xFF3B82F6);
 
@@ -74,44 +131,44 @@ abstract final class StudioColors {
 abstract final class StudioLightColors {
   // Navigation rail & base surfaces
   // The dark rail is preserved as an anchor per the Stitch specification
-  static const Color rail = Color(0xFF091711);
-  static const Color railHover = Color(0xFF13241C);
-  static const Color background = Color(0xFFF8FAFC);
-  static const Color panel = Color(0xFFFFFFFF);
-  static const Color subPanel = Color(0xFFF1F5F9);
-  static const Color card = Color(0xFFFFFFFF);
-  static const Color cardHover = Color(0xFFF8FAFC);
-  static const Color elevated = Color(0xFFFFFFFF);
+  static const Color rail = Color(0xFFE4EAF2);
+  static const Color railHover = Color(0xFFF0F4F9);
+  static const Color background = Color(0xFFE8EBF1);
+  static const Color panel = Color(0xFFF4F6FA);
+  static const Color subPanel = Color(0xFFE4EAF2);
+  static const Color card = Color(0xFFFCFDFE);
+  static const Color cardHover = Color(0xFFF0F4F9);
+  static const Color elevated = Color(0xFFFAFBFD);
 
   // Structural borders & hairlines
-  static const Color border = Color(0xFFE2E8F0);
-  static const Color borderLight = Color(0xFFEDF2F7);
-  static const Color borderActive = Color(0xFF94A3B8);
+  static const Color border = Color(0x160F172A);
+  static const Color borderLight = Color(0x0D0F172A);
+  static const Color borderActive = Color(0x2E0F172A);
 
   // Typography
-  static const Color textPrimary = Color(0xFF0F172A);
-  static const Color textSecondary = Color(0xFF475569);
-  static const Color textMuted = Color(0xFF64748B);
-  static const Color textDark = Color(0xFF0F172A);
+  static const Color textPrimary = Color(0xFF111827);
+  static const Color textSecondary = Color(0xFF3D4A5C);
+  static const Color textMuted = Color(0xFF57657A);
+  static const Color textDark = Color(0xFFFCFDFE);
 
   // Signal / Chromatic System (Emerald On-Air & Cue Highlights)
-  static const Color lime = Color(0xFF22C55E);
-  static const Color limeDark = Color(0xFF091711);
-  static const Color limeContainer = Color(0xFFDCFCE7);
-  static const Color limeHover = Color(0xFF16A34A);
-  static const Color standbyAccent = Color(0xFFF59E0B);
-  static const Color emergencyRed = Color(0xFFDC2626);
+  static const Color lime = Color(0xFFA85E0A);
+  static const Color limeDark = Color(0xFFFCFDFE);
+  static const Color limeContainer = Color(0x1AA85E0A);
+  static const Color limeHover = Color(0xFF8E4E07);
+  static const Color standbyAccent = Color(0xFFC67214);
+  static const Color emergencyRed = Color(0xFFC82D2D);
 
   // Deep green accents & containers (light emerald tint)
-  static const Color deepGreen = Color(0xFFF0FDF4);
-  static const Color deepGreenBorder = Color(0xFFBBF7D0);
-  static const Color bannerGreen = Color(0xFFDCFCE7);
-  static const Color bannerGreenBorder = Color(0xFF86EFAC);
+  static const Color deepGreen = Color(0x1AA85E0A);
+  static const Color deepGreenBorder = Color(0x47A85E0A);
+  static const Color bannerGreen = Color(0x1A0B74A3);
+  static const Color bannerGreenBorder = Color(0x4D0B74A3);
 
   // Stage preview radial gradient colors
-  static const Color stageGradientCenter = Color(0xFF0D3B24);
-  static const Color stageGradientMid = Color(0xFF082417);
-  static const Color stageGradientOuter = Color(0xFF04120B);
+  static const Color stageGradientCenter = Color(0xFF141A27);
+  static const Color stageGradientMid = Color(0xFF0F141E);
+  static const Color stageGradientOuter = Color(0xFF080B10);
 
   // Compatibility mappings
   static const Color panelSurface = panel;
@@ -121,8 +178,8 @@ abstract final class StudioLightColors {
   static const Color borderFocused = lime;
   static const Color liveProgramRed = emergencyRed;
   static const Color previewGreen = lime;
-  static const Color accentAmber = Color(0xFFF59E0B);
-  static const Color accentCyan = Color(0xFF0284C7);
+  static const Color accentAmber = Color(0xFFA85E0A);
+  static const Color accentCyan = Color(0xFF0B74A3);
   static const Color accentBlue = Color(0xFF2563EB);
 
   // Highlight ARGB presets for verse annotation
@@ -215,13 +272,34 @@ class StudioPalette extends ThemeExtension<StudioPalette> {
   bool get isLight => brightness == Brightness.light;
 
   // Convenience and legacy alias getters
+  Color get page => background;
+  Color get surface => card;
   Color get accent => lime;
+  Color get onAccent => limeDark;
+  Color get accentSoft => deepGreen;
+  Color get accentBorder => deepGreenBorder;
+  Color get telemetry => accentCyan;
+  Color get telemetrySoft => bannerGreen;
+  Color get telemetryBorder => bannerGreenBorder;
+  Color get live => emergencyRed;
+  Color get liveControl =>
+      isDark ? const Color(0xFFBA2B32) : const Color(0xFFAF272D);
+  Color get onLive =>
+      isDark ? const Color(0xFFFAF8F8) : const Color(0xFFFCFDFE);
+  Color get liveSoft => live.withValues(alpha: 0.14);
+  Color get liveBorder => live.withValues(alpha: 0.44);
+  Color get ok => isDark ? const Color(0xFF34C380) : const Color(0xFF1B7A4C);
+  Color get checkerA =>
+      isDark ? const Color(0xFF171E2C) : const Color(0xFFCFD8E3);
+  Color get checkerB =>
+      isDark ? const Color(0xFF0E131D) : const Color(0xFFE4EAF2);
+
   Color get error => emergencyRed;
   Color get panelSurface => panel;
   Color get cardSurface => card;
   Color get elevatedSurface => elevated;
   Color get borderSubtle => border;
-  Color get borderFocused => lime;
+  Color get borderFocused => accentCyan;
   Color get liveProgramRed => emergencyRed;
   Color get previewGreen => lime;
 
@@ -439,6 +517,9 @@ extension StudioThemeContextX on BuildContext {
 }
 
 abstract final class StudioTheme {
+  static TextTheme ofTypography(BuildContext context) =>
+      Theme.of(context).textTheme;
+
   static ThemeData get darkTheme {
     return ThemeData(
       useMaterial3: true,
@@ -448,6 +529,7 @@ abstract final class StudioTheme {
         surface: StudioColors.panel,
         primary: StudioColors.lime,
         secondary: StudioColors.standbyAccent,
+        onPrimary: StudioColors.limeDark,
         error: StudioColors.emergencyRed,
         onSurface: StudioColors.textPrimary,
       ),
@@ -463,7 +545,8 @@ abstract final class StudioTheme {
         selectionHandleColor: StudioColors.lime,
         cursorColor: StudioColors.lime,
       ),
-      fontFamily: 'Inter',
+      fontFamily: 'Geist',
+      fontFamilyFallback: const ['Segoe UI', 'Arial'],
       textTheme: const TextTheme(
         headlineMedium: TextStyle(
           color: StudioColors.textPrimary,
@@ -479,8 +562,8 @@ abstract final class StudioTheme {
         ),
         bodyMedium: TextStyle(
           color: StudioColors.textPrimary,
-          fontSize: 13,
-          height: 1.4,
+          fontSize: 14,
+          height: 1.5,
         ),
         bodySmall: TextStyle(color: StudioColors.textSecondary, fontSize: 11.5),
         labelSmall: TextStyle(
@@ -536,7 +619,8 @@ abstract final class StudioTheme {
         selectionHandleColor: StudioLightColors.lime,
         cursorColor: StudioLightColors.lime,
       ),
-      fontFamily: 'Inter',
+      fontFamily: 'Geist',
+      fontFamilyFallback: const ['Segoe UI', 'Arial'],
       textTheme: const TextTheme(
         headlineMedium: TextStyle(
           color: StudioLightColors.textPrimary,
@@ -552,8 +636,8 @@ abstract final class StudioTheme {
         ),
         bodyMedium: TextStyle(
           color: StudioLightColors.textPrimary,
-          fontSize: 13,
-          height: 1.4,
+          fontSize: 14,
+          height: 1.5,
         ),
         bodySmall: TextStyle(
           color: StudioLightColors.textSecondary,

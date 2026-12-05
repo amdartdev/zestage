@@ -1,4 +1,6 @@
-import 'dart:async';
+// This verification command reports results on stdout.
+// ignore_for_file: avoid_print
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -393,7 +395,6 @@ II. Walking in Purpose
   final exportTime = DateTime.now();
   final deckId = 'deck_${exportTime.microsecondsSinceEpoch}';
   final originalAssetPath = 'c:\\media\\backgrounds\\worship_cross.jpg';
-  final assetBytes = utf8.encode('SIMULATED_JPEG_IMAGE_BINARY_DATA_123456');
 
   // Calculate asset hash
   // (Simple deterministic sha256 simulation using built-in hash code or simulated checksum)
@@ -466,7 +467,8 @@ II. Walking in Purpose
     bundleRelativePath: '$importedMediaDir\\asset_0_${assetSha256.substring(0, 8)}.jpg',
   };
 
-  final importedDeckData = Map<String, dynamic>.from(manifest['deck'] as Map<String, dynamic>);
+  final importedManifest = jsonDecode(utf8.decode(manifestJsonBytes)) as Map<String, dynamic>;
+  final importedDeckData = importedManifest['deck'] as Map<String, dynamic>;
   final importedSlides = List<Map<String, dynamic>>.from(importedDeckData['slides'] as List);
 
   // Remap slides

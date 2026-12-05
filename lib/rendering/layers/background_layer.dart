@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
@@ -19,6 +21,7 @@ class BackgroundLayer extends StatelessWidget {
   final OutputTemplateMode templateMode;
   final bool isEcoMode;
   final bool isMuted;
+  final bool isPaused;
 
   const BackgroundLayer({
     super.key,
@@ -26,6 +29,7 @@ class BackgroundLayer extends StatelessWidget {
     this.templateMode = OutputTemplateMode.fullScreen,
     this.isEcoMode = false,
     this.isMuted = false,
+    this.isPaused = false,
   });
 
   @override
@@ -62,6 +66,7 @@ class BackgroundLayer extends StatelessWidget {
           fallbackAccent: background.accentColor,
           isEcoMode: isEcoMode,
           isMuted: isMuted,
+          isPaused: isPaused,
         );
 
       case BackgroundType.gradient:
@@ -148,6 +153,7 @@ class _VideoLoopBackgroundSurface extends StatefulWidget {
   final Color fallbackAccent;
   final bool isEcoMode;
   final bool isMuted;
+  final bool isPaused;
 
   const _VideoLoopBackgroundSurface({
     this.videoPath,
@@ -156,6 +162,7 @@ class _VideoLoopBackgroundSurface extends StatefulWidget {
     required this.fallbackAccent,
     this.isEcoMode = false,
     this.isMuted = false,
+    this.isPaused = false,
   });
 
   @override
@@ -181,8 +188,15 @@ class _VideoLoopBackgroundSurfaceState
     if (oldWidget.videoPath != widget.videoPath) {
       _disposePlayer();
       _initPlayer();
-    } else if (oldWidget.isMuted != widget.isMuted) {
-      _controller?.setVolume(widget.isMuted ? 0.0 : 1.0);
+      return;
+    }
+    final controller = _controller;
+    if (controller == null || !_isInitialized) return;
+    if (oldWidget.isMuted != widget.isMuted) {
+      unawaited(controller.setVolume(widget.isMuted ? 0.0 : 1.0));
+    }
+    if (oldWidget.isPaused != widget.isPaused) {
+      unawaited(widget.isPaused ? controller.pause() : controller.play());
     }
   }
 
@@ -217,7 +231,7 @@ class _VideoLoopBackgroundSurfaceState
 
       await controller.setLooping(true);
       await controller.setVolume(widget.isMuted ? 0.0 : 1.0);
-      await controller.play();
+      if (!widget.isPaused) await controller.play();
 
       if (mounted) {
         setState(() {

@@ -691,9 +691,23 @@ void main() {
           find.widgetWithText(PlaylistItemCard, 'Come Thou Fount'),
           findsOneWidget,
         );
+        final planList = find.descendant(
+          of: find.byType(ReorderableListView),
+          matching: find.byType(Scrollable),
+        );
+        await tester.scrollUntilVisible(
+          find.widgetWithText(PlaylistItemCard, 'Be Thou My Vision'),
+          60,
+          scrollable: planList,
+        );
         expect(
           find.widgetWithText(PlaylistItemCard, 'Be Thou My Vision'),
           findsOneWidget,
+        );
+        await tester.scrollUntilVisible(
+          find.widgetWithText(SectionDividerTile, 'BENEDICTION'),
+          60,
+          scrollable: planList,
         );
         expect(
           find.widgetWithText(SectionDividerTile, 'BENEDICTION'),

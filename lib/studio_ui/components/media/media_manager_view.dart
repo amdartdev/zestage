@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../../../broadcast/broadcast_hub.dart';
@@ -25,6 +26,7 @@ class MediaManagerView extends StatefulWidget {
   final MediaStorageService mediaService;
   final ValueChanged<PlaylistItem>? onAddItemToService;
   final VoidCallback? onOpenShaderStudio;
+  final ValueChanged<BackgroundSpec>? onSelectShader;
   final VoidCallback? onBackToService;
 
   const MediaManagerView({
@@ -34,6 +36,7 @@ class MediaManagerView extends StatefulWidget {
     required this.mediaService,
     this.onAddItemToService,
     this.onOpenShaderStudio,
+    this.onSelectShader,
     this.onBackToService,
   });
 
@@ -88,7 +91,13 @@ class _MediaManagerViewState extends State<MediaManagerView> {
   }
 
   void _sendBackgroundToOutput(BackgroundSpec background, String title) {
-    widget.hub.setBackground(background);
+    final selectShader = widget.onSelectShader;
+    if (selectShader != null &&
+        background.type == BackgroundType.shaderPreset) {
+      selectShader(background);
+    } else {
+      widget.hub.setBackground(background);
+    }
     final colors = context.studioColors;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -179,39 +188,40 @@ class _MediaManagerViewState extends State<MediaManagerView> {
 
           // Main Body: Left Content Deck & Right Live Output Peek
           Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Left Column: Media Browser & Template Grid
-                Expanded(
-                  child: Column(
-                    children: [
-                      _buildToolbar(colors),
-                      const Divider(height: 1),
-                      Expanded(
-                        child: _buildGallery(
-                          colors: colors,
-                          uploadedMedia: allUploaded,
-                          customShaders: customShaders,
+            child: LayoutBuilder(
+              builder: (context, constraints) => Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Left Column: Media Browser & Template Grid
+                  Expanded(
+                    child: Column(
+                      children: [
+                        _buildToolbar(colors),
+                        const Divider(height: 1),
+                        Expanded(
+                          child: _buildGallery(
+                            colors: colors,
+                            uploadedMedia: allUploaded,
+                            customShaders: customShaders,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
 
-                // Vertical Divider
-                Container(
-                  width: 1,
-                  color: colors.border,
-                ),
+                  // Vertical Divider
+                  if (constraints.maxWidth >= 900)
+                    Container(width: 1, color: colors.border),
 
-                // Right Column: Live Output Peek Monitor (~360px)
-                Container(
-                  width: 360,
-                  color: colors.panel,
-                  child: _buildLiveOutputPeek(colors),
-                ),
-              ],
+                  // Right Column: Live Output Peek Monitor (~360px)
+                  if (constraints.maxWidth >= 900)
+                    Container(
+                      width: 360,
+                      color: colors.panel,
+                      child: _buildLiveOutputPeek(colors),
+                    ),
+                ],
+              ),
             ),
           ),
         ],
@@ -429,7 +439,12 @@ class _MediaManagerViewState extends State<MediaManagerView> {
   }
 
   Widget _buildCategoryPills(StudioPalette colors) {
-    final categories = ['All Media', 'Background Templates', 'Images', 'Videos'];
+    final categories = [
+      'All Media',
+      'Background Templates',
+      'Images',
+      'Videos',
+    ];
 
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -479,9 +494,11 @@ class _MediaManagerViewState extends State<MediaManagerView> {
     final filteredTemplates = _searchQuery.isEmpty
         ? templates
         : templates
-            .where((t) =>
-                t.title.toLowerCase().contains(_searchQuery.toLowerCase()))
-            .toList();
+              .where(
+                (t) =>
+                    t.title.toLowerCase().contains(_searchQuery.toLowerCase()),
+              )
+              .toList();
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -512,10 +529,7 @@ class _MediaManagerViewState extends State<MediaManagerView> {
                 ),
                 Text(
                   '(${filteredTemplates.length}) • Click to apply to Live Output',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: colors.textSecondary,
-                  ),
+                  style: TextStyle(fontSize: 11, color: colors.textSecondary),
                 ),
               ],
             ),
@@ -524,18 +538,17 @@ class _MediaManagerViewState extends State<MediaManagerView> {
               spacing: 12,
               runSpacing: 12,
               children: filteredTemplates.map((preset) {
-                final isLive = widget.hub.activeBackground.presetIdOrPath ==
-                    preset.background.presetIdOrPath;
+                final isLive =
+                    widget.hub.activeBackground.selectionKey ==
+                    preset.background.selectionKey;
 
                 return _TemplatePresetCard(
                   title: preset.title,
                   description: preset.description,
                   background: preset.background,
                   isLive: isLive,
-                  onSelect: () => _sendBackgroundToOutput(
-                    preset.background,
-                    preset.title,
-                  ),
+                  onSelect: () =>
+                      _sendBackgroundToOutput(preset.background, preset.title),
                   onAddToService: widget.onAddItemToService != null
                       ? () {
                           final item = PlaylistItem(
@@ -572,7 +585,11 @@ class _MediaManagerViewState extends State<MediaManagerView> {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.cloud_upload_outlined, size: 16, color: colors.lime),
+                    Icon(
+                      Icons.cloud_upload_outlined,
+                      size: 16,
+                      color: colors.lime,
+                    ),
                     const SizedBox(width: 8),
                     Text(
                       'UPLOADED APPLICATION MEDIA',
@@ -587,10 +604,7 @@ class _MediaManagerViewState extends State<MediaManagerView> {
                 ),
                 Text(
                   '(${uploadedMedia.length}) • Double-click to send to Live Output',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: colors.textSecondary,
-                  ),
+                  style: TextStyle(fontSize: 11, color: colors.textSecondary),
                 ),
               ],
             ),
@@ -603,7 +617,8 @@ class _MediaManagerViewState extends State<MediaManagerView> {
                 runSpacing: 12,
                 children: uploadedMedia.map((item) {
                   final isLive =
-                      widget.hub.activeBackground.presetIdOrPath == item.filePath;
+                      widget.hub.activeBackground.presetIdOrPath ==
+                      item.filePath;
 
                   return _UploadedMediaCard(
                     item: item,
@@ -611,7 +626,8 @@ class _MediaManagerViewState extends State<MediaManagerView> {
                     onDoubleClick: () => _sendMediaToOutput(item),
                     onDelete: () => _confirmDeleteMedia(item),
                     onAddToService: widget.onAddItemToService != null
-                        ? () => widget.onAddItemToService!(item.toPlaylistItem())
+                        ? () =>
+                              widget.onAddItemToService!(item.toPlaylistItem())
                         : null,
                   );
                 }).toList(),
@@ -634,11 +650,7 @@ class _MediaManagerViewState extends State<MediaManagerView> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            Icons.perm_media_outlined,
-            size: 38,
-            color: colors.textMuted,
-          ),
+          Icon(Icons.perm_media_outlined, size: 38, color: colors.textMuted),
           const SizedBox(height: 12),
           Text(
             _searchQuery.isEmpty
@@ -654,10 +666,7 @@ class _MediaManagerViewState extends State<MediaManagerView> {
           Text(
             'Only files explicitly uploaded into Zestage are available here.\nClick "+ Upload Media" to import background images or motion video loops.',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 11.5,
-              color: colors.textMuted,
-            ),
+            style: TextStyle(fontSize: 11.5, color: colors.textMuted),
           ),
           const SizedBox(height: 16),
           ElevatedButton.icon(
@@ -808,14 +817,16 @@ class _MediaManagerViewState extends State<MediaManagerView> {
                   value: activeSlide.header.isNotEmpty
                       ? activeSlide.header
                       : (activeSlide.body.isNotEmpty
-                          ? activeSlide.body.split('\n').first
-                          : '(Background Only / Empty)'),
+                            ? activeSlide.body.split('\n').first
+                            : '(Background Only / Empty)'),
                   colors: colors,
                 ),
                 const SizedBox(height: 6),
                 _buildTelemetryRow(
                   label: 'NDI Broadcast',
-                  value: widget.hub.ndiOutputEnabled ? 'Online (1080p60)' : 'Off',
+                  value: widget.hub.ndiOutputEnabled
+                      ? 'Online (1080p60)'
+                      : 'Off',
                   colors: colors,
                   valueColor: widget.hub.ndiOutputEnabled ? colors.lime : null,
                 ),
@@ -888,10 +899,7 @@ class _MediaManagerViewState extends State<MediaManagerView> {
       children: [
         Text(
           label,
-          style: TextStyle(
-            fontSize: 11,
-            color: colors.textSecondary,
-          ),
+          style: TextStyle(fontSize: 11, color: colors.textSecondary),
         ),
         Flexible(
           child: Text(
@@ -924,7 +932,9 @@ class _MediaManagerViewState extends State<MediaManagerView> {
     }
   }
 
-  List<_TemplateItem> _buildTemplatesList(List<CustomShaderSpec> customShaders) {
+  List<_TemplateItem> _buildTemplatesList(
+    List<CustomShaderSpec> customShaders,
+  ) {
     final list = <_TemplateItem>[
       _TemplateItem(
         id: 'aurora',

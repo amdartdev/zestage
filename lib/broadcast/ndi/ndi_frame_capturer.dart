@@ -18,11 +18,7 @@ class NdiFrameCapturer extends StatefulWidget {
   final BroadcastHub hub;
   final NdiSenderService sender;
 
-  const NdiFrameCapturer({
-    super.key,
-    required this.hub,
-    required this.sender,
-  });
+  const NdiFrameCapturer({super.key, required this.hub, required this.sender});
 
   @override
   State<NdiFrameCapturer> createState() => _NdiFrameCapturerState();
@@ -69,7 +65,7 @@ class _NdiFrameCapturerState extends State<NdiFrameCapturer>
     if (!widget.sender.isRunning) return false;
     final displayState = widget.hub.displayState;
     if (displayState == ScreenDisplayState.blackScreen ||
-        displayState == ScreenDisplayState.frozen) {
+        widget.hub.frozenSlide != null) {
       return false;
     }
     if (widget.sender.config.outputMode ==
@@ -208,13 +204,14 @@ class _NdiFrameCapturerState extends State<NdiFrameCapturer>
             height: config.height.toDouble(),
             child: VirtualSlideCanvas(
               slide: widget.hub.projectedSlide,
-              backgroundOverride: widget.hub.activeBackground,
-              typography: widget.hub.typography,
+              backgroundOverride: widget.hub.projectedSlide.background,
+              typography: widget.hub.projectedTypography,
               layoutConfig: isLowerThird
-                  ? widget.hub.overlayLayout
-                  : widget.hub.broadcastLayout,
+                  ? widget.hub.projectedOverlayLayout
+                  : widget.hub.projectedBroadcastLayout,
               style: style,
               displayState: widget.hub.displayState,
+              holdBackground: widget.hub.frozenSlide != null,
               isEcoMode: widget.hub.lowSpecEcoMode,
             ),
           ),

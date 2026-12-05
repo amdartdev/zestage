@@ -1,12 +1,9 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 /// The 3 distinct structural components of a presentation slide.
-enum SlideElement {
-  title,
-  body,
-  footer,
-}
+enum SlideElement { title, body, footer }
 
 /// Configuration specification for an individual slide element box.
 @immutable
@@ -50,14 +47,14 @@ class ElementBoxSpec {
   }
 
   Map<String, dynamic> toJson() => {
-        'visible': visible,
-        'order': order,
-        'alignment': alignment.name,
-        'fontSizeScale': fontSizeScale,
-        'isBold': isBold,
-        'showAccentBar': showAccentBar,
-        'spacingAfter': spacingAfter,
-      };
+    'visible': visible,
+    'order': order,
+    'alignment': alignment.name,
+    'fontSizeScale': fontSizeScale,
+    'isBold': isBold,
+    'showAccentBar': showAccentBar,
+    'spacingAfter': spacingAfter,
+  };
 
   factory ElementBoxSpec.fromJson(Map<String, dynamic> json) {
     TextAlign parseAlign(String? str) {
@@ -93,14 +90,14 @@ class ElementBoxSpec {
 
   @override
   int get hashCode => Object.hash(
-        visible,
-        order,
-        alignment,
-        fontSizeScale,
-        isBold,
-        showAccentBar,
-        spacingAfter,
-      );
+    visible,
+    order,
+    alignment,
+    fontSizeScale,
+    isBold,
+    showAccentBar,
+    spacingAfter,
+  );
 }
 
 /// Customizable layout geometry defining the spatial arrangement of Title,
@@ -119,6 +116,7 @@ class OutputLayoutConfig {
   final bool isLowerThird; // Whether anchored to bottom
   final double cardBackgroundOpacity; // 0.0 (transparent) to 1.0 (opaque)
   final bool showCardBorder;
+  final bool semanticHighlight;
 
   const OutputLayoutConfig({
     this.id = 'standard',
@@ -156,6 +154,7 @@ class OutputLayoutConfig {
     this.paddingVertical = 36.0,
     this.isLowerThird = false,
     this.cardBackgroundOpacity = 0.0,
+    this.semanticHighlight = true,
     this.showCardBorder = false,
   });
 
@@ -330,6 +329,7 @@ class OutputLayoutConfig {
     bool? isLowerThird,
     double? cardBackgroundOpacity,
     bool? showCardBorder,
+    bool? semanticHighlight,
   }) {
     return OutputLayoutConfig(
       id: id ?? this.id,
@@ -345,23 +345,25 @@ class OutputLayoutConfig {
       cardBackgroundOpacity:
           cardBackgroundOpacity ?? this.cardBackgroundOpacity,
       showCardBorder: showCardBorder ?? this.showCardBorder,
+      semanticHighlight: semanticHighlight ?? this.semanticHighlight,
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'titleSpec': titleSpec.toJson(),
-        'bodySpec': bodySpec.toJson(),
-        'footerSpec': footerSpec.toJson(),
-        'verticalAlignment': verticalAlignment.name,
-        'contentWidthPercent': contentWidthPercent,
-        'paddingHorizontal': paddingHorizontal,
-        'paddingVertical': paddingVertical,
-        'isLowerThird': isLowerThird,
-        'cardBackgroundOpacity': cardBackgroundOpacity,
-        'showCardBorder': showCardBorder,
-      };
+    'id': id,
+    'name': name,
+    'titleSpec': titleSpec.toJson(),
+    'bodySpec': bodySpec.toJson(),
+    'footerSpec': footerSpec.toJson(),
+    'verticalAlignment': verticalAlignment.name,
+    'contentWidthPercent': contentWidthPercent,
+    'paddingHorizontal': paddingHorizontal,
+    'paddingVertical': paddingVertical,
+    'isLowerThird': isLowerThird,
+    'cardBackgroundOpacity': cardBackgroundOpacity,
+    'showCardBorder': showCardBorder,
+    'semanticHighlight': semanticHighlight,
+  };
 
   factory OutputLayoutConfig.fromJson(Map<String, dynamic> json) {
     MainAxisAlignment parseVAlign(String? str) {
@@ -394,6 +396,7 @@ class OutputLayoutConfig {
       cardBackgroundOpacity:
           (json['cardBackgroundOpacity'] as num?)?.toDouble() ?? 0.0,
       showCardBorder: json['showCardBorder'] as bool? ?? false,
+      semanticHighlight: json['semanticHighlight'] as bool? ?? true,
     );
   }
 
@@ -415,21 +418,22 @@ class OutputLayoutConfig {
           other.paddingVertical == paddingVertical &&
           other.isLowerThird == isLowerThird &&
           other.cardBackgroundOpacity == cardBackgroundOpacity &&
-          other.showCardBorder == showCardBorder;
+          other.showCardBorder == showCardBorder &&
+          other.semanticHighlight == semanticHighlight;
 
   @override
   int get hashCode => Object.hash(
-        id,
-        titleSpec,
-        bodySpec,
-        footerSpec,
-        verticalAlignment,
-        contentWidthPercent,
-        paddingHorizontal,
-        paddingVertical,
-        isLowerThird,
-        cardBackgroundOpacity,
-        showCardBorder,
-      );
+    id,
+    titleSpec,
+    bodySpec,
+    footerSpec,
+    verticalAlignment,
+    contentWidthPercent,
+    paddingHorizontal,
+    paddingVertical,
+    isLowerThird,
+    cardBackgroundOpacity,
+    showCardBorder,
+    semanticHighlight,
+  );
 }
-

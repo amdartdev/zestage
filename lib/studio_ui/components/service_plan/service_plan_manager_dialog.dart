@@ -322,9 +322,11 @@ class _ServicePlanManagerDialogState extends State<ServicePlanManagerDialog> {
 
     if (text == null || text.isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Clipboard does not contain text')),
-        );
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(
+            const SnackBar(content: Text('Clipboard does not contain text')),
+          );
       }
       return;
     }
@@ -334,21 +336,25 @@ class _ServicePlanManagerDialogState extends State<ServicePlanManagerDialog> {
       widget.repository.saveServicePlan(imported);
       _refreshPlans();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Imported "${imported.title}" from clipboard'),
-            backgroundColor: const Color(0xFF166534),
-          ),
-        );
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(
+            SnackBar(
+              content: Text('Imported "${imported.title}" from clipboard'),
+              backgroundColor: const Color(0xFF166534),
+            ),
+          );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Invalid .zsp format: $e'),
-            backgroundColor: const Color(0xFFDC2626),
-          ),
-        );
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(
+            SnackBar(
+              content: Text('Invalid .zsp format: $e'),
+              backgroundColor: const Color(0xFFDC2626),
+            ),
+          );
       }
     }
   }

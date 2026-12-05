@@ -12,11 +12,16 @@ import '../../../domain/models/projection_slide.dart';
 import '../../../domain/models/service_playlist.dart';
 import '../../../rendering/canvas/virtual_slide_canvas.dart';
 import 'sermon_notes_parser.dart';
+import '../common/studio_button.dart';
+import '../common/studio_primitives.dart';
 
 /// Full-featured 3-Column Slide & Sermon Notes Studio Modal.
 /// Replaces the legacy CustomSlideDialog with WYSIWYG editing,
 /// template selection, progressive bullet reveal, and markdown outline parsing.
 class SlideStudioModal extends StatefulWidget {
+  final bool embedded;
+  final ValueChanged<ProjectionSlide>? onCueLive;
+  final ValueChanged<ProjectionSlide>? onLiveEdit;
   final LibraryRepository repository;
   final BibleService bibleService;
   final PresentationDeck? initialDeck;
@@ -24,6 +29,9 @@ class SlideStudioModal extends StatefulWidget {
 
   const SlideStudioModal({
     super.key,
+    this.embedded = false,
+    this.onCueLive,
+    this.onLiveEdit,
     required this.repository,
     required this.bibleService,
     this.initialDeck,
@@ -82,36 +90,34 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
     if (widget.initialDeck != null) {
       _deck = widget.initialDeck!;
     } else {
-      _deck = PresentationDeck.create(
-        title: 'Sunday Sermon Notes',
-        speaker: '',
-      ).copyWith(
-        slides: [
-          const ProjectionSlide(
-            id: 'slide_initial_1',
-            category: SlideCategory.custom,
-            template: SlideTemplate.titleSubtitle,
-            header: 'Sunday Sermon',
-            subHeader: 'Walking by Faith',
-            body: '',
-            footer: '',
-            speakerNotes: 'Welcome the congregation and introduce theme.',
-          ),
-          const ProjectionSlide(
-            id: 'slide_initial_2',
-            category: SlideCategory.custom,
-            template: SlideTemplate.headingBullets,
-            header: 'Key Foundations',
-            body: 'Trust in God\nObey His Word\nWalk in Love',
-            bullets: ['Trust in God', 'Obey His Word', 'Walk in Love'],
-            totalSteps: 3,
-            visibleStep: 1,
-            isProgressiveReveal: true,
-            footer: '',
-            speakerNotes: 'Read Proverbs 3:5-6 before unfolding points.',
-          ),
-        ],
-      );
+      _deck = PresentationDeck.create(title: 'Sunday Sermon Notes', speaker: '')
+          .copyWith(
+            slides: [
+              const ProjectionSlide(
+                id: 'slide_initial_1',
+                category: SlideCategory.custom,
+                template: SlideTemplate.titleSubtitle,
+                header: 'Sunday Sermon',
+                subHeader: 'Walking by Faith',
+                body: '',
+                footer: '',
+                speakerNotes: 'Welcome the congregation and introduce theme.',
+              ),
+              const ProjectionSlide(
+                id: 'slide_initial_2',
+                category: SlideCategory.custom,
+                template: SlideTemplate.headingBullets,
+                header: 'Key Foundations',
+                body: 'Trust in God\nObey His Word\nWalk in Love',
+                bullets: ['Trust in God', 'Obey His Word', 'Walk in Love'],
+                totalSteps: 3,
+                visibleStep: 1,
+                isProgressiveReveal: true,
+                footer: '',
+                speakerNotes: 'Read Proverbs 3:5-6 before unfolding points.',
+              ),
+            ],
+          );
     }
 
     _titleController = TextEditingController(text: _deck.title);
@@ -125,7 +131,8 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
     _footerController = TextEditingController();
 
     _outlineController = TextEditingController(
-      text: '# Sunday Sermon: Living in Grace\n'
+      text:
+          '# Sunday Sermon: Living in Grace\n'
           'Speaker Note: Opening prayer and announcements\n\n'
           '## 1. The Call to Grace\n'
           '- Grace is unmerited favor\n'
@@ -176,7 +183,9 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
     _footerController.text = slide.footer;
   }
 
-  void _updateActiveSlide(ProjectionSlide Function(ProjectionSlide current) update) {
+  void _updateActiveSlide(
+    ProjectionSlide Function(ProjectionSlide current) update,
+  ) {
     if (_activeSlide == null) return;
     final updated = update(_activeSlide!);
     final newSlides = List<ProjectionSlide>.from(_deck.slides);
@@ -184,6 +193,7 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
     setState(() {
       _deck = _deck.copyWith(slides: newSlides, updatedAt: DateTime.now());
     });
+    widget.onLiveEdit?.call(updated);
   }
 
   void _addSlide({SlideTemplate template = SlideTemplate.headingBullets}) {
@@ -235,7 +245,9 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
   void _deleteSlide(int index) {
     if (_deck.slides.length <= 1) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('A presentation must have at least one slide.')),
+        const SnackBar(
+          content: Text('A presentation must have at least one slide.'),
+        ),
       );
       return;
     }
@@ -279,7 +291,8 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
       final parsedSlides = await SermonNotesParser.parseOutline(
         rawText: text,
         bibleService: widget.bibleService,
-        defaultBackground: _deck.defaultBackground ?? BackgroundSpec.shaderAurora,
+        defaultBackground:
+            _deck.defaultBackground ?? BackgroundSpec.shaderAurora,
       );
 
       if (parsedSlides.isNotEmpty) {
@@ -366,8 +379,9 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
       final headerText = verses.isNotEmpty
           ? '${verses.first.bookName} ${verses.first.chapter}:${verses.first.verse}'
           : result;
-      final footerText =
-          verses.isNotEmpty ? verses.first.translationAbbrev : 'Bible';
+      final footerText = verses.isNotEmpty
+          ? verses.first.translationAbbrev
+          : 'Bible';
 
       final scriptureSlide = ProjectionSlide(
         id: 'slide_scripture_${now.microsecondsSinceEpoch}',
@@ -413,10 +427,12 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
 
   Future<void> _handleExportZdeck() async {
     try {
-      final cleanTitle =
-          _deck.title.replaceAll(RegExp(r'[^\w\s\-]'), '').trim();
-      final suggestedName =
-          cleanTitle.isEmpty ? 'presentation.zdeck' : '$cleanTitle.zdeck';
+      final cleanTitle = _deck.title
+          .replaceAll(RegExp(r'[^\w\s\-]'), '')
+          .trim();
+      final suggestedName = cleanTitle.isEmpty
+          ? 'presentation.zdeck'
+          : '$cleanTitle.zdeck';
       final docsDir = await getApplicationDocumentsDirectory();
       final targetPath =
           '${docsDir.path}${Platform.pathSeparator}$suggestedName';
@@ -460,13 +476,107 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
     if (widget.onSaveToService != null) {
       widget.onSaveToService!(item);
     }
-    Navigator.of(context).pop(item);
+    if (!widget.embedded) Navigator.of(context).pop(item);
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.studioColors;
     final size = MediaQuery.of(context).size;
+
+    final editor = Container(
+      decoration: BoxDecoration(
+        color: colors.panel,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: colors.borderLight),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.6),
+            blurRadius: 24,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.embedded)
+            Padding(
+              padding: const EdgeInsets.all(StudioSpacing.sm),
+              child: Wrap(
+                spacing: StudioSpacing.sm,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  const Text('Slides & Notes'),
+                  StudioButton(
+                    label: 'Smart Paste',
+                    dense: true,
+                    onPressed: _openSmartPaste,
+                  ),
+
+                  StudioButton(
+                    label: 'New Deck',
+                    dense: true,
+                    onPressed: () {
+                      setState(() {
+                        _deck = PresentationDeck.create(title: 'Untitled Deck');
+                        _activeSlideIndex = 0;
+                        _titleController.text = _deck.title;
+                        _speakerController.text = _deck.speaker;
+                      });
+                      _addSlide();
+                    },
+                  ),
+                  if (widget.repository.listPresentations().isNotEmpty)
+                    DropdownButton<String>(
+                      hint: const Text('Open Deck'),
+                      isDense: true,
+                      items: [
+                        for (final deck
+                            in widget.repository.listPresentations())
+                          DropdownMenuItem(
+                            value: deck.id,
+                            child: Text(deck.title),
+                          ),
+                      ],
+                      onChanged: (id) {
+                        final deck = id == null
+                            ? null
+                            : widget.repository.loadPresentation(id);
+                        if (deck == null) return;
+                        setState(() {
+                          _deck = deck;
+                          _activeSlideIndex = 0;
+                          _titleController.text = _deck.title;
+                          _speakerController.text = _deck.speaker;
+                          _syncInspectorWithActiveSlide();
+                        });
+                      },
+                    ),
+                  StudioButton(
+                    label: 'Cue Slide Live',
+                    dense: true,
+                    variant: StudioButtonVariant.danger,
+                    onPressed: _activeSlide == null
+                        ? null
+                        : () => widget.onCueLive?.call(_activeSlide!),
+                  ),
+                ],
+              ),
+            ),
+          _buildHeader(colors),
+          const Divider(height: 1),
+          Expanded(
+            child: _activeTab == 0
+                ? _buildWysiwygStudio(colors)
+                : _buildSmartPasteEditor(colors),
+          ),
+          const Divider(height: 1),
+          _buildFooter(colors),
+        ],
+      ),
+    );
+    if (widget.embedded) return Material(color: colors.panel, child: editor);
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -476,39 +586,68 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
           maxWidth: 1320,
           maxHeight: size.height * 0.92,
           minWidth: 960,
-          minHeight: 580,
+          minHeight: (size.height * 0.92).clamp(0, 580),
         ),
-        child: Container(
-          decoration: BoxDecoration(
-            color: colors.panel,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: colors.borderLight),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.6),
-                blurRadius: 24,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _buildHeader(colors),
-              const Divider(height: 1),
-              Expanded(
-                child: _activeTab == 0
-                    ? _buildWysiwygStudio(colors)
-                    : _buildSmartPasteEditor(colors),
-              ),
-              const Divider(height: 1),
-              _buildFooter(colors),
-            ],
-          ),
-        ),
+        child: Material(color: colors.panel, child: editor),
       ),
     );
   }
+
+  Future<void> _openSmartPaste() => showDialog<void>(
+    context: context,
+    builder: (dialogContext) => StatefulBuilder(
+      builder: (context, refresh) => StudioDialogFrame(
+        title: 'Smart Sermon Outline Paste',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('Use # headings, - bullets, and /verse John 3:16.'),
+            Align(
+              alignment: Alignment.centerRight,
+              child: StudioButton(
+                label: 'Load Sample',
+                dense: true,
+                onPressed: () {
+                  _outlineController.text = '# Sunday Sermon\n\n## Walk by Faith\n- Trust God\n/verse John 3:16';
+                },
+              ),
+            ),
+            Expanded(
+              child: TextField(
+                controller: _outlineController,
+                expands: true,
+                maxLines: null,
+                style: StudioTypography.telemetry,
+                decoration: const InputDecoration(
+                  hintText: 'Paste sermon outline',
+                ),
+              ),
+            ),
+            if (_outlineParseStatus.isNotEmpty) Text(_outlineParseStatus),
+            StudioButton(
+              label: 'Convert & Add Slides',
+              variant: StudioButtonVariant.primary,
+              onPressed: _isParsingOutline
+                  ? null
+                  : () async {
+                      final originalCount = _deck.slides.length;
+                      final parse = _handleParseOutline();
+                      refresh(() {});
+                      await parse;
+                      if (!dialogContext.mounted) return;
+                      if (_deck.slides.length != originalCount ||
+                          _outlineParseStatus.isEmpty) {
+                        Navigator.of(dialogContext).pop();
+                      } else {
+                        refresh(() {});
+                      }
+                    },
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 
   Widget _buildHeader(StudioThemeColors colors) {
     return Container(
@@ -523,11 +662,7 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
               borderRadius: BorderRadius.circular(8),
               border: Border.all(color: colors.deepGreenBorder),
             ),
-            child: Icon(
-              Icons.co_present_rounded,
-              size: 20,
-              color: colors.lime,
-            ),
+            child: Icon(Icons.co_present_rounded, size: 20, color: colors.lime),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -559,10 +694,7 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
                   flex: 2,
                   child: TextField(
                     controller: _speakerController,
-                    style: TextStyle(
-                      color: colors.textSecondary,
-                      fontSize: 13,
-                    ),
+                    style: TextStyle(color: colors.textSecondary, fontSize: 13),
                     decoration: InputDecoration(
                       hintText: 'Speaker / Preacher Name',
                       hintStyle: TextStyle(color: colors.textMuted),
@@ -572,8 +704,10 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
                         size: 16,
                         color: colors.textMuted,
                       ),
-                      prefixIconConstraints:
-                          const BoxConstraints(minWidth: 24, minHeight: 24),
+                      prefixIconConstraints: const BoxConstraints(
+                        minWidth: 24,
+                        minHeight: 24,
+                      ),
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 8,
                         vertical: 6,
@@ -596,9 +730,18 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _buildTabButton(0, 'Slide Studio', Icons.view_quilt_rounded, colors),
                 _buildTabButton(
-                    1, 'Sermon Smart Paste', Icons.auto_awesome_rounded, colors),
+                  0,
+                  'Slide Studio',
+                  Icons.view_quilt_rounded,
+                  colors,
+                ),
+                _buildTabButton(
+                  1,
+                  'Sermon Smart Paste',
+                  Icons.auto_awesome_rounded,
+                  colors,
+                ),
               ],
             ),
           ),
@@ -606,7 +749,9 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
           IconButton(
             icon: const Icon(Icons.close_rounded),
             color: colors.textMuted,
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: widget.embedded
+                ? null
+                : () => Navigator.of(context).pop(),
             tooltip: 'Close Studio',
           ),
         ],
@@ -615,7 +760,11 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
   }
 
   Widget _buildTabButton(
-      int index, String label, IconData icon, StudioThemeColors colors) {
+    int index,
+    String label,
+    IconData icon,
+    StudioThemeColors colors,
+  ) {
     final isSelected = _activeTab == index;
     return InkWell(
       onTap: () => setState(() => _activeTab = index),
@@ -650,27 +799,31 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
   }
 
   Widget _buildWysiwygStudio(StudioThemeColors colors) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // Column 1: Left Thumbnail Strip (240px)
-        SizedBox(
-          width: 240,
-          child: _buildThumbnailStrip(colors),
-        ),
-        VerticalDivider(width: 1, color: colors.borderLight),
-        // Column 2: Center 16:9 Canvas (Expanded flex: 6)
-        Expanded(
-          flex: 6,
-          child: _buildCanvasArea(colors),
-        ),
-        VerticalDivider(width: 1, color: colors.borderLight),
-        // Column 3: Right Inspector (330px)
-        SizedBox(
-          width: 330,
-          child: _buildInspector(colors),
-        ),
-      ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 850) {
+          return ListView(
+            children: [
+              SizedBox(height: 300, child: _buildThumbnailStrip(colors)),
+              SizedBox(height: 420, child: _buildCanvasArea(colors)),
+              SizedBox(height: 550, child: _buildInspector(colors)),
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Column 1: Left Thumbnail Strip (240px)
+            SizedBox(width: 240, child: _buildThumbnailStrip(colors)),
+            VerticalDivider(width: 1, color: colors.borderLight),
+            // Column 2: Center 16:9 Canvas (Expanded flex: 6)
+            Expanded(flex: 6, child: _buildCanvasArea(colors)),
+            VerticalDivider(width: 1, color: colors.borderLight),
+            // Column 3: Right Inspector (330px)
+            SizedBox(width: 330, child: _buildInspector(colors)),
+          ],
+        );
+      },
     );
   }
 
@@ -705,7 +858,10 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
                       children: [
                         Icon(t.icon, size: 16, color: colors.lime),
                         const SizedBox(width: 10),
-                        Text(t.displayName, style: const TextStyle(fontSize: 12)),
+                        Text(
+                          t.displayName,
+                          style: const TextStyle(fontSize: 12),
+                        ),
                       ],
                     ),
                   );
@@ -742,9 +898,7 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
                         color: isSelected ? colors.card : colors.background,
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
-                          color: isSelected
-                              ? colors.lime
-                              : colors.borderLight,
+                          color: isSelected ? colors.lime : colors.borderLight,
                           width: isSelected ? 1.5 : 1.0,
                         ),
                       ),
@@ -756,7 +910,9 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
                             children: [
                               Container(
                                 padding: const EdgeInsets.symmetric(
-                                    horizontal: 6, vertical: 2),
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
                                 decoration: BoxDecoration(
                                   color: isSelected
                                       ? colors.deepGreen
@@ -812,8 +968,10 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
                                       children: [
                                         Icon(Icons.copy_rounded, size: 14),
                                         SizedBox(width: 8),
-                                        Text('Duplicate Slide',
-                                            style: TextStyle(fontSize: 12)),
+                                        Text(
+                                          'Duplicate Slide',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
                                       ],
                                     ),
                                   ),
@@ -822,13 +980,19 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
                                       value: 'delete',
                                       child: Row(
                                         children: [
-                                          Icon(Icons.delete_outline_rounded,
-                                              size: 14, color: Colors.redAccent),
+                                          Icon(
+                                            Icons.delete_outline_rounded,
+                                            size: 14,
+                                            color: Colors.redAccent,
+                                          ),
                                           SizedBox(width: 8),
-                                          Text('Delete Slide',
-                                              style: TextStyle(
-                                                  fontSize: 12,
-                                                  color: Colors.redAccent)),
+                                          Text(
+                                            'Delete Slide',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: Colors.redAccent,
+                                            ),
+                                          ),
                                         ],
                                       ),
                                     ),
@@ -853,17 +1017,22 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text(
-                                slide.template.displayName,
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  color: colors.textMuted,
+                              Flexible(
+                                child: Text(
+                                  slide.template.displayName,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: colors.textMuted,
+                                  ),
                                 ),
                               ),
                               if (slide.isProgressiveReveal)
                                 Container(
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 4, vertical: 1),
+                                    horizontal: 4,
+                                    vertical: 1,
+                                  ),
                                   decoration: BoxDecoration(
                                     color: colors.deepGreen,
                                     borderRadius: BorderRadius.circular(3),
@@ -912,21 +1081,25 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
     final slide = _activeSlide;
 
     return Container(
-      color: Colors.black,
+      color: StudioProjectionColors.canvas,
       child: Column(
         children: [
           // Canvas top control bar
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             color: colors.background,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            child: Wrap(
+              spacing: StudioSpacing.sm,
+              runSpacing: StudioSpacing.xs,
               children: [
-                Row(
+                Wrap(
+                  spacing: StudioSpacing.sm,
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 3),
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
                       decoration: BoxDecoration(
                         color: colors.card,
                         borderRadius: BorderRadius.circular(4),
@@ -941,11 +1114,13 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
+
                     if (slide != null)
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 3),
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
                         decoration: BoxDecoration(
                           color: colors.deepGreen,
                           borderRadius: BorderRadius.circular(4),
@@ -962,48 +1137,53 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
                       ),
                   ],
                 ),
-                // Progressive Reveal Step Scrubber
-                if (slide != null && slide.isProgressiveReveal)
-                  Row(
+                if (!widget.embedded &&
+                    slide != null &&
+                    slide.isProgressiveReveal)
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Text(
-                        'Preview Step: ',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: colors.textMuted,
-                        ),
-                      ),
+                      const Text('Preview Step: '),
                       IconButton(
                         icon: const Icon(Icons.chevron_left_rounded, size: 18),
-                        padding: EdgeInsets.zero,
-                        constraints:
-                            const BoxConstraints(minWidth: 28, minHeight: 28),
                         onPressed: slide.visibleStep > 1
-                            ? () {
-                                _updateActiveSlide((s) => s.copyWith(
-                                    visibleStep: s.visibleStep - 1));
-                              }
+                            ? () => _updateActiveSlide(
+                                (current) => current.copyWith(
+                                  visibleStep: current.visibleStep - 1,
+                                ),
+                              )
                             : null,
                       ),
-                      Text(
-                        '${slide.visibleStep} / ${slide.totalSteps}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: colors.lime,
-                        ),
-                      ),
+                      Text('Step ${slide.visibleStep} of ${slide.totalSteps}'),
                       IconButton(
                         icon: const Icon(Icons.chevron_right_rounded, size: 18),
-                        padding: EdgeInsets.zero,
-                        constraints:
-                            const BoxConstraints(minWidth: 28, minHeight: 28),
                         onPressed: slide.visibleStep < slide.totalSteps
-                            ? () {
-                                _updateActiveSlide((s) => s.copyWith(
-                                    visibleStep: s.visibleStep + 1));
-                              }
+                            ? () => _updateActiveSlide(
+                                (current) => current.copyWith(
+                                  visibleStep: current.visibleStep + 1,
+                                ),
+                              )
                             : null,
+                      ),
+                    ],
+                  ),
+                if (slide != null &&
+                    slide.totalSteps > 0 &&
+                    slide.isProgressiveReveal)
+                  Wrap(
+                    spacing: StudioSpacing.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      const Text('Bullet Reveal Step'),
+                      StudioSegmentedControl<int>(
+                        labels: {
+                          for (var step = 1; step <= slide.totalSteps; step++)
+                            step: '$step',
+                        },
+                        value: slide.visibleStep.clamp(1, slide.totalSteps),
+                        onChanged: (step) => _updateActiveSlide(
+                          (current) => current.copyWith(visibleStep: step),
+                        ),
                       ),
                     ],
                   ),
@@ -1016,21 +1196,8 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
             child: Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
-                child: AspectRatio(
-                  aspectRatio: 16 / 9,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      border: Border.all(color: colors.borderLight),
-                      borderRadius: BorderRadius.circular(6),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.8),
-                          blurRadius: 20,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    clipBehavior: Clip.antiAlias,
+                child: DarkCalibratedMonitorScope(
+                  child: MonitorFrame16x9(
                     child: slide != null
                         ? VirtualSlideCanvas(slide: slide)
                         : const SizedBox.shrink(),
@@ -1048,11 +1215,14 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
     final slide = _activeSlide;
     if (slide == null) {
       return Center(
-        child: Text('No slide selected', style: TextStyle(color: colors.textMuted)),
+        child: Text(
+          'No slide selected',
+          style: TextStyle(color: colors.textMuted),
+        ),
       );
     }
 
-    return Container(
+    return Material(
       color: colors.background,
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
@@ -1068,7 +1238,10 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
               children: SlideTemplate.values.map((t) {
                 final isSelected = slide.template == t;
                 return ChoiceChip(
-                  label: Text(t.displayName, style: const TextStyle(fontSize: 11)),
+                  label: Text(
+                    t.displayName,
+                    style: const TextStyle(fontSize: 11),
+                  ),
                   selected: isSelected,
                   selectedColor: colors.deepGreen,
                   backgroundColor: colors.card,
@@ -1092,8 +1265,10 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
             // Section 2: Slide Content
             _buildSectionHeader('SLIDE CONTENT', colors),
             const SizedBox(height: 8),
-            Text('Header / Title',
-                style: TextStyle(fontSize: 11, color: colors.textMuted)),
+            Text(
+              'Header / Title',
+              style: TextStyle(fontSize: 11, color: colors.textMuted),
+            ),
             const SizedBox(height: 4),
             TextField(
               controller: _headerController,
@@ -1105,8 +1280,10 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
                   borderRadius: BorderRadius.circular(6),
                   borderSide: BorderSide(color: colors.borderLight),
                 ),
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
               ),
               onChanged: (val) {
                 _updateActiveSlide((s) => s.copyWith(header: val));
@@ -1116,8 +1293,10 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
 
             // Subtitle field for titleSubtitle template
             if (slide.template == SlideTemplate.titleSubtitle) ...[
-              Text('Subtitle',
-                  style: TextStyle(fontSize: 11, color: colors.textMuted)),
+              Text(
+                'Subtitle',
+                style: TextStyle(fontSize: 11, color: colors.textMuted),
+              ),
               const SizedBox(height: 4),
               TextField(
                 controller: _subHeaderController,
@@ -1129,8 +1308,10 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
                     borderRadius: BorderRadius.circular(6),
                     borderSide: BorderSide(color: colors.borderLight),
                   ),
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
                 ),
                 onChanged: (val) {
                   _updateActiveSlide((s) => s.copyWith(subHeader: val));
@@ -1141,8 +1322,10 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
 
             // Two-column secondary body field
             if (slide.template == SlideTemplate.twoColumn) ...[
-              Text('Right Column Body',
-                  style: TextStyle(fontSize: 11, color: colors.textMuted)),
+              Text(
+                'Right Column Body',
+                style: TextStyle(fontSize: 11, color: colors.textMuted),
+              ),
               const SizedBox(height: 4),
               TextField(
                 controller: _secondaryBodyController,
@@ -1193,11 +1376,13 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
                     .map((l) => l.trim())
                     .where((l) => l.isNotEmpty)
                     .toList();
-                _updateActiveSlide((s) => s.copyWith(
-                      body: val,
-                      bullets: bulletList,
-                      totalSteps: bulletList.isNotEmpty ? bulletList.length : 0,
-                    ));
+                _updateActiveSlide(
+                  (s) => s.copyWith(
+                    body: val,
+                    bullets: bulletList,
+                    totalSteps: bulletList.isNotEmpty ? bulletList.length : 0,
+                  ),
+                );
               },
             ),
             const SizedBox(height: 8),
@@ -1216,10 +1401,12 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
               value: slide.isProgressiveReveal,
               activeThumbColor: colors.lime,
               onChanged: (val) {
-                _updateActiveSlide((s) => s.copyWith(
-                      isProgressiveReveal: val,
-                      visibleStep: val ? 1 : 0,
-                    ));
+                _updateActiveSlide(
+                  (s) => s.copyWith(
+                    isProgressiveReveal: val,
+                    visibleStep: val ? 1 : 0,
+                  ),
+                );
               },
             ),
             const SizedBox(height: 12),
@@ -1241,6 +1428,7 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
             _buildSectionHeader('BACKGROUND', colors),
             const SizedBox(height: 8),
             DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: slide.background.presetIdOrPath ?? 'aurora',
               decoration: InputDecoration(
                 filled: true,
@@ -1249,34 +1437,46 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
                   borderRadius: BorderRadius.circular(6),
                   borderSide: BorderSide(color: colors.borderLight),
                 ),
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
               ),
               items: const [
                 DropdownMenuItem(
                   value: 'aurora',
-                  child: Text('GLSL: Northern Lights Aurora',
-                      style: TextStyle(fontSize: 12)),
+                  child: Text(
+                    'GLSL: Northern Lights Aurora',
+                    style: TextStyle(fontSize: 12),
+                  ),
                 ),
                 DropdownMenuItem(
                   value: 'bokeh',
-                  child: Text('GLSL: Warm Floating Bokeh',
-                      style: TextStyle(fontSize: 12)),
+                  child: Text(
+                    'GLSL: Warm Floating Bokeh',
+                    style: TextStyle(fontSize: 12),
+                  ),
                 ),
                 DropdownMenuItem(
                   value: 'light_rays',
-                  child: Text('GLSL: Heavenly God Rays',
-                      style: TextStyle(fontSize: 12)),
+                  child: Text(
+                    'GLSL: Heavenly God Rays',
+                    style: TextStyle(fontSize: 12),
+                  ),
                 ),
                 DropdownMenuItem(
                   value: 'ocean',
-                  child: Text('GLSL: Deep Ocean Waves',
-                      style: TextStyle(fontSize: 12)),
+                  child: Text(
+                    'GLSL: Deep Ocean Waves',
+                    style: TextStyle(fontSize: 12),
+                  ),
                 ),
                 DropdownMenuItem(
                   value: 'particles',
-                  child: Text('GLSL: Starlight Particles',
-                      style: TextStyle(fontSize: 12)),
+                  child: Text(
+                    'GLSL: Starlight Particles',
+                    style: TextStyle(fontSize: 12),
+                  ),
                 ),
               ],
               onChanged: (val) {
@@ -1292,7 +1492,7 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
             const SizedBox(height: 20),
 
             // Section 4: Speaker Notes
-            _buildSectionHeader('SPEAKER NOTES (PRIVATE)', colors),
+            _buildSectionHeader('PRIVATE SPEAKER NOTES', colors),
             const SizedBox(height: 4),
             Text(
               'Visible on Stage Monitor (/stage) and Console only. Hidden from audience projector.',
@@ -1305,7 +1505,8 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
               minLines: 2,
               style: TextStyle(fontSize: 12, color: colors.textPrimary),
               decoration: InputDecoration(
-                hintText: 'Private talking points, scripture cues, time reminders...',
+                hintText:
+                    'Private talking points, scripture cues, time reminders...',
                 hintStyle: TextStyle(color: colors.textMuted),
                 filled: true,
                 fillColor: colors.card,
@@ -1410,7 +1611,9 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
                         foregroundColor: colors.panel,
                         elevation: 0,
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 12),
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 14),
@@ -1437,8 +1640,7 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
           child: Container(
             color: colors.panel,
             padding: const EdgeInsets.all(24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: ListView(
               children: [
                 Text(
                   'SMART PASTE CHEAT SHEET',
@@ -1494,7 +1696,10 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
   }
 
   Widget _buildCheatSheetItem(
-      String syntax, String description, StudioThemeColors colors) {
+    String syntax,
+    String description,
+    StudioThemeColors colors,
+  ) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Column(
@@ -1528,8 +1733,38 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
   }
 
   Widget _buildFooter(StudioThemeColors colors) {
-    final bulletCount = _deck.slides
-        .fold<int>(0, (sum, s) => sum + (s.hasBullets ? s.bullets.length : 0));
+    final bulletCount = _deck.slides.fold<int>(
+      0,
+      (sum, s) => sum + (s.hasBullets ? s.bullets.length : 0),
+    );
+
+    if (widget.embedded) {
+      return Padding(
+        padding: const EdgeInsets.all(StudioSpacing.sm),
+        child: Wrap(
+          spacing: StudioSpacing.sm,
+          runSpacing: StudioSpacing.xs,
+          children: [
+            StudioButton(
+              label: 'Export .zdeck',
+              dense: true,
+              onPressed: _handleExportZdeck,
+            ),
+            StudioButton(
+              label: 'Save to Library',
+              dense: true,
+              onPressed: _handleSaveToLibrary,
+            ),
+            StudioButton(
+              label: 'Add to Service Plan',
+              dense: true,
+              variant: StudioButtonVariant.primary,
+              onPressed: _handleAddToServicePlan,
+            ),
+          ],
+        ),
+      );
+    }
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
@@ -1575,7 +1810,10 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
             children: [
               TextButton(
                 onPressed: () => Navigator.of(context).pop(),
-                child: Text('Cancel', style: TextStyle(color: colors.textMuted)),
+                child: Text(
+                  'Cancel',
+                  style: TextStyle(color: colors.textMuted),
+                ),
               ),
               const SizedBox(width: 12),
               ElevatedButton.icon(
@@ -1586,8 +1824,10 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
                   backgroundColor: colors.lime,
                   foregroundColor: colors.panel,
                   elevation: 0,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 10,
+                  ),
                 ),
               ),
             ],

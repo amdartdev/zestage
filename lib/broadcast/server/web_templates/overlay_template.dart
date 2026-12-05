@@ -179,6 +179,11 @@ class OverlayWebTemplate {
       font-style: italic;
     }
     /* Dynamic Annotation Highlighting */
+    .annotation-semantic {
+      color: #f8d46b;
+      font-weight: bold;
+      text-decoration: underline;
+    }
     .annotation-highlight {
       background: rgba(245, 158, 11, 0.4);
       padding: 2px 4px;
@@ -400,7 +405,7 @@ class OverlayWebTemplate {
 
         const classes = [];
         let style = '';
-        if (ann.types.includes('markerHighlight')) classes.push('annotation-highlight');
+        if (ann.types.includes('markerHighlight')) classes.push(currentLayout?.semanticHighlight !== false ? 'annotation-semantic' : 'annotation-highlight');
         if (ann.types.includes('bold')) classes.push('annotation-bold');
         if (ann.types.includes('italic')) classes.push('annotation-italic');
         if (ann.types.includes('underline')) classes.push('annotation-underline');

@@ -1,12 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zestage/broadcast/broadcast_hub.dart';
+import 'package:zestage/core/theme/studio_theme.dart';
 import 'package:zestage/data/database/app_database.dart';
 import 'package:zestage/data/database/bible_service.dart';
 import 'package:zestage/domain/models/custom_shader_spec.dart';
+import 'package:zestage/domain/models/projection_slide.dart';
+import 'package:zestage/domain/models/service_playlist.dart';
 import 'package:zestage/rendering/shaders/procedural_shader_compiler.dart';
 import 'package:zestage/rendering/shaders/procedural_shader_manager.dart';
+import 'package:zestage/settings/models/app_settings.dart';
+import 'package:zestage/settings/services/settings_controller.dart';
 import 'package:zestage/studio_ui/components/shaders/shader_builder_dialog.dart';
 import 'package:zestage/studio_ui/components/shaders/shader_color_picker_dialog.dart';
+import 'package:zestage/studio_ui/studio_shell.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -233,6 +240,143 @@ void main() {
   });
 
   group('ShaderBuilderDialog Widget Tests', () {
+    testWidgets('creates an independent saved shader from a library template', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1400, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final database = AppDatabase.inMemory();
+      final bibles = BibleService();
+      addTearDown(database.close);
+      addTearDown(bibles.dispose);
+      final repo = LibraryRepository(database: database, bibleService: bibles);
+      final source = CustomShaderSpec.sundaySunrise
+          .asNewShader(name: 'Library Sunrise')
+          .copyWith(customGlslCode: 'void main() {}');
+      repo.saveCustomShader(source);
+      CustomShaderSpec? selected;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: StudioTheme.darkTheme,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => ShaderBuilderDialog(
+                    savedShaders: repo.getAllCustomShaders(),
+                    onTakeLive: (shader) {
+                      repo.saveCustomShader(shader);
+                      selected = shader;
+                    },
+                  ),
+                ),
+                child: const Text('Open Shader Studio'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open Shader Studio'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Templates'));
+      await tester.pump();
+      await tester.tap(find.text('Library Sunrise'));
+      await tester.pump();
+      expect(find.text('Library Sunrise Copy'), findsOneWidget);
+      await tester.tap(find.text('Take Live Now'));
+      await tester.pump();
+      expect(selected, isNotNull);
+      final derived = selected!;
+      expect(derived.id, isNot(source.id));
+      expect(derived.isBuiltIn, isFalse);
+      expect(derived.basePreset, source.basePreset);
+      expect(derived.primaryColor, source.primaryColor);
+      expect(derived.customGlslCode, source.customGlslCode);
+      expect(derived.toBackgroundSpec().customShaderId, derived.id);
+      expect(repo.getAllCustomShaders(), hasLength(2));
+      expect(repo.getCustomShaderById(source.id)?.name, source.name);
+      repo.deleteCustomShader(source.id);
+      expect(
+        repo.getCustomShaderById(derived.id)?.customGlslCode,
+        source.customGlslCode,
+      );
+    });
+
+    testWidgets(
+      'restores and switches between independent shaders with the same base',
+      (tester) async {
+        tester.view.physicalSize = const Size(1440, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final database = AppDatabase.inMemory();
+        final bibles = BibleService();
+        final hub = BroadcastHub(
+          initialSlide: const ProjectionSlide(
+            id: 'first',
+            category: SlideCategory.custom,
+            header: '',
+            body: '',
+            footer: '',
+          ),
+        );
+        addTearDown(database.close);
+        addTearDown(bibles.dispose);
+        addTearDown(hub.dispose);
+        final repo = LibraryRepository(
+          database: database,
+          bibleService: bibles,
+        );
+        final source = CustomShaderSpec.sundaySunrise.asNewShader();
+        final copy = source.asNewShader().copyWith(speed: 1.8);
+        repo.saveCustomShader(source);
+        repo.saveCustomShader(copy);
+        final stored = AppSettings.defaults.copyWith(
+          defaultShaderPreset: copy.basePreset.id,
+          defaultCustomShaderId: copy.id,
+        );
+        final settings = SettingsController(
+          initialSettings: AppSettings.fromRawJson(stored.toRawJson()),
+        );
+        addTearDown(settings.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: StudioTheme.darkTheme,
+            home: StudioShell(
+              hub: hub,
+              repository: repo,
+              bibleService: bibles,
+              settingsController: settings,
+              playlist: ServicePlaylist(),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(hub.activeBackground.customShaderId, copy.id);
+        expect(hub.activeBackground.speed, 1.8);
+        expect(
+          BackgroundSpec.fromJson(hub.activeBackground.toJson()).customShaderId,
+          copy.id,
+        );
+        await settings.updateSettings(
+          stored.copyWith(defaultCustomShaderId: source.id),
+        );
+        await tester.pump();
+        expect(hub.activeBackground.customShaderId, source.id);
+        expect(hub.activeBackground.speed, source.speed);
+        await settings.updateSettings(
+          stored.copyWith(defaultShaderPreset: copy.basePreset.id),
+        );
+        await tester.pump();
+        expect(hub.activeBackground.customShaderId, isNull);
+        expect(hub.activeBackground.presetIdOrPath, copy.basePreset.id);
+      },
+    );
+
     testWidgets('renders interactive preview and parameter sliders', (
       tester,
     ) async {

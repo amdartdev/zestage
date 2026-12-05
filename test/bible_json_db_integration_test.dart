@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zestage/core/theme/studio_theme.dart';
@@ -24,7 +25,9 @@ void main() {
   });
 
   setUp(() async {
-    tempBiblesDir = Directory.systemTemp.createTempSync('zestage_bible_db_test_');
+    tempBiblesDir = Directory.systemTemp.createTempSync(
+      'zestage_bible_db_test_',
+    );
     database = AppDatabase.inMemory();
     bibleService = BibleService();
     await bibleService.initialize(
@@ -75,7 +78,10 @@ void main() {
       // Genesis 1:1
       final gen1v1 = bibleService.getVerse(1, 1, 1);
       expect(gen1v1, isNotNull);
-      expect(gen1v1!.text, equals('In the beginning God created the heaven and the earth.'));
+      expect(
+        gen1v1!.text,
+        equals('In the beginning God created the heaven and the earth.'),
+      );
       expect(gen1v1.reference, equals('Genesis 1:1'));
       expect(gen1v1.fullHeader, equals('Genesis 1:1 (KJV)'));
 
@@ -87,12 +93,18 @@ void main() {
       // Psalm 23:1
       final ps23v1 = bibleService.getVerse(19, 23, 1);
       expect(ps23v1, isNotNull);
-      expect(ps23v1!.text, contains('The LORD is my shepherd; I shall not want.'));
+      expect(
+        ps23v1!.text,
+        contains('The LORD is my shepherd; I shall not want.'),
+      );
 
       // Revelation 22:21
       final revLast = bibleService.getVerse(66, 22, 21);
       expect(revLast, isNotNull);
-      expect(revLast!.text, contains('The grace of our Lord Jesus Christ be with you all.'));
+      expect(
+        revLast!.text,
+        contains('The grace of our Lord Jesus Christ be with you all.'),
+      );
     });
 
     test('Multilingual reference parsing resolves foreign book titles (Jean, Salmo, Яков)', () {
@@ -100,14 +112,20 @@ void main() {
       if (parser == null) return;
 
       // French: Jean 3:16
-      final frParsed = SmartSearchParser.parse('Jean 3:16', referenceParser: parser);
+      final frParsed = SmartSearchParser.parse(
+        'Jean 3:16',
+        referenceParser: parser,
+      );
       expect(frParsed.type, equals(SearchIntentType.scriptureReference));
       expect(frParsed.bookNumber, equals(43)); // John
       expect(frParsed.chapter, equals(3));
       expect(frParsed.startVerse, equals(16));
 
       // Spanish: Salmo 23:1-3
-      final esParsed = SmartSearchParser.parse('Salmo 23:1-3', referenceParser: parser);
+      final esParsed = SmartSearchParser.parse(
+        'Salmo 23:1-3',
+        referenceParser: parser,
+      );
       expect(esParsed.type, equals(SearchIntentType.scriptureReference));
       expect(esParsed.bookNumber, equals(19)); // Psalms
       expect(esParsed.chapter, equals(23));
@@ -116,7 +134,10 @@ void main() {
       expect(esParsed.isRange, isTrue);
 
       // Bulgarian: Яков 1:1
-      final bgParsed = SmartSearchParser.parse('Яков 1:1', referenceParser: parser);
+      final bgParsed = SmartSearchParser.parse(
+        'Яков 1:1',
+        referenceParser: parser,
+      );
       expect(bgParsed.type, equals(SearchIntentType.scriptureReference));
       expect(bgParsed.bookNumber, equals(59)); // James
       expect(bgParsed.chapter, equals(1));
@@ -132,7 +153,10 @@ void main() {
       expect(ls1910!.abbreviation, equals('LS1910'));
       expect(ls1910.language, equals('fr'));
 
-      final frVerses = await bibleService.queryReference('Jean 3:16', versionAbbr: 'LS1910');
+      final frVerses = await bibleService.queryReference(
+        'Jean 3:16',
+        versionAbbr: 'LS1910',
+      );
       expect(frVerses, isNotEmpty);
       expect(frVerses.first.text, contains('Car Dieu a tant aimé le monde'));
       expect(frVerses.first.fullHeader, contains('(LS1910)'));
@@ -143,27 +167,46 @@ void main() {
       expect(rv1909!.abbreviation, equals('RV1909'));
       expect(rv1909.language, equals('es'));
 
-      final esVerses = await bibleService.queryReference('Juan 3:16', versionAbbr: 'RV1909');
-      expect(esVerses, isNotEmpty);
-      expect(esVerses.first.text, contains('Porque de tal manera amó Dios al mundo'));
-    });
-
-    test('Parallel translation lookup aligns English, French, and Spanish verses', () async {
-      if (!bibleRepoDir.existsSync()) return;
-
-      final parallelMap = await bibleService.getParallelVerses(
-        ['KJV', 'LS1910', 'RV1909'],
-        'John 3:16',
+      final esVerses = await bibleService.queryReference(
+        'Juan 3:16',
+        versionAbbr: 'RV1909',
       );
-
-      expect(parallelMap.containsKey('KJV'), isTrue);
-      expect(parallelMap.containsKey('LS1910'), isTrue);
-      expect(parallelMap.containsKey('RV1909'), isTrue);
-
-      expect(parallelMap['KJV']!.first.text, contains('For God so loved the world'));
-      expect(parallelMap['LS1910']!.first.text, contains('Car Dieu a tant aimé le monde'));
-      expect(parallelMap['RV1909']!.first.text, contains('Porque de tal manera amó Dios al mundo'));
+      expect(esVerses, isNotEmpty);
+      expect(
+        esVerses.first.text,
+        contains('Porque de tal manera amó Dios al mundo'),
+      );
     });
+
+    test(
+      'Parallel translation lookup aligns English, French, and Spanish verses',
+      () async {
+        if (!bibleRepoDir.existsSync()) return;
+
+        final parallelMap = await bibleService.getParallelVerses([
+          'KJV',
+          'LS1910',
+          'RV1909',
+        ], 'John 3:16');
+
+        expect(parallelMap.containsKey('KJV'), isTrue);
+        expect(parallelMap.containsKey('LS1910'), isTrue);
+        expect(parallelMap.containsKey('RV1909'), isTrue);
+
+        expect(
+          parallelMap['KJV']!.first.text,
+          contains('For God so loved the world'),
+        );
+        expect(
+          parallelMap['LS1910']!.first.text,
+          contains('Car Dieu a tant aimé le monde'),
+        );
+        expect(
+          parallelMap['RV1909']!.first.text,
+          contains('Porque de tal manera amó Dios al mundo'),
+        );
+      },
+    );
 
     test('Offline pinning downloads version with SHA-256 validation and saves atomically', () async {
       if (!bibleRepoDir.existsSync()) return;
@@ -188,7 +231,9 @@ void main() {
   });
 
   group('BibleTranslationsDialog UI with 114 Catalog Tab', () {
-    testWidgets('Renders Installed and Catalog tabs and filters by query', (tester) async {
+    testWidgets('Renders Installed and Catalog tabs and filters by query', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: StudioTheme.darkTheme,
@@ -212,7 +257,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Check header and tabs
-      expect(find.text('Bible Translations'), findsOneWidget);
+      expect(find.text('Bible Versions'), findsOneWidget);
       expect(find.textContaining('Installed ('), findsOneWidget);
       expect(find.textContaining('Explore Catalog ('), findsOneWidget);
 
@@ -222,11 +267,11 @@ void main() {
 
       // Verify search bar and locale filter exist
       expect(find.byType(TextField), findsNWidgets(2)); // Search + Import
-      expect(find.text('Search 114 versions (KJV, NIV, French...)'), findsOneWidget);
+      expect(find.text('Search by name or abbreviation'), findsOneWidget);
 
       // Enter search term 'French'
       await tester.enterText(
-        find.widgetWithText(TextField, 'Search 114 versions (KJV, NIV, French...)'),
+        find.widgetWithText(TextField, 'Search by name or abbreviation'),
         'French',
       );
       await tester.pumpAndSettle();

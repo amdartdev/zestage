@@ -35,6 +35,10 @@ Widget _buildModalHarness({
 }) {
   return MaterialApp(
     theme: ThemeData.dark(),
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(disableAnimations: true),
+      child: child!,
+    ),
     home: Scaffold(
       body: SlideStudioModal(
         repository: repository,
@@ -88,50 +92,52 @@ void main() {
   });
 
   group('SlideStudioModal 3-Column Layout & Core Rendering', () {
-    testWidgets('renders 3-column workstation with thumbnail strip, canvas, and inspector', (tester) async {
+    testWidgets(
+      'renders 3-column workstation with thumbnail strip, canvas, and inspector',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1400, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          _buildModalHarness(
+            repository: repository,
+            bibleService: bibleService,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Top Header
+        expect(find.text('Slide Studio'), findsOneWidget);
+        expect(find.text('Sermon Smart Paste'), findsOneWidget);
+        expect(find.byIcon(Icons.close_rounded), findsOneWidget);
+
+        // Column 1: Left thumbnail strip
+        expect(find.textContaining('SLIDES (2)'), findsOneWidget);
+        expect(find.text('Add Slide'), findsOneWidget);
+
+        // Column 2: Center 16:9 canvas
+        expect(find.text('16:9 Widescreen'), findsOneWidget);
+
+        // Column 3: Right inspector
+        expect(find.text('LAYOUT TEMPLATE'), findsOneWidget);
+        expect(find.text('SLIDE CONTENT'), findsOneWidget);
+        expect(find.text('PRIVATE SPEAKER NOTES'), findsOneWidget);
+
+        // Bottom footer actions
+        expect(find.text('Export .zdeck'), findsOneWidget);
+        expect(find.text('Save to Library'), findsOneWidget);
+        expect(find.text('Add to Service Plan'), findsOneWidget);
+      },
+    );
+
+    testWidgets('header title and speaker text fields update deck state', (
+      tester,
+    ) async {
       await tester.binding.setSurfaceSize(const Size(1400, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       await tester.pumpWidget(
-        _buildModalHarness(
-          repository: repository,
-          bibleService: bibleService,
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // Top Header
-      expect(find.text('Slide Studio'), findsOneWidget);
-      expect(find.text('Sermon Smart Paste'), findsOneWidget);
-      expect(find.byIcon(Icons.close_rounded), findsOneWidget);
-
-      // Column 1: Left thumbnail strip
-      expect(find.textContaining('SLIDES (2)'), findsOneWidget);
-      expect(find.text('Add Slide'), findsOneWidget);
-
-      // Column 2: Center 16:9 canvas
-      expect(find.text('16:9 Widescreen'), findsOneWidget);
-
-      // Column 3: Right inspector
-      expect(find.text('LAYOUT TEMPLATE'), findsOneWidget);
-      expect(find.text('SLIDE CONTENT'), findsOneWidget);
-      expect(find.text('PRIVATE SPEAKER NOTES'), findsOneWidget);
-
-      // Bottom footer actions
-      expect(find.text('Export .zdeck'), findsOneWidget);
-      expect(find.text('Save to Library'), findsOneWidget);
-      expect(find.text('Add to Service Plan'), findsOneWidget);
-    });
-
-    testWidgets('header title and speaker text fields update deck state', (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1400, 900));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-
-      await tester.pumpWidget(
-        _buildModalHarness(
-          repository: repository,
-          bibleService: bibleService,
-        ),
+        _buildModalHarness(repository: repository, bibleService: bibleService),
       );
       await tester.pumpAndSettle();
 
@@ -146,15 +152,14 @@ void main() {
   });
 
   group('Slide Operations in Thumbnail Strip', () {
-    testWidgets('clicking Add Slide appends a new slide and selects it', (tester) async {
+    testWidgets('clicking Add Slide appends a new slide and selects it', (
+      tester,
+    ) async {
       await tester.binding.setSurfaceSize(const Size(1400, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       await tester.pumpWidget(
-        _buildModalHarness(
-          repository: repository,
-          bibleService: bibleService,
-        ),
+        _buildModalHarness(repository: repository, bibleService: bibleService),
       );
       await tester.pumpAndSettle();
 
@@ -169,66 +174,77 @@ void main() {
       expect(find.textContaining('SLIDES (3)'), findsOneWidget);
     });
 
-    testWidgets('selecting different slides in thumbnail strip updates inspector and preview', (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1400, 900));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+    testWidgets(
+      'selecting different slides in thumbnail strip updates inspector and preview',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1400, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      await tester.pumpWidget(
-        _buildModalHarness(
-          repository: repository,
-          bibleService: bibleService,
-        ),
-      );
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          _buildModalHarness(
+            repository: repository,
+            bibleService: bibleService,
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      // Initially slide 0 is selected ('Sunday Sermon')
-      expect(find.widgetWithText(TextField, 'Sunday Sermon'), findsOneWidget);
+        // Initially slide 0 is selected ('Sunday Sermon')
+        expect(find.widgetWithText(TextField, 'Sunday Sermon'), findsOneWidget);
 
-      // Tap slide 2 thumbnail ('Key Foundations')
-      final slide2Thumb = find.text('Key Foundations');
-      expect(slide2Thumb, findsWidgets);
+        // Tap slide 2 thumbnail ('Key Foundations')
+        final slide2Thumb = find.text('Key Foundations');
+        expect(slide2Thumb, findsWidgets);
 
-      await tester.tap(slide2Thumb.first);
-      await tester.pumpAndSettle();
+        await tester.tap(slide2Thumb.first);
+        await tester.pumpAndSettle();
 
-      // Inspector now displays 'Key Foundations'
-      expect(find.widgetWithText(TextField, 'Key Foundations'), findsOneWidget);
-    });
+        // Inspector now displays 'Key Foundations'
+        expect(
+          find.widgetWithText(TextField, 'Key Foundations'),
+          findsOneWidget,
+        );
+      },
+    );
   });
 
   group('Inspector Panel Mutations & Template Selection', () {
-    testWidgets('switching templates via ChoiceChips updates active slide template', (tester) async {
+    testWidgets(
+      'switching templates via ChoiceChips updates active slide template',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1400, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          _buildModalHarness(
+            repository: repository,
+            bibleService: bibleService,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Switch template to Two-Column Comparison
+        final twoColChip = find.widgetWithText(
+          ChoiceChip,
+          'Two-Column Comparison',
+        );
+        expect(twoColChip, findsOneWidget);
+
+        await tester.tap(twoColChip);
+        await tester.pumpAndSettle();
+
+        // Right Column Body textfield should now appear in inspector
+        expect(find.text('Right Column Body'), findsOneWidget);
+      },
+    );
+
+    testWidgets('editing speaker notes updates active slide notes', (
+      tester,
+    ) async {
       await tester.binding.setSurfaceSize(const Size(1400, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       await tester.pumpWidget(
-        _buildModalHarness(
-          repository: repository,
-          bibleService: bibleService,
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // Switch template to Two-Column Comparison
-      final twoColChip = find.widgetWithText(ChoiceChip, 'Two-Column Comparison');
-      expect(twoColChip, findsOneWidget);
-
-      await tester.tap(twoColChip);
-      await tester.pumpAndSettle();
-
-      // Right Column Body textfield should now appear in inspector
-      expect(find.text('Right Column Body'), findsOneWidget);
-    });
-
-    testWidgets('editing speaker notes updates active slide notes', (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1400, 900));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-
-      await tester.pumpWidget(
-        _buildModalHarness(
-          repository: repository,
-          bibleService: bibleService,
-        ),
+        _buildModalHarness(repository: repository, bibleService: bibleService),
       );
       await tester.pumpAndSettle();
 
@@ -238,66 +254,74 @@ void main() {
       );
       expect(notesFinder, findsOneWidget);
 
-      await tester.enterText(notesFinder, 'Updated stage notes: Remember closing prayer.');
+      await tester.enterText(
+        notesFinder,
+        'Updated stage notes: Remember closing prayer.',
+      );
       await tester.pumpAndSettle();
 
-      expect(find.text('Updated stage notes: Remember closing prayer.'), findsOneWidget);
+      expect(
+        find.text('Updated stage notes: Remember closing prayer.'),
+        findsOneWidget,
+      );
     });
   });
 
   group('Smart Paste Tab & Sermon Outline Auto-Pagination', () {
-    testWidgets('pasting outline and clicking Generate converts outline to slides', (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1400, 900));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+    testWidgets(
+      'pasting outline and clicking Generate converts outline to slides',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1400, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      await tester.pumpWidget(
-        _buildModalHarness(
-          repository: repository,
-          bibleService: bibleService,
-        ),
-      );
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          _buildModalHarness(
+            repository: repository,
+            bibleService: bibleService,
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      // Switch to Smart Paste tab
-      final smartPasteTab = find.text('Sermon Smart Paste');
-      expect(smartPasteTab, findsOneWidget);
+        // Switch to Smart Paste tab
+        final smartPasteTab = find.text('Sermon Smart Paste');
+        expect(smartPasteTab, findsOneWidget);
 
-      await tester.tap(smartPasteTab);
-      await tester.pumpAndSettle();
+        await tester.tap(smartPasteTab);
+        await tester.pumpAndSettle();
 
-      // Verify outline editor and cheat sheet are visible
-      expect(find.text('Sermon Outline / Markdown Editor'), findsOneWidget);
-      expect(find.text('SMART PASTE CHEAT SHEET'), findsOneWidget);
+        // Verify outline editor and cheat sheet are visible
+        expect(find.text('Sermon Outline / Markdown Editor'), findsOneWidget);
+        expect(find.text('SMART PASTE CHEAT SHEET'), findsOneWidget);
 
-      final generateButton = find.widgetWithText(
-        ElevatedButton,
-        'Generate Slides from Outline',
-      );
-      expect(generateButton, findsOneWidget);
+        final generateButton = find.widgetWithText(
+          ElevatedButton,
+          'Generate Slides from Outline',
+        );
+        expect(generateButton, findsOneWidget);
 
-      // Trigger outline parsing
-      await tester.tap(generateButton);
-      await tester.pumpAndSettle();
+        // Trigger outline parsing
+        await tester.tap(generateButton);
+        await tester.pumpAndSettle();
 
-      // Should automatically switch back to WYSIWYG studio tab with generated slides
-      expect(find.text('Slide Studio'), findsOneWidget);
-      expect(find.text('16:9 Widescreen'), findsOneWidget);
-      // Slides count should reflect newly parsed slides
-      expect(find.textContaining('SLIDES ('), findsOneWidget);
-    });
+        // Should automatically switch back to WYSIWYG studio tab with generated slides
+        expect(find.text('Slide Studio'), findsOneWidget);
+        expect(find.text('16:9 Widescreen'), findsOneWidget);
+        // Slides count should reflect newly parsed slides
+        expect(find.textContaining('SLIDES ('), findsOneWidget);
+      },
+    );
   });
 
   group('Progressive Bullet Reveal Stepper Controls', () {
-    testWidgets('stepper chevrons increment and decrement visibleStep', (tester) async {
+    testWidgets('stepper chevrons increment and decrement visibleStep', (
+      tester,
+    ) async {
       await tester.binding.setSurfaceSize(const Size(1400, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       // Initial deck with slide 2 having 3 bullets and progressive reveal enabled
       await tester.pumpWidget(
-        _buildModalHarness(
-          repository: repository,
-          bibleService: bibleService,
-        ),
+        _buildModalHarness(repository: repository, bibleService: bibleService),
       );
       await tester.pumpAndSettle();
 
@@ -349,7 +373,10 @@ void main() {
         await tester.pumpAndSettle();
 
         // 1. Enter Sermon Title & Speaker
-        final titleField = find.widgetWithText(TextField, 'Sunday Sermon Notes');
+        final titleField = find.widgetWithText(
+          TextField,
+          'Sunday Sermon Notes',
+        );
         await tester.enterText(titleField, 'The Triumph of Faith');
         await tester.pumpAndSettle();
 
@@ -366,19 +393,27 @@ void main() {
         await tester.pumpAndSettle();
 
         // 4. Save to Library
-        final saveToLibraryBtn = find.widgetWithText(OutlinedButton, 'Save to Library');
+        final saveToLibraryBtn = find.widgetWithText(
+          OutlinedButton,
+          'Save to Library',
+        );
         expect(saveToLibraryBtn, findsOneWidget);
 
         await tester.tap(saveToLibraryBtn);
         await tester.pumpAndSettle();
 
         // Verify persisted into SQLite database
-        final savedPresentations = repository.listPresentations(query: 'Triumph');
+        final savedPresentations = repository.listPresentations(
+          query: 'Triumph',
+        );
         expect(savedPresentations.length, equals(1));
         expect(savedPresentations.first.title, equals('The Triumph of Faith'));
 
         // 5. Add to Service Plan
-        final addToServiceBtn = find.widgetWithText(ElevatedButton, 'Add to Service Plan');
+        final addToServiceBtn = find.widgetWithText(
+          ElevatedButton,
+          'Add to Service Plan',
+        );
         expect(addToServiceBtn, findsOneWidget);
 
         await tester.tap(addToServiceBtn);

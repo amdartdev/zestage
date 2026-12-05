@@ -163,8 +163,8 @@ class _PlaylistItemCardState extends State<PlaylistItemCard> {
 
             // Category Icon box
             Container(
-              width: 32,
-              height: 32,
+              width: 26,
+              height: 26,
               decoration: BoxDecoration(
                 color: widget.isSelected
                     ? (colors.isDark
@@ -370,7 +370,7 @@ class _PlaylistItemCardState extends State<PlaylistItemCard> {
                     vertical: 2,
                   ),
                   decoration: BoxDecoration(
-                    color: colors.lime,
+                    color: colors.liveControl,
                     borderRadius: BorderRadius.circular(4),
                   ),
                   child: Text(
@@ -378,7 +378,7 @@ class _PlaylistItemCardState extends State<PlaylistItemCard> {
                     style: TextStyle(
                       fontSize: 9.5,
                       fontWeight: FontWeight.w900,
-                      color: colors.limeDark,
+                      color: colors.onLive,
                     ),
                   ),
                 )

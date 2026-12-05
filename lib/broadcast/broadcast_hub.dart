@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../domain/models/output_layout_config.dart';
@@ -14,6 +15,7 @@ import 'server/local_broadcast_server.dart';
 class BroadcastTypographySpec {
   final String fontFamily;
   final double fontSize;
+  final double outlineThickness;
   final bool isBold;
   final bool isItalic;
   final bool isStrikethrough;
@@ -25,6 +27,7 @@ class BroadcastTypographySpec {
   const BroadcastTypographySpec({
     this.fontFamily = 'Cormorant Garamond',
     this.fontSize = 32.0,
+    this.outlineThickness = 2.5,
     this.isBold = false,
     this.isItalic = false,
     this.isStrikethrough = false,
@@ -35,6 +38,7 @@ class BroadcastTypographySpec {
   BroadcastTypographySpec copyWith({
     String? fontFamily,
     double? fontSize,
+    double? outlineThickness,
     bool? isBold,
     bool? isItalic,
     bool? isStrikethrough,
@@ -45,6 +49,7 @@ class BroadcastTypographySpec {
     return BroadcastTypographySpec(
       fontFamily: fontFamily ?? this.fontFamily,
       fontSize: fontSize ?? this.fontSize,
+      outlineThickness: outlineThickness ?? this.outlineThickness,
       isBold: isBold ?? this.isBold,
       isItalic: isItalic ?? this.isItalic,
       isStrikethrough: isStrikethrough ?? this.isStrikethrough,
@@ -56,14 +61,15 @@ class BroadcastTypographySpec {
   }
 
   Map<String, dynamic> toJson() => {
-        'fontFamily': fontFamily,
-        'fontSize': fontSize,
-        'isBold': isBold,
-        'isItalic': isItalic,
-        'isStrikethrough': isStrikethrough,
-        'textAlign': textAlign.name,
-        'customTextColor': customTextColor?.toARGB32(),
-      };
+    'fontFamily': fontFamily,
+    'fontSize': fontSize,
+    'outlineThickness': outlineThickness,
+    'isBold': isBold,
+    'isItalic': isItalic,
+    'isStrikethrough': isStrikethrough,
+    'textAlign': textAlign.name,
+    'customTextColor': customTextColor?.toARGB32(),
+  };
 
   factory BroadcastTypographySpec.fromJson(Map<String, dynamic> json) {
     TextAlign parseAlign(String? str) {
@@ -77,6 +83,7 @@ class BroadcastTypographySpec {
     return BroadcastTypographySpec(
       fontFamily: json['fontFamily'] as String? ?? 'Cormorant Garamond',
       fontSize: (json['fontSize'] as num?)?.toDouble() ?? 32.0,
+      outlineThickness: (json['outlineThickness'] as num?)?.toDouble() ?? 2.5,
       isBold: json['isBold'] as bool? ?? false,
       isItalic: json['isItalic'] as bool? ?? false,
       isStrikethrough: json['isStrikethrough'] as bool? ?? false,
@@ -93,6 +100,7 @@ class BroadcastTypographySpec {
     return other is BroadcastTypographySpec &&
         other.fontFamily == fontFamily &&
         other.fontSize == fontSize &&
+        other.outlineThickness == outlineThickness &&
         other.isBold == isBold &&
         other.isItalic == isItalic &&
         other.isStrikethrough == isStrikethrough &&
@@ -102,14 +110,15 @@ class BroadcastTypographySpec {
 
   @override
   int get hashCode => Object.hash(
-        fontFamily,
-        fontSize,
-        isBold,
-        isItalic,
-        isStrikethrough,
-        textAlign,
-        customTextColor,
-      );
+    fontFamily,
+    fontSize,
+    outlineThickness,
+    isBold,
+    isItalic,
+    isStrikethrough,
+    textAlign,
+    customTextColor,
+  );
 }
 
 /// Central broadcast state controller driving the Main Projector, Stage View,
@@ -117,12 +126,18 @@ class BroadcastTypographySpec {
 class BroadcastHub extends ChangeNotifier {
   ProjectionSlide _liveSlide;
   ProjectionSlide? _nextSlide;
-  ProjectionSlide? _frozenSnapshot;
+  ({
+    ProjectionSlide slide,
+    BroadcastTypographySpec typography,
+    OutputLayoutConfig broadcastLayout,
+    OutputLayoutConfig overlayLayout,
+  })?
+  _frozenSnapshot;
   BackgroundSpec _activeBackground;
   BroadcastTypographySpec _typography;
   OutputLayoutConfig _broadcastLayout;
   OutputLayoutConfig _overlayLayout;
-  ScreenDisplayState _displayState = ScreenDisplayState.displayed;
+  final Set<ScreenDisplayState> _panicModes = {};
   bool _ndiOutputEnabled = false;
   bool _obsServerEnabled = true;
   bool _lowSpecEcoMode = false;
@@ -139,15 +154,15 @@ class BroadcastHub extends ChangeNotifier {
     OutputLayoutConfig initialOverlayLayout = OutputLayoutConfig.defaultOverlay,
     LocalBroadcastServer? server,
     NdiSenderService? ndiSender,
-  })  : _activeBackground = initialBackground ?? initialSlide.background,
-        _typography = initialTypography,
-        _broadcastLayout = initialBroadcastLayout,
-        _overlayLayout = initialOverlayLayout,
-        _liveSlide = initialSlide.copyWith(
-          background: initialBackground ?? initialSlide.background,
-        ),
-        _server = server ?? LocalBroadcastServer(),
-        _ndiSender = ndiSender ?? NdiSenderService();
+  }) : _activeBackground = initialBackground ?? initialSlide.background,
+       _typography = initialTypography,
+       _broadcastLayout = initialBroadcastLayout,
+       _overlayLayout = initialOverlayLayout,
+       _liveSlide = initialSlide.copyWith(
+         background: initialBackground ?? initialSlide.background,
+       ),
+       _server = server ?? LocalBroadcastServer(),
+       _ndiSender = ndiSender ?? NdiSenderService();
 
   /// NDI sender service transmitting frames over local network.
   NdiSenderService get ndiSender => _ndiSender;
@@ -175,12 +190,24 @@ class BroadcastHub extends ChangeNotifier {
     final ok = await _server.start(port: port);
     if (ok) {
       _broadcastCurrentSlide();
+      if (_stageAlert.isNotEmpty) {
+        _server.broadcastAlert(_stageAlert, ScreenDisplayState.displayed);
+      }
       notifyListeners();
     }
     return ok;
   }
 
   /// Stops the embedded local broadcast server.
+  Future<bool> changeServerPort(int port) async {
+    if (!_server.isRunning || _server.port == port) return true;
+    final previousPort = _server.port;
+    await stopServer();
+    if (await startServer(port: port)) return true;
+    await startServer(port: previousPort);
+    return false;
+  }
+
   Future<void> stopServer() async {
     await _server.stop();
     notifyListeners();
@@ -190,11 +217,12 @@ class BroadcastHub extends ChangeNotifier {
     if (_server.isRunning) {
       _server.broadcastSlide(
         projectedSlide,
-        _displayState,
+        displayState,
         nextSlide: _nextSlide,
-        typography: _typography,
-        layout: _overlayLayout,
+        typography: projectedTypography,
+        layout: projectedOverlayLayout,
         timer: _timerState,
+        stageSlide: _liveSlide,
       );
     }
   }
@@ -213,12 +241,29 @@ class BroadcastHub extends ChangeNotifier {
   }
 
   /// The slide actually shown on the live projector (respects Freeze mode).
-  ProjectionSlide get projectedSlide =>
-      (_displayState == ScreenDisplayState.frozen && _frozenSnapshot != null)
-          ? _frozenSnapshot!
-          : _liveSlide;
+  ProjectionSlide get projectedSlide => frozenSlide ?? _liveSlide;
+  ProjectionSlide? get frozenSlide => _frozenSnapshot?.slide;
+  BroadcastTypographySpec get projectedTypography =>
+      _frozenSnapshot?.typography ?? _typography;
+  OutputLayoutConfig get projectedBroadcastLayout =>
+      _frozenSnapshot?.broadcastLayout ?? _broadcastLayout;
+  OutputLayoutConfig get projectedOverlayLayout =>
+      _frozenSnapshot?.overlayLayout ?? _overlayLayout;
 
-  ScreenDisplayState get displayState => _displayState;
+  bool isPanicActive(ScreenDisplayState mode) => _panicModes.contains(mode);
+
+  ScreenDisplayState get displayState {
+    for (final mode in const [
+      ScreenDisplayState.blackScreen,
+      ScreenDisplayState.logoScreen,
+      ScreenDisplayState.textCleared,
+      ScreenDisplayState.frozen,
+    ]) {
+      if (isPanicActive(mode)) return mode;
+    }
+    return ScreenDisplayState.displayed;
+  }
+
   bool get ndiOutputEnabled => _ndiOutputEnabled;
   bool get obsServerEnabled => _obsServerEnabled;
   bool get lowSpecEcoMode => _lowSpecEcoMode;
@@ -229,11 +274,15 @@ class BroadcastHub extends ChangeNotifier {
     if (nextSlide != null) {
       _nextSlide = nextSlide;
     }
-    if (_displayState == ScreenDisplayState.blackScreen ||
-        _displayState == ScreenDisplayState.textCleared ||
-        _displayState == ScreenDisplayState.logoScreen) {
-      _displayState = ScreenDisplayState.displayed;
-    }
+    _panicModes.remove(ScreenDisplayState.blackScreen);
+    _panicModes.remove(ScreenDisplayState.logoScreen);
+    _broadcastCurrentSlide();
+    notifyListeners();
+  }
+
+  void updateLiveSlide(ProjectionSlide slide) {
+    if (_liveSlide.id != slide.id) return;
+    _liveSlide = slide.copyWith(background: _liveSlide.background);
     _broadcastCurrentSlide();
     notifyListeners();
   }
@@ -242,7 +291,7 @@ class BroadcastHub extends ChangeNotifier {
   void setTypography(BroadcastTypographySpec typography) {
     if (_typography == typography) return;
     _typography = typography;
-    if (_server.isRunning) {
+    if (_server.isRunning && _frozenSnapshot == null) {
       _server.broadcastTypography(typography);
     }
     notifyListeners();
@@ -259,7 +308,7 @@ class BroadcastHub extends ChangeNotifier {
   void setOverlayLayout(OutputLayoutConfig layout) {
     if (_overlayLayout == layout) return;
     _overlayLayout = layout;
-    if (_server.isRunning) {
+    if (_server.isRunning && _frozenSnapshot == null) {
       _server.broadcastLayout(layout);
     }
     notifyListeners();
@@ -284,8 +333,8 @@ class BroadcastHub extends ChangeNotifier {
       setHighlightColorArgb: annotation.customHighlightColorArgb,
     );
     _liveSlide = _liveSlide.copyWith(annotations: updated);
-    if (_server.isRunning) {
-      _server.broadcastAnnotationDelta(updated, _displayState);
+    if (_server.isRunning && _frozenSnapshot == null) {
+      _server.broadcastAnnotationDelta(updated, displayState);
     }
     notifyListeners();
   }
@@ -316,8 +365,21 @@ class BroadcastHub extends ChangeNotifier {
     }).toList();
 
     _liveSlide = _liveSlide.copyWith(annotations: updated);
+    if (_server.isRunning && _frozenSnapshot == null) {
+      _server.broadcastAnnotationDelta(updated, displayState);
+    }
+    notifyListeners();
+  }
+
+  void replaceLiveAnnotations(List<VerseAnnotation> annotations) {
+    _liveSlide = _liveSlide.copyWith(
+      annotations: List.unmodifiable(annotations),
+    );
     if (_server.isRunning) {
-      _server.broadcastAnnotationDelta(updated, _displayState);
+      if (_frozenSnapshot == null) {
+        _server.broadcastAnnotationDelta(annotations, displayState);
+      }
+      _server.broadcastStageAnnotations(annotations);
     }
     notifyListeners();
   }
@@ -326,17 +388,22 @@ class BroadcastHub extends ChangeNotifier {
   void clearAnnotations() {
     if (_liveSlide.annotations.isEmpty) return;
     _liveSlide = _liveSlide.copyWith(annotations: const []);
-    if (_server.isRunning) {
-      _server.broadcastAnnotationDelta(const [], _displayState);
+    if (_server.isRunning && _frozenSnapshot == null) {
+      _server.broadcastAnnotationDelta(const [], displayState);
     }
     notifyListeners();
   }
 
   /// Broadcasts an alert message to stage displays (e.g. "Nursery Alert 402").
+  String _stageAlert = '';
+  String get stageAlert => _stageAlert;
+
   void broadcastStageAlert(String message) {
+    _stageAlert = message;
     if (_server.isRunning) {
-      _server.broadcastAlert(message, _displayState);
+      _server.broadcastAlert(message, ScreenDisplayState.displayed);
     }
+    notifyListeners();
   }
 
   /// Toggles inline musician chord display on the slide canvas.
@@ -348,8 +415,10 @@ class BroadcastHub extends ChangeNotifier {
 
   /// Transposes inline song chords by [deltaSemitones] (`-1` or `+1`).
   void transposeChords(int deltaSemitones) {
-    final next =
-        (_liveSlide.chordTransposeSemitones + deltaSemitones).clamp(-11, 11);
+    final next = (_liveSlide.chordTransposeSemitones + deltaSemitones).clamp(
+      -11,
+      11,
+    );
     _liveSlide = _liveSlide.copyWith(
       showChords: true,
       chordTransposeSemitones: next,
@@ -362,25 +431,41 @@ class BroadcastHub extends ChangeNotifier {
   void setBackground(BackgroundSpec background) {
     _activeBackground = background;
     _liveSlide = _liveSlide.copyWith(background: background);
-    if (_frozenSnapshot != null) {
-      _frozenSnapshot = _frozenSnapshot!.copyWith(background: background);
-    }
     _broadcastCurrentSlide();
     notifyListeners();
   }
 
   /// Sets the live screen panic/display state (Displayed, Clear Text, Blackout, Logo, Frozen).
   void setDisplayState(ScreenDisplayState state) {
-    if (_displayState == state && state != ScreenDisplayState.displayed) {
-      _displayState = ScreenDisplayState.displayed;
+    if (state == ScreenDisplayState.displayed) {
+      _panicModes.clear();
       _frozenSnapshot = null;
+    } else if (_panicModes.remove(state)) {
+      if (state == ScreenDisplayState.frozen) _frozenSnapshot = null;
     } else {
-      if (state == ScreenDisplayState.frozen) {
-        _frozenSnapshot = _liveSlide;
-      } else {
-        _frozenSnapshot = null;
+      switch (state) {
+        case ScreenDisplayState.blackScreen:
+          _panicModes.remove(ScreenDisplayState.logoScreen);
+          break;
+        case ScreenDisplayState.logoScreen:
+          _panicModes.remove(ScreenDisplayState.blackScreen);
+          break;
+        case ScreenDisplayState.frozen:
+          _frozenSnapshot = (
+            slide: _liveSlide.copyWith(
+              annotations: List.unmodifiable(_liveSlide.annotations),
+              bullets: List.unmodifiable(_liveSlide.bullets),
+            ),
+            typography: _typography,
+            broadcastLayout: _broadcastLayout,
+            overlayLayout: _overlayLayout,
+          );
+          break;
+        case ScreenDisplayState.displayed:
+        case ScreenDisplayState.textCleared:
+          break;
       }
-      _displayState = state;
+      _panicModes.add(state);
     }
     _broadcastCurrentSlide();
     notifyListeners();
@@ -394,10 +479,7 @@ class BroadcastHub extends ChangeNotifier {
   }) async {
     _ndiOutputEnabled = enabled;
     if (enabled) {
-      final ok = await _ndiSender.start(
-        sourceName: sourceName,
-        config: config,
-      );
+      final ok = await _ndiSender.start(sourceName: sourceName, config: config);
       notifyListeners();
       return ok;
     } else {
@@ -419,10 +501,10 @@ class BroadcastHub extends ChangeNotifier {
     );
   }
 
-  void toggleObsServer() {
+  void toggleObsServer({int port = 7777}) {
     _obsServerEnabled = !_obsServerEnabled;
     if (_obsServerEnabled) {
-      startServer();
+      startServer(port: port);
     } else {
       stopServer();
     }
@@ -526,4 +608,3 @@ class BroadcastHub extends ChangeNotifier {
     super.dispose();
   }
 }
-

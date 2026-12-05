@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:shelf/shelf.dart';
 import 'package:shelf/shelf_io.dart' as shelf_io;
 import 'package:shelf_router/shelf_router.dart';
@@ -20,13 +21,17 @@ import 'web_templates/stage_template.dart';
 class LocalBroadcastServer {
   HttpServer? _server;
   final Set<WebSocketChannel> _clients = {};
+  final Set<WebSocketChannel> _stageClients = {};
+  LiveBroadcastPacket? _lastStageSlide;
+  LiveBroadcastPacket? _lastStageTimer;
+  LiveBroadcastPacket? _lastStageAlert;
   int _sequence = 0;
   LiveBroadcastPacket? _lastPacket;
   int _port = 7777;
 
   bool get isRunning => _server != null;
   int get port => _server?.port ?? _port;
-  int get clientCount => _clients.length;
+  int get clientCount => _clients.length + _stageClients.length;
   LiveBroadcastPacket? get lastPacket => _lastPacket;
 
   /// Starts the embedded broadcast server on the specified [port] and [address].
@@ -37,24 +42,34 @@ class LocalBroadcastServer {
     final router = Router();
 
     // 1. WebSocket Live Stream
-    final wsHandler = webSocketHandler((WebSocketChannel channel, [String? protocol]) {
-      _clients.add(channel);
-
-      // Send immediate sync packet on connection
-      if (_lastPacket != null) {
-        try {
-          channel.sink.add(_lastPacket!.toJsonString());
-        } catch (_) {}
-      }
-
-      channel.stream.listen(
-        (_) {},
-        onDone: () => _clients.remove(channel),
-        onError: (_) => _clients.remove(channel),
-        cancelOnError: true,
+    void mountSocket(
+      String path,
+      Set<WebSocketChannel> clients,
+      Iterable<LiveBroadcastPacket?> Function() initialPackets,
+    ) {
+      router.get(
+        path,
+        webSocketHandler((WebSocketChannel channel, [String? protocol]) {
+          clients.add(channel);
+          for (final packet in initialPackets().nonNulls) {
+            channel.sink.add(packet.toJsonString());
+          }
+          channel.stream.listen(
+            (_) {},
+            onDone: () => clients.remove(channel),
+            onError: (_) => clients.remove(channel),
+            cancelOnError: true,
+          );
+        }),
       );
-    });
-    router.get('/ws/live', wsHandler);
+    }
+
+    mountSocket('/ws/live', _clients, () => [_lastPacket]);
+    mountSocket(
+      '/ws/stage',
+      _stageClients,
+      () => [_lastStageSlide, _lastStageTimer, _lastStageAlert],
+    );
 
     // 2. OBS Studio Lower-Third Overlay
     router.get('/overlay', (Request request) {
@@ -78,7 +93,7 @@ class LocalBroadcastServer {
         'status': 'online',
         'server': 'Zestage Broadcast Hub',
         'port': this.port,
-        'clientsConnected': _clients.length,
+        'clientsConnected': clientCount,
         'sequence': _sequence,
         'currentSlide': _lastPacket?.slide?.id,
         'screenState': _lastPacket?.screenState.name ?? 'displayed',
@@ -147,19 +162,31 @@ class LocalBroadcastServer {
     BroadcastTypographySpec? typography,
     OutputLayoutConfig? layout,
     StageTimerState? timer,
+    ProjectionSlide? stageSlide,
   }) {
     _sequence++;
     final packet = LiveBroadcastPacket.slideUpdate(
       sequence: _sequence,
-      slide: slide,
+      slide: slide.copyWith(speakerNotes: ''),
       screenState: state,
-      nextSlide: nextSlide,
+      nextSlide: nextSlide?.copyWith(speakerNotes: ''),
       typography: typography,
       layout: layout,
       timer: timer,
     );
     _lastPacket = packet;
     _sendToAll(packet.toJsonString());
+    final stagePacket = LiveBroadcastPacket.slideUpdate(
+      sequence: _sequence,
+      slide: stageSlide ?? slide,
+      screenState: ScreenDisplayState.displayed,
+      nextSlide: nextSlide,
+      typography: typography,
+      timer: timer,
+    );
+    _lastStageSlide = stagePacket;
+    if (timer != null) _lastStageTimer = null;
+    _sendToAll(stagePacket.toJsonString(), clients: _stageClients);
   }
 
   /// Broadcasts a typography update packet to all connected clients.
@@ -198,6 +225,15 @@ class LocalBroadcastServer {
     _sendToAll(packet.toJsonString());
   }
 
+  void broadcastStageAnnotations(List<VerseAnnotation> annotations) {
+    final packet = LiveBroadcastPacket.annotationDelta(
+      sequence: ++_sequence,
+      annotations: annotations,
+      screenState: ScreenDisplayState.displayed,
+    );
+    _sendToAll(packet.toJsonString(), clients: _stageClients);
+  }
+
   /// Broadcasts a stage alert message (e.g. "Pastor: 5 mins remaining").
   void broadcastAlert(String alertMessage, ScreenDisplayState state) {
     _sequence++;
@@ -206,7 +242,8 @@ class LocalBroadcastServer {
       message: alertMessage,
       screenState: state,
     );
-    _sendToAll(packet.toJsonString());
+    _lastStageAlert = packet;
+    _sendToAll(packet.toJsonString(), clients: _stageClients);
   }
 
   /// Broadcasts a segment countdown timer update to all connected stage displays.
@@ -217,14 +254,19 @@ class LocalBroadcastServer {
       timer: timer,
       screenState: _lastPacket?.screenState ?? ScreenDisplayState.displayed,
     );
-    _lastPacket = packet;
-    _sendToAll(packet.toJsonString());
+    _lastStageTimer = packet;
+    _sendToAll(packet.toJsonString(), clients: _stageClients);
   }
 
   /// Gracefully stops the broadcast server and closes all active client channels.
   Future<void> stop() async {
-    final clientList = List<WebSocketChannel>.from(_clients);
+    final clientList = [..._clients, ..._stageClients];
     _clients.clear();
+    _stageClients.clear();
+    _lastPacket = null;
+    _lastStageSlide = null;
+    _lastStageTimer = null;
+    _lastStageAlert = null;
     for (final client in clientList) {
       try {
         await client.sink.close();
@@ -234,9 +276,10 @@ class LocalBroadcastServer {
     _server = null;
   }
 
-  void _sendToAll(String message) {
+  void _sendToAll(String message, {Set<WebSocketChannel>? clients}) {
+    final targets = clients ?? _clients;
     final deadClients = <WebSocketChannel>[];
-    for (final client in List<WebSocketChannel>.from(_clients)) {
+    for (final client in List<WebSocketChannel>.from(targets)) {
       try {
         client.sink.add(message);
       } catch (_) {
@@ -244,7 +287,7 @@ class LocalBroadcastServer {
       }
     }
     for (final dead in deadClients) {
-      _clients.remove(dead);
+      targets.remove(dead);
     }
   }
 }

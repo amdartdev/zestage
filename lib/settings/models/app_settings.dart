@@ -1,5 +1,7 @@
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
+
 import '../../broadcast/display_manager.dart';
 import '../../domain/models/output_layout_config.dart';
 
@@ -37,19 +39,25 @@ class AppSettings {
   // Presentation & Typography Defaults (Milestone 1 & 2)
   final String defaultFontFamily;
   final double defaultFontSize;
+  final double outlineThickness;
   final String defaultShaderPreset;
+  final String? defaultCustomShaderId;
   final String defaultBibleVersion;
   final String themeMode; // 'dark', 'light', 'system'
 
   // Customizable Output Layouts (Milestone 7)
-  final OutputLayoutConfig broadcastLayout; // Shared across Live View, Display Output, and NDI Output
-  final OutputLayoutConfig overlayLayout; // Dedicated for OBS Lower-Third Overlay
+  final OutputLayoutConfig
+  broadcastLayout; // Shared across Live View, Display Output, and NDI Output
+  final OutputLayoutConfig
+  overlayLayout; // Dedicated for OBS Lower-Third Overlay
 
   // Service Plan Management (Milestone 9)
   final String? lastActiveServicePlanId;
 
   // Dynamic Keyboard Shortcuts (Milestone 11)
   final String? customShortcutsJson;
+  final List<String> pinnedBibleVersions;
+  final String? stageDisplayId;
 
   const AppSettings({
     this.churchName = 'Grace Sanctuary',
@@ -74,23 +82,27 @@ class AppSettings {
     this.ndiFrameRate = 60,
     this.defaultFontFamily = 'Cormorant Garamond',
     this.defaultFontSize = 32.0,
+    this.outlineThickness = 2.5,
     this.defaultShaderPreset = 'aurora',
+    this.defaultCustomShaderId,
     this.defaultBibleVersion = 'kjv',
     this.themeMode = 'dark',
     this.broadcastLayout = OutputLayoutConfig.standard,
     this.overlayLayout = OutputLayoutConfig.defaultOverlay,
     this.lastActiveServicePlanId,
     this.customShortcutsJson,
+    this.pinnedBibleVersions = const [],
+    this.stageDisplayId,
   });
 
   static const AppSettings defaults = AppSettings();
 
   OverscanMargins get overscanMargins => OverscanMargins(
-        left: overscanLeft,
-        top: overscanTop,
-        right: overscanRight,
-        bottom: overscanBottom,
-      );
+    left: overscanLeft,
+    top: overscanTop,
+    right: overscanRight,
+    bottom: overscanBottom,
+  );
 
   bool get isDarkMode => themeMode == 'dark';
   bool get isLightMode => themeMode == 'light';
@@ -108,6 +120,7 @@ class AppSettings {
     double? overscanRight,
     double? overscanBottom,
     String? targetProjectorDisplayId,
+    bool clearTargetProjectorDisplayId = false,
     bool? autoLaunchProjectorOnStartup,
     int? broadcastPort,
     bool? autoStartBroadcastServer,
@@ -119,7 +132,9 @@ class AppSettings {
     int? ndiFrameRate,
     String? defaultFontFamily,
     double? defaultFontSize,
+    double? outlineThickness,
     String? defaultShaderPreset,
+    String? defaultCustomShaderId,
     String? defaultBibleVersion,
     String? themeMode,
     OutputLayoutConfig? broadcastLayout,
@@ -127,6 +142,9 @@ class AppSettings {
     String? lastActiveServicePlanId,
     bool clearLastActiveServicePlanId = false,
     String? customShortcutsJson,
+    List<String>? pinnedBibleVersions,
+    String? stageDisplayId,
+    bool clearStageDisplayId = false,
     bool clearCustomShortcuts = false,
   }) {
     return AppSettings(
@@ -141,8 +159,9 @@ class AppSettings {
       overscanTop: overscanTop ?? this.overscanTop,
       overscanRight: overscanRight ?? this.overscanRight,
       overscanBottom: overscanBottom ?? this.overscanBottom,
-      targetProjectorDisplayId:
-          targetProjectorDisplayId ?? this.targetProjectorDisplayId,
+      targetProjectorDisplayId: clearTargetProjectorDisplayId
+          ? null
+          : targetProjectorDisplayId ?? this.targetProjectorDisplayId,
       autoLaunchProjectorOnStartup:
           autoLaunchProjectorOnStartup ?? this.autoLaunchProjectorOnStartup,
       broadcastPort: broadcastPort ?? this.broadcastPort,
@@ -156,7 +175,11 @@ class AppSettings {
       ndiFrameRate: ndiFrameRate ?? this.ndiFrameRate,
       defaultFontFamily: defaultFontFamily ?? this.defaultFontFamily,
       defaultFontSize: defaultFontSize ?? this.defaultFontSize,
+      outlineThickness: outlineThickness ?? this.outlineThickness,
       defaultShaderPreset: defaultShaderPreset ?? this.defaultShaderPreset,
+      defaultCustomShaderId:
+          defaultCustomShaderId ??
+          (defaultShaderPreset == null ? this.defaultCustomShaderId : null),
       defaultBibleVersion: defaultBibleVersion ?? this.defaultBibleVersion,
       themeMode: themeMode ?? this.themeMode,
       broadcastLayout: broadcastLayout ?? this.broadcastLayout,
@@ -164,6 +187,12 @@ class AppSettings {
       lastActiveServicePlanId: clearLastActiveServicePlanId
           ? null
           : (lastActiveServicePlanId ?? this.lastActiveServicePlanId),
+      pinnedBibleVersions: pinnedBibleVersions == null
+          ? this.pinnedBibleVersions
+          : List.unmodifiable(pinnedBibleVersions.take(3)),
+      stageDisplayId: clearStageDisplayId
+          ? null
+          : stageDisplayId ?? this.stageDisplayId,
       customShortcutsJson: clearCustomShortcuts
           ? null
           : (customShortcutsJson ?? this.customShortcutsJson),
@@ -194,12 +223,17 @@ class AppSettings {
       'ndiFrameRate': ndiFrameRate,
       'defaultFontFamily': defaultFontFamily,
       'defaultFontSize': defaultFontSize,
+      'outlineThickness': outlineThickness,
       'defaultShaderPreset': defaultShaderPreset,
+      if (defaultCustomShaderId != null)
+        'defaultCustomShaderId': defaultCustomShaderId,
       'defaultBibleVersion': defaultBibleVersion,
       'themeMode': themeMode,
       'broadcastLayout': broadcastLayout.toJson(),
       'overlayLayout': overlayLayout.toJson(),
       'lastActiveServicePlanId': lastActiveServicePlanId,
+      'pinnedBibleVersions': pinnedBibleVersions,
+      'stageDisplayId': stageDisplayId,
       'customShortcutsJson': customShortcutsJson,
     };
   }
@@ -231,9 +265,11 @@ class AppSettings {
       ndiFrameRate: json['ndiFrameRate'] as int? ?? 60,
       defaultFontFamily:
           json['defaultFontFamily'] as String? ?? 'Cormorant Garamond',
-      defaultFontSize:
-          (json['defaultFontSize'] as num?)?.toDouble() ?? 32.0,
+      defaultFontSize: (json['defaultFontSize'] as num?)?.toDouble() ?? 32.0,
+      outlineThickness: ((json['outlineThickness'] as num?)?.toDouble() ?? 2.5)
+          .clamp(1.0, 4.0),
       defaultShaderPreset: json['defaultShaderPreset'] as String? ?? 'aurora',
+      defaultCustomShaderId: json['defaultCustomShaderId'] as String?,
       defaultBibleVersion: json['defaultBibleVersion'] as String? ?? 'kjv',
       themeMode: json['themeMode'] as String? ?? 'dark',
       broadcastLayout: json['broadcastLayout'] != null
@@ -246,10 +282,15 @@ class AppSettings {
               json['overlayLayout'] as Map<String, dynamic>,
             )
           : OutputLayoutConfig.defaultOverlay,
-      lastActiveServicePlanId:
-          json['lastActiveServicePlanId'] as String?,
-      customShortcutsJson:
-          json['customShortcutsJson'] as String?,
+      lastActiveServicePlanId: json['lastActiveServicePlanId'] as String?,
+      pinnedBibleVersions: List.unmodifiable(
+        (json['pinnedBibleVersions'] as List<dynamic>? ?? const [])
+            .whereType<String>()
+            .toSet()
+            .take(3),
+      ),
+      stageDisplayId: json['stageDisplayId'] as String?,
+      customShortcutsJson: json['customShortcutsJson'] as String?,
     );
   }
 

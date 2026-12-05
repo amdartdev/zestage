@@ -4,13 +4,13 @@ import 'package:flutter/services.dart';
 import '../../broadcast/broadcast_hub.dart';
 import '../../broadcast/display_manager.dart';
 import '../../broadcast/ndi/ndi_bindings.dart';
-import '../../core/fonts/font_manager.dart';
 import '../../core/theme/studio_theme.dart';
 import '../../rendering/shaders/procedural_shader_manager.dart';
 import '../models/app_settings.dart';
 import '../services/settings_controller.dart';
 import '../../core/shortcuts/shortcut_controller.dart';
 import 'shortcuts_settings_tab.dart';
+import 'slide_font_options.dart';
 import 'output_layout_designer_dialog.dart';
 import 'overlay_layout_designer_dialog.dart';
 
@@ -68,10 +68,9 @@ class _SettingsDialogState extends State<SettingsDialog>
     _ndiSourceNameController = TextEditingController(
       text: _draft.ndiSourceName,
     );
-    _shortcutController = widget.shortcutController ??
-        ShortcutController(
-          initialRawJson: _draft.customShortcutsJson,
-        );
+    _shortcutController =
+        widget.shortcutController ??
+        ShortcutController(initialRawJson: _draft.customShortcutsJson);
   }
 
   @override
@@ -480,7 +479,11 @@ class _SettingsDialogState extends State<SettingsDialog>
         // Section: 3-Element Output Layout Designer
         Row(
           children: [
-            Icon(Icons.dashboard_customize_rounded, size: 16, color: palette.lime),
+            Icon(
+              Icons.dashboard_customize_rounded,
+              size: 16,
+              color: palette.lime,
+            ),
             const SizedBox(width: 8),
             Text(
               'Broadcast Output Layout & 3-Element Geometry',
@@ -522,7 +525,10 @@ class _SettingsDialogState extends State<SettingsDialog>
                     const SizedBox(height: 2),
                     Text(
                       'Applies identical 16:9 layout coordinates to operator preview, sanctuary screen, and video streams.',
-                      style: TextStyle(fontSize: 10.5, color: palette.textSecondary),
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        color: palette.textSecondary,
+                      ),
                     ),
                   ],
                 ),
@@ -547,7 +553,10 @@ class _SettingsDialogState extends State<SettingsDialog>
                 style: ElevatedButton.styleFrom(
                   backgroundColor: palette.lime,
                   foregroundColor: palette.limeDark,
-                  textStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5),
+                  textStyle: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 11.5,
+                  ),
                 ),
               ),
             ],
@@ -663,7 +672,10 @@ class _SettingsDialogState extends State<SettingsDialog>
                     ),
                     Text(
                       'Customize card opacity, border, alignment, and title/body/footer ordering',
-                      style: TextStyle(fontSize: 10, color: palette.textSecondary),
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: palette.textSecondary,
+                      ),
                     ),
                   ],
                 ),
@@ -689,7 +701,10 @@ class _SettingsDialogState extends State<SettingsDialog>
                   foregroundColor: palette.lime,
                   side: BorderSide(color: palette.lime.withValues(alpha: 0.6)),
                   visualDensity: VisualDensity.compact,
-                  textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                  textStyle: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ],
@@ -1220,11 +1235,14 @@ class _SettingsDialogState extends State<SettingsDialog>
             style: TextStyle(color: palette.textSecondary, fontSize: 11),
           ),
           trailing: DropdownButton<String>(
-            value: _resolveFontFamily(_draft.defaultFontFamily),
+            value: resolveSlideFontFamily(_draft.defaultFontFamily),
             dropdownColor: palette.panel,
             menuMaxHeight: 380,
             style: TextStyle(color: palette.textPrimary),
-            items: _buildFontItems(_draft.defaultFontFamily),
+            items: buildSlideFontItems(
+              _draft.defaultFontFamily,
+              itemWidth: 170,
+            ),
             onChanged: (font) {
               if (font != null) {
                 setState(
@@ -1364,45 +1382,5 @@ class _SettingsDialogState extends State<SettingsDialog>
         ),
       ),
     );
-  }
-
-  String _resolveFontFamily(String current) {
-    final available = FontManager().availableFonts;
-    final match = available.where(
-      (f) => f.family.toLowerCase() == current.toLowerCase(),
-    );
-    if (match.isNotEmpty) return match.first.family;
-    return current;
-  }
-
-  List<DropdownMenuItem<String>> _buildFontItems(String current) {
-    final available = FontManager().availableFonts;
-    final items = available.map((f) {
-      return DropdownMenuItem<String>(
-        value: f.family,
-        child: SizedBox(
-          width: 170,
-          child: Text(
-            f.displayName,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontFamily: f.family),
-          ),
-        ),
-      );
-    }).toList();
-
-    if (!available.any((f) => f.family.toLowerCase() == current.toLowerCase())) {
-      items.insert(
-        0,
-        DropdownMenuItem<String>(
-          value: current,
-          child: SizedBox(
-            width: 170,
-            child: Text(current, overflow: TextOverflow.ellipsis),
-          ),
-        ),
-      );
-    }
-    return items;
   }
 }

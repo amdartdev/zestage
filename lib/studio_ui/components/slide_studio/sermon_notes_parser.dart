@@ -12,9 +12,7 @@ class SermonNotesParser {
     caseSensitive: false,
   );
 
-  static final RegExp _bulletRegex = RegExp(
-    r'^(?:[-*•]\s+|\d+\)\s+)(.+)$',
-  );
+  static final RegExp _bulletRegex = RegExp(r'^(?:[-*•]\s+|\d+\)\s+)(.+)$');
 
   static final RegExp _verseCmdRegex = RegExp(
     r'^\/verse\s+(.+)$',
@@ -66,29 +64,33 @@ class SermonNotesParser {
 
       if (forcedTemplate == SlideTemplate.keyQuote) {
         slideCounter++;
-        slides.add(ProjectionSlide(
-          id: 'slide_${DateTime.now().microsecondsSinceEpoch}_$slideCounter',
-          category: SlideCategory.custom,
-          template: SlideTemplate.keyQuote,
-          header: headerText,
-          body: currentBullets.join('\n'),
-          footer: secondaryBody ?? '',
-          speakerNotes: currentSpeakerNotes,
-          background: defaultBackground,
-        ));
+        slides.add(
+          ProjectionSlide(
+            id: 'slide_${DateTime.now().microsecondsSinceEpoch}_$slideCounter',
+            category: SlideCategory.custom,
+            template: SlideTemplate.keyQuote,
+            header: headerText,
+            body: currentBullets.join('\n'),
+            footer: secondaryBody ?? '',
+            speakerNotes: currentSpeakerNotes,
+            background: defaultBackground,
+          ),
+        );
       } else if (forcedTemplate == SlideTemplate.twoColumn) {
         slideCounter++;
-        slides.add(ProjectionSlide(
-          id: 'slide_${DateTime.now().microsecondsSinceEpoch}_$slideCounter',
-          category: SlideCategory.custom,
-          template: SlideTemplate.twoColumn,
-          header: headerText,
-          body: currentBullets.isNotEmpty ? currentBullets.first : '',
-          secondaryBody: secondaryBody ?? '',
-          footer: '',
-          speakerNotes: currentSpeakerNotes,
-          background: defaultBackground,
-        ));
+        slides.add(
+          ProjectionSlide(
+            id: 'slide_${DateTime.now().microsecondsSinceEpoch}_$slideCounter',
+            category: SlideCategory.custom,
+            template: SlideTemplate.twoColumn,
+            header: headerText,
+            body: currentBullets.isNotEmpty ? currentBullets.first : '',
+            secondaryBody: secondaryBody ?? '',
+            footer: '',
+            speakerNotes: currentSpeakerNotes,
+            background: defaultBackground,
+          ),
+        );
       } else if (currentBullets.length > maxBulletsPerSlide) {
         // Auto-paginate long bullet lists across multiple slides
         final chunks = <List<String>>[];
@@ -103,40 +105,44 @@ class SermonNotesParser {
           slideCounter++;
           final chunk = chunks[p];
           final partSuffix = chunks.length > 1 ? ' (Part ${p + 1})' : '';
-          slides.add(ProjectionSlide(
-            id: 'slide_${DateTime.now().microsecondsSinceEpoch}_$slideCounter',
-            category: SlideCategory.custom,
-            template: SlideTemplate.headingBullets,
-            header: '$headerText$partSuffix',
-            body: chunk.join('\n'),
-            bullets: chunk,
-            totalSteps: chunk.length,
-            visibleStep: 1,
-            isProgressiveReveal: chunk.length > 1,
-            footer: '',
-            speakerNotes: p == 0 ? currentSpeakerNotes : '',
-            background: defaultBackground,
-          ));
+          slides.add(
+            ProjectionSlide(
+              id: 'slide_${DateTime.now().microsecondsSinceEpoch}_$slideCounter',
+              category: SlideCategory.custom,
+              template: SlideTemplate.headingBullets,
+              header: '$headerText$partSuffix',
+              body: chunk.join('\n'),
+              bullets: chunk,
+              totalSteps: chunk.length,
+              visibleStep: 1,
+              isProgressiveReveal: chunk.length > 1,
+              footer: '',
+              speakerNotes: p == 0 ? currentSpeakerNotes : '',
+              background: defaultBackground,
+            ),
+          );
         }
       } else {
         slideCounter++;
         final isBullets = currentBullets.isNotEmpty;
-        slides.add(ProjectionSlide(
-          id: 'slide_${DateTime.now().microsecondsSinceEpoch}_$slideCounter',
-          category: SlideCategory.custom,
-          template: isBullets
-              ? SlideTemplate.headingBullets
-              : SlideTemplate.titleSubtitle,
-          header: headerText,
-          body: currentBullets.join('\n'),
-          bullets: currentBullets,
-          totalSteps: currentBullets.isNotEmpty ? currentBullets.length : 1,
-          visibleStep: isBullets ? 1 : 0,
-          isProgressiveReveal: currentBullets.length > 1,
-          footer: '',
-          speakerNotes: currentSpeakerNotes,
-          background: defaultBackground,
-        ));
+        slides.add(
+          ProjectionSlide(
+            id: 'slide_${DateTime.now().microsecondsSinceEpoch}_$slideCounter',
+            category: SlideCategory.custom,
+            template: isBullets
+                ? SlideTemplate.headingBullets
+                : SlideTemplate.titleSubtitle,
+            header: headerText,
+            body: currentBullets.join('\n'),
+            bullets: List.unmodifiable(currentBullets),
+            totalSteps: currentBullets.isNotEmpty ? currentBullets.length : 1,
+            visibleStep: isBullets ? 1 : 0,
+            isProgressiveReveal: currentBullets.length > 1,
+            footer: '',
+            speakerNotes: currentSpeakerNotes,
+            background: defaultBackground,
+          ),
+        );
       }
 
       currentHeader = '';
@@ -174,11 +180,12 @@ class SermonNotesParser {
       // 3. Speaker / Sermon Private Note
       final noteMatch = _speakerNoteRegex.firstMatch(line);
       if (noteMatch != null) {
-        final noteText = (noteMatch.group(1) ??
-                noteMatch.group(2) ??
-                noteMatch.group(3) ??
-                '')
-            .trim();
+        final noteText =
+            (noteMatch.group(1) ??
+                    noteMatch.group(2) ??
+                    noteMatch.group(3) ??
+                    '')
+                .trim();
         if (currentSpeakerNotes.isNotEmpty) {
           currentSpeakerNotes += '\n$noteText';
         } else {
@@ -189,10 +196,14 @@ class SermonNotesParser {
 
       // 4. Two-Column syntax: "Left Column || Right Column"
       if (line.contains('||') || line.contains(' vs ')) {
-        final parts = line.contains('||') ? line.split('||') : line.split(' vs ');
+        final parts = line.contains('||')
+            ? line.split('||')
+            : line.split(' vs ');
         if (parts.length >= 2) {
-          await flushCurrentSlide();
-          currentHeader = currentHeader.isNotEmpty ? currentHeader : 'Comparison';
+          if (currentBullets.isNotEmpty || forcedTemplate != null) {
+            await flushCurrentSlide();
+          }
+          if (currentHeader.isEmpty) currentHeader = 'Comparison';
           currentBullets.add(parts[0].trim());
           secondaryBody = parts[1].trim();
           forcedTemplate = SlideTemplate.twoColumn;
@@ -202,7 +213,9 @@ class SermonNotesParser {
       }
 
       // 5. Quote detection: > "Quote..." - Speaker
-      if (line.startsWith('>') || line.startsWith('"') || line.startsWith('“')) {
+      if (line.startsWith('>') ||
+          line.startsWith('"') ||
+          line.startsWith('“')) {
         final quoteMatch = _quoteRegex.firstMatch(line);
         if (quoteMatch != null) {
           await flushCurrentSlide();

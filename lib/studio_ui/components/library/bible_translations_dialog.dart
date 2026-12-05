@@ -1,760 +1,541 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
+
+import '../../../broadcast/broadcast_hub.dart';
 import '../../../core/theme/studio_theme.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/database/bible_service.dart';
 import '../../../domain/models/bible_models.dart';
+import '../../../domain/models/projection_slide.dart';
+import '../../../settings/services/settings_controller.dart';
+import '../common/studio_button.dart';
+import '../common/studio_primitives.dart';
 
-/// Modal dialog for managing installed Bible translations, exploring the 114-version
-/// dataset catalog from `bible_json_db`, and importing physical JSON translations.
-class BibleTranslationsDialog extends StatefulWidget {
-  final BibleService bibleService;
-  final LibraryRepository repository;
-
+class BibleTranslationsDialog extends StatelessWidget {
   const BibleTranslationsDialog({
     super.key,
     required this.bibleService,
     required this.repository,
+    this.settings,
+    this.hub,
   });
+
+  final BibleService bibleService;
+  final LibraryRepository repository;
+  final SettingsController? settings;
+  final BroadcastHub? hub;
 
   static Future<void> show({
     required BuildContext context,
     required BibleService bibleService,
     required LibraryRepository repository,
-  }) {
-    return showDialog(
-      context: context,
-      builder: (ctx) => BibleTranslationsDialog(
-        bibleService: bibleService,
-        repository: repository,
-      ),
-    );
-  }
+    SettingsController? settings,
+    BroadcastHub? hub,
+  }) => showDialog<void>(
+    context: context,
+    builder: (_) => BibleTranslationsDialog(
+      bibleService: bibleService,
+      repository: repository,
+      settings: settings,
+      hub: hub,
+    ),
+  );
 
   @override
-  State<BibleTranslationsDialog> createState() =>
-      _BibleTranslationsDialogState();
+  Widget build(BuildContext context) => StudioDialogFrame(
+    title: 'Bible Versions',
+    maxHeight: 680,
+    child: BibleVersionsManager(
+      service: bibleService,
+      settings: settings,
+      hub: hub,
+    ),
+  );
 }
 
-class _BibleTranslationsDialogState extends State<BibleTranslationsDialog> {
-  final TextEditingController _importPathController = TextEditingController();
-  final TextEditingController _catalogSearchController =
-      TextEditingController();
-  int _selectedTabIndex = 0; // 0: Installed, 1: Catalog
-  String _selectedLocale = 'all';
-  bool _isImporting = false;
-  String? _busyVersionId;
-  String? _statusMessage;
-  bool _isError = false;
+class BibleVersionsManager extends StatefulWidget {
+  const BibleVersionsManager({
+    super.key,
+    required this.service,
+    this.settings,
+    this.hub,
+    this.header,
+  });
+
+  final BibleService service;
+  final SettingsController? settings;
+  final BroadcastHub? hub;
+  final Widget? header;
 
   @override
-  void initState() {
-    super.initState();
-    if (widget.bibleService.installedVersions.isEmpty) {
-      _selectedTabIndex = 1;
-    }
-  }
+  State<BibleVersionsManager> createState() => _BibleVersionsManagerState();
+}
+
+class _BibleVersionsManagerState extends State<BibleVersionsManager> {
+  bool _catalog = false;
+  bool _busy = false;
+  String _query = '';
+  String? _catalogLanguage;
+  String? _confirming;
+  String? _status;
+  final _importPath = TextEditingController();
+  final _dialogResultsScroll = ScrollController();
 
   @override
   void dispose() {
-    _importPathController.dispose();
-    _catalogSearchController.dispose();
+    _importPath.dispose();
+    _dialogResultsScroll.dispose();
     super.dispose();
   }
 
-  Future<void> _importFile() async {
-    final path = _importPathController.text.trim();
-    if (path.isEmpty) return;
-
-    setState(() {
-      _isImporting = true;
-      _statusMessage = null;
-      _isError = false;
-    });
-
-    try {
-      final file = File(path);
-      if (!file.existsSync()) {
-        setState(() {
-          _isImporting = false;
-          _isError = true;
-          _statusMessage = 'File does not exist: $path';
-        });
-        return;
-      }
-
-      final imported = await widget.bibleService.importBibleFile(file);
-      setState(() {
-        _isImporting = false;
-        _isError = false;
-        _statusMessage =
-            'Successfully imported ${imported.name} (${imported.abbreviation})!';
-        _importPathController.clear();
-      });
-    } catch (e) {
-      setState(() {
-        _isImporting = false;
-        _isError = true;
-        _statusMessage = 'Import error: $e';
-      });
-    }
+  bool _uses(ProjectionSlide? slide, BibleMetadata version) {
+    final translation = slide?.footer.split('•').first.trim().toLowerCase();
+    return slide?.category == SlideCategory.bible &&
+        (translation == version.abbreviation.toLowerCase() ||
+            translation == version.name.toLowerCase());
   }
 
-  Future<void> _pinVersion(BibleMetadata meta) async {
-    setState(() {
-      _busyVersionId = meta.id;
-      _statusMessage = null;
-    });
-    try {
-      await widget.bibleService.pinVersionOffline(meta.id);
-      setState(() {
-        _busyVersionId = null;
-        _statusMessage = 'Pinned ${meta.name} (${meta.abbreviation}) for offline access!';
-        _isError = false;
-      });
-    } catch (e) {
-      setState(() {
-        _busyVersionId = null;
-        _statusMessage = 'Failed to pin ${meta.abbreviation}: $e';
-        _isError = true;
-      });
-    }
+  void _resetDialogResultsScroll() {
+    if (_dialogResultsScroll.hasClients) _dialogResultsScroll.jumpTo(0);
   }
 
-  Future<void> _activateVersion(String versionId) async {
+  String? _blocked(BibleMetadata version) {
+    if (_uses(widget.hub?.frozenSlide, version)) {
+      return 'Currently frozen on output';
+    }
+    if (_uses(widget.hub?.liveSlide, version)) return 'Currently on air';
+    if (widget.service.installedVersions.length <= 1) {
+      return 'Last remaining installed version';
+    }
+    return null;
+  }
+
+  Future<void> _run(Future<void> Function() operation) async {
+    if (_busy) return;
     setState(() {
-      _busyVersionId = versionId;
-      _statusMessage = null;
+      _busy = true;
+      _status = null;
     });
     try {
-      await widget.bibleService.loadAndActivateVersion(versionId);
-      setState(() {
-        _busyVersionId = null;
-        _statusMessage = 'Active Bible set to $versionId!';
-        _isError = false;
-      });
-    } catch (e) {
-      setState(() {
-        _busyVersionId = null;
-        _statusMessage = 'Error switching to $versionId: $e';
-        _isError = true;
-      });
+      await operation();
+    } catch (error) {
+      if (mounted) _status = error.toString();
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.studioColors;
-    final versions = widget.bibleService.installedVersions;
-    final catalog = widget.bibleService.allCatalogVersions;
-    final activeId = widget.bibleService.activeVersion?.id;
-    final locales = ['all', ...widget.bibleService.availableLocales];
-
-    final query = _catalogSearchController.text.trim().toLowerCase();
-    final filteredCatalog = catalog.where((m) {
-      if (_selectedLocale != 'all' && m.language.toLowerCase() != _selectedLocale.toLowerCase()) {
-        return false;
-      }
-      if (query.isNotEmpty) {
-        final matchesAbbr = m.abbreviation.toLowerCase().contains(query);
-        final matchesName = m.name.toLowerCase().contains(query);
-        final matchesLang = m.languageName.toLowerCase().contains(query);
-        if (!matchesAbbr && !matchesName && !matchesLang) return false;
-      }
-      return true;
-    }).toList();
-
-    return Dialog(
-      backgroundColor: colors.card,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: colors.borderLight),
-      ),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 620, maxHeight: 680),
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Header
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: colors.lime.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Icon(
-                      Icons.auto_stories_rounded,
-                      color: colors.lime,
-                      size: 20,
-                    ),
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        widget.service,
+        widget.settings,
+        widget.hub,
+      ]),
+      builder: (context, _) {
+        final installed = widget.service.installedVersions
+            .map((version) => version.metadata)
+            .toList();
+        final catalog = widget.service.allCatalogVersions;
+        final ids = installed.map((version) => version.id).toSet();
+        final explore = catalog
+            .where((version) => !ids.contains(version.id))
+            .toList();
+        final palette = context.studioPalette;
+        final pins = widget.settings?.settings.pinnedBibleVersions ?? const [];
+        final languageNames = <String, String>{};
+        final matchingByLanguage = <String, List<BibleMetadata>>{};
+        bool matchesSearch(BibleMetadata version) =>
+            '${version.name} ${version.abbreviation} ${version.languageName}'
+                .toLowerCase()
+                .contains(_query);
+        if (_catalog) {
+          for (final version in explore) {
+            final language = version.language.trim().toLowerCase();
+            final code = language.isEmpty ? 'und' : language;
+            final name = version.languageName.trim();
+            languageNames.putIfAbsent(
+              code,
+              () => name.isNotEmpty
+                  ? name
+                  : (code == 'und' ? 'Unknown language' : code),
+            );
+            if (matchesSearch(version)) {
+              (matchingByLanguage[code] ??= []).add(version);
+            }
+          }
+        }
+        final languages = languageNames.entries.toList()
+          ..sort(
+            (a, b) => a.value.toLowerCase().compareTo(b.value.toLowerCase()),
+          );
+        final selectedLanguage = languageNames.containsKey(_catalogLanguage)
+            ? _catalogLanguage
+            : null;
+        final items = <BibleMetadata>[];
+        final languageHeadings = <int, String>{};
+        if (_catalog) {
+          for (final language in languages) {
+            if (selectedLanguage != null && selectedLanguage != language.key) {
+              continue;
+            }
+            final group = matchingByLanguage[language.key];
+            if (group == null) continue;
+            languageHeadings[items.length] = language.value;
+            items.addAll(group);
+          }
+        } else {
+          items.addAll(installed.where(matchesSearch));
+        }
+        final header = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.header case final heading?) ...[
+              heading,
+              const SizedBox(height: StudioSpacing.lg),
+            ],
+            StudioSegmentedControl<bool>(
+              labels: {
+                false: 'Installed (${installed.length})',
+                true: 'Explore Catalog (${explore.length})',
+              },
+              value: _catalog,
+              onChanged: (value) {
+                _resetDialogResultsScroll();
+                setState(() {
+                  _catalog = value;
+                  _confirming = null;
+                });
+              },
+            ),
+            const SizedBox(height: StudioSpacing.sm),
+            if (_catalog && languages.isNotEmpty) ...[
+              DropdownButtonFormField<String>(
+                initialValue: selectedLanguage ?? '',
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: 'Language',
+                  isDense: true,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(StudioRadii.sm),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
+                ),
+                items: [
+                  const DropdownMenuItem(
+                    value: '',
+                    child: Text('All languages'),
+                  ),
+                  for (final language in languages)
+                    DropdownMenuItem(
+                      value: language.key,
+                      child: Text(
+                        language.value,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: (value) {
+                  _resetDialogResultsScroll();
+                  setState(() => _catalogLanguage = value == '' ? null : value);
+                },
+              ),
+              const SizedBox(height: StudioSpacing.sm),
+            ],
+            TextField(
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.search),
+                isDense: true,
+                filled: true,
+                fillColor: palette.subPanel,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(StudioRadii.sm),
+                  borderSide: BorderSide(color: palette.border),
+                ),
+                hintText: 'Search by name or abbreviation',
+              ),
+              onChanged: (query) =>
+                  setState(() => _query = query.trim().toLowerCase()),
+            ),
+            const SizedBox(height: StudioSpacing.sm),
+          ],
+        );
+        final results = items.isEmpty
+            ? const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.all(StudioSpacing.lg),
+                  child: Center(child: Text('No matching Bible versions')),
+                ),
+              )
+            : SliverList.separated(
+                itemCount: items.length,
+                separatorBuilder: (_, _) =>
+                    const SizedBox(height: StudioSpacing.sm),
+                itemBuilder: (context, index) {
+                  final version = items[index];
+                  final pinned = pins.contains(version.id);
+                  final active = widget.service.activeVersion?.id == version.id;
+                  final blocked = _catalog ? null : _blocked(version);
+                  final onAir = _uses(widget.hub?.liveSlide, version);
+                  final metadata = Row(
+                    children: [
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: palette.subPanel,
+                          border: Border.all(color: palette.border),
+                          borderRadius: BorderRadius.circular(StudioRadii.xs),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(StudioSpacing.sm),
+                          child: Text(
+                            version.abbreviation,
+                            style: StudioTypography.telemetry,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: StudioSpacing.sm),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              version.name,
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            if (active || pinned || onAir)
+                              Text(
+                                [
+                                  if (active) 'Selected',
+                                  if (pinned) 'Pinned',
+                                  if (onAir) 'On air',
+                                ].join(' · '),
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+                  final actions = Wrap(
+                    spacing: StudioSpacing.sm,
+                    children: [
+                      if (!active && !_catalog)
+                        StudioButton(
+                          label: 'Use',
+                          dense: true,
+                          onPressed: _busy
+                              ? null
+                              : () => _run(() async {
+                                  await widget.service.loadAndActivateVersion(
+                                    version.id,
+                                  );
+                                }),
+                        ),
+                      if (_catalog)
+                        StudioButton(
+                          label: 'Download',
+                          dense: true,
+                          onPressed: _busy
+                              ? null
+                              : () => _run(() async {
+                                  await widget.service.pinVersionOffline(
+                                    version.id,
+                                  );
+                                }),
+                        ),
+                      if (!_catalog && widget.settings != null)
+                        StudioButton(
+                          label: pinned ? 'Unpin' : 'Pin',
+                          dense: true,
+                          onPressed: !pinned && pins.length >= 3
+                              ? null
+                              : () {
+                                  final settings = widget.settings!;
+                                  final updated = [
+                                    ...settings.settings.pinnedBibleVersions,
+                                  ];
+                                  if (!updated.remove(version.id)) {
+                                    updated.add(version.id);
+                                  }
+                                  settings.updateSettings(
+                                    settings.settings.copyWith(
+                                      pinnedBibleVersions: updated,
+                                    ),
+                                  );
+                                },
+                        ),
+                      if (!_catalog)
+                        StudioButton(
+                          label: 'Remove',
+                          dense: true,
+                          onPressed: _busy || blocked != null
+                              ? null
+                              : () => setState(() => _confirming = version.id),
+                        ),
+                    ],
+                  );
+                  final card = Container(
+                    padding: const EdgeInsets.all(StudioSpacing.sm),
+                    decoration: BoxDecoration(
+                      color: active ? palette.accentSoft : palette.subPanel,
+                      border: Border.all(
+                        color: active ? palette.accentBorder : palette.border,
+                      ),
+                      borderRadius: BorderRadius.circular(StudioRadii.sm),
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          'Bible Translations',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: colors.textPrimary,
-                          ),
-                        ),
-                        Text(
-                          '114 translations across 40 locales • Online & Offline',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: colors.textSecondary,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: Icon(Icons.close_rounded,
-                        color: colors.textSecondary, size: 18),
-                    tooltip: 'Close',
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-
-              // Segmented Tab Bar
-              Container(
-                decoration: BoxDecoration(
-                  color: colors.panel,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: colors.borderLight),
-                ),
-                padding: const EdgeInsets.all(3),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: () => setState(() => _selectedTabIndex = 0),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          decoration: BoxDecoration(
-                            color: _selectedTabIndex == 0
-                                ? colors.card
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(6),
-                            boxShadow: _selectedTabIndex == 0
-                                ? [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.1),
-                                      blurRadius: 2,
-                                    )
-                                  ]
-                                : null,
-                          ),
-                          child: Center(
-                            child: Text(
-                              'Installed (${versions.length})',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: _selectedTabIndex == 0
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                                color: _selectedTabIndex == 0
-                                    ? colors.textPrimary
-                                    : colors.textSecondary,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: () => setState(() => _selectedTabIndex = 1),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          decoration: BoxDecoration(
-                            color: _selectedTabIndex == 1
-                                ? colors.card
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(6),
-                            boxShadow: _selectedTabIndex == 1
-                                ? [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.1),
-                                      blurRadius: 2,
-                                    )
-                                  ]
-                                : null,
-                          ),
-                          child: Center(
-                            child: Text(
-                              'Explore Catalog (${catalog.length})',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: _selectedTabIndex == 1
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                                color: _selectedTabIndex == 1
-                                    ? colors.textPrimary
-                                    : colors.textSecondary,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-
-              // Tab 1: Installed Translations
-              if (_selectedTabIndex == 0) ...[
-                Expanded(
-                  child: versions.isEmpty
-                      ? Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.menu_book_rounded,
-                                size: 40,
-                                color: colors.textSecondary.withValues(alpha: 0.5),
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                'No Bible translations installed yet',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                  color: colors.textPrimary,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Pin translations from the catalog for offline projection, or import a custom .json file below.',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: colors.textSecondary,
-                                ),
-                              ),
-                              const SizedBox(height: 14),
-                              ElevatedButton.icon(
-                                onPressed: () =>
-                                    setState(() => _selectedTabIndex = 1),
-                                icon: const Icon(Icons.explore_rounded, size: 15),
-                                label: Text(
-                                  'Explore Catalog (${catalog.length})',
-                                  style: const TextStyle(fontSize: 12),
-                                ),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: colors.lime,
-                                  foregroundColor: Colors.black,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 10,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        )
-                      : ListView.separated(
-                          itemCount: versions.length,
-                          separatorBuilder: (_, _) => const SizedBox(height: 6),
-                          itemBuilder: (context, idx) {
-                      final v = versions[idx];
-                      final isActive = v.id.toLowerCase() == activeId?.toLowerCase();
-
-                      return Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: isActive
-                              ? colors.lime.withValues(alpha: 0.08)
-                              : colors.panel,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: isActive ? colors.lime : colors.borderLight,
-                            width: isActive ? 1.5 : 1,
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: isActive ? colors.lime : colors.card,
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: Text(
-                                v.abbreviation,
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w800,
-                                  color: isActive
-                                      ? Colors.black
-                                      : colors.textPrimary,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            if (constraints.maxWidth < 465) {
+                              return Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    v.name,
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                      color: colors.textPrimary,
-                                    ),
-                                  ),
-                                  Text(
-                                    '${v.languageName} • ${v.copyright} • ${v.totalVerses} verses',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: colors.textSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            if (isActive)
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 8, vertical: 4),
-                                decoration: BoxDecoration(
-                                  color: colors.lime.withValues(alpha: 0.2),
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: Text(
-                                  'ACTIVE',
-                                  style: TextStyle(
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.5,
-                                    color: colors.lime,
-                                  ),
-                                ),
-                              )
-                            else
-                              TextButton(
-                                onPressed: () {
-                                  widget.bibleService.setActiveVersion(v.id);
-                                  setState(() {});
-                                },
-                                style: TextButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 8, vertical: 4),
-                                  minimumSize: Size.zero,
-                                ),
-                                child: const Text('Set Active',
-                                    style: TextStyle(fontSize: 11)),
-                              ),
-                            if (!isActive && versions.length > 1) ...[
-                              const SizedBox(width: 4),
-                              IconButton(
-                                onPressed: () async {
-                                  await widget.bibleService
-                                      .unpinVersionOffline(v.id);
-                                  setState(() {});
-                                },
-                                icon: Icon(Icons.delete_outline_rounded,
-                                    size: 16, color: colors.textSecondary),
-                                tooltip: 'Delete translation',
-                              ),
-                            ],
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-
-              // Tab 2: Catalog Translations
-              if (_selectedTabIndex == 1) ...[
-                // Search and Filter Bar
-                Row(
-                  children: [
-                    Expanded(
-                      flex: 3,
-                      child: TextField(
-                        controller: _catalogSearchController,
-                        onChanged: (_) => setState(() {}),
-                        style: TextStyle(
-                            fontSize: 12, color: colors.textPrimary),
-                        decoration: InputDecoration(
-                          hintText: 'Search 114 versions (KJV, NIV, French...)',
-                          hintStyle: TextStyle(
-                              fontSize: 11, color: colors.textSecondary),
-                          prefixIcon: Icon(Icons.search_rounded,
-                              size: 16, color: colors.textSecondary),
-                          isDense: true,
-                          contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 8),
-                          filled: true,
-                          fillColor: colors.panel,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(6),
-                            borderSide: BorderSide(color: colors.borderLight),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      decoration: BoxDecoration(
-                        color: colors.panel,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: colors.borderLight),
-                      ),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<String>(
-                          value: _selectedLocale,
-                          isDense: true,
-                          style: TextStyle(
-                              fontSize: 11, color: colors.textPrimary),
-                          dropdownColor: colors.card,
-                          items: locales
-                              .map(
-                                (loc) => DropdownMenuItem(
-                                  value: loc,
-                                  child: Text(
-                                    loc == 'all'
-                                        ? 'All Locales (${locales.length - 1})'
-                                        : loc.toUpperCase(),
-                                  ),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: (val) {
-                            if (val != null) {
-                              setState(() => _selectedLocale = val);
+                                children: [metadata, actions],
+                              );
                             }
+                            return Row(
+                              children: [
+                                Expanded(child: metadata),
+                                const SizedBox(width: StudioSpacing.sm),
+                                actions,
+                              ],
+                            );
                           },
                         ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-
-                Expanded(
-                  child: ListView.separated(
-                    itemCount: filteredCatalog.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 6),
-                    itemBuilder: (context, idx) {
-                      final meta = filteredCatalog[idx];
-                      final isBusy = _busyVersionId == meta.id;
-                      final isInstalled = versions.any((v) =>
-                          v.id.toLowerCase() == meta.id.toLowerCase() ||
-                          v.abbreviation.toLowerCase() ==
-                              meta.abbreviation.toLowerCase());
-                      final isActive =
-                          meta.id.toLowerCase() == activeId?.toLowerCase();
-
-                      return Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: colors.panel,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: colors.borderLight),
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: colors.card,
-                                borderRadius: BorderRadius.circular(4),
+                        if (blocked != null) Text(blocked),
+                        if (_confirming == version.id && blocked == null)
+                          Wrap(
+                            spacing: StudioSpacing.sm,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              const Text('Remove this version?'),
+                              StudioButton(
+                                label: 'Remove',
+                                dense: true,
+                                variant: StudioButtonVariant.danger,
+                                onPressed: _busy
+                                    ? null
+                                    : () => _run(() async {
+                                        final reason = _blocked(version);
+                                        if (reason != null) {
+                                          throw StateError(reason);
+                                        }
+                                        if (!await widget.service
+                                            .deleteBibleVersion(version.id)) {
+                                          throw StateError(
+                                            'Could not remove ${version.abbreviation}',
+                                          );
+                                        }
+                                        final settings = widget.settings;
+                                        if (settings != null) {
+                                          await settings.updateSettings(
+                                            settings.settings.copyWith(
+                                              pinnedBibleVersions: settings
+                                                  .settings
+                                                  .pinnedBibleVersions
+                                                  .where(
+                                                    (id) => id != version.id,
+                                                  )
+                                                  .toList(),
+                                            ),
+                                          );
+                                        }
+                                        if (mounted) _confirming = null;
+                                      }),
                               ),
-                              child: Text(
-                                meta.abbreviation,
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w800,
-                                  color: colors.lime,
-                                ),
+                              StudioButton(
+                                label: 'Cancel',
+                                dense: true,
+                                onPressed: () =>
+                                    setState(() => _confirming = null),
                               ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    meta.name,
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: colors.textPrimary,
-                                    ),
-                                  ),
-                                  Text(
-                                    '${meta.languageName} (${meta.language.toUpperCase()}) • ${(meta.fileSize / 1024 / 1024).toStringAsFixed(1)} MB • ${meta.verseCount} verses',
-                                    style: TextStyle(
-                                      fontSize: 10.5,
-                                      color: colors.textSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            if (isBusy) ...[
-                              const SizedBox(
-                                width: 14,
-                                height: 14,
-                                child:
-                                    CircularProgressIndicator(strokeWidth: 2),
-                              ),
-                            ] else if (isActive) ...[
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: colors.lime.withValues(alpha: 0.2),
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: Text(
-                                  'ACTIVE',
-                                  style: TextStyle(
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w800,
-                                    color: colors.lime,
-                                  ),
-                                ),
-                              ),
-                            ] else ...[
-                              if (isInstalled)
-                                TextButton(
-                                  onPressed: () => _activateVersion(meta.id),
-                                  style: TextButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 8, vertical: 4),
-                                    minimumSize: Size.zero,
-                                  ),
-                                  child: const Text('Set Active',
-                                      style: TextStyle(fontSize: 11)),
-                                )
-                              else ...[
-                                ElevatedButton.icon(
-                                  onPressed: () => _pinVersion(meta),
-                                  icon: const Icon(Icons.download_rounded,
-                                      size: 14),
-                                  label: const Text('Pin Offline',
-                                      style: TextStyle(fontSize: 10.5)),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: colors.lime,
-                                    foregroundColor: Colors.black,
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 8, vertical: 4),
-                                    minimumSize: Size.zero,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                TextButton(
-                                  onPressed: () => _activateVersion(meta.id),
-                                  style: TextButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 6, vertical: 4),
-                                    minimumSize: Size.zero,
-                                  ),
-                                  child: const Text('Load',
-                                      style: TextStyle(fontSize: 10.5)),
-                                ),
-                              ],
                             ],
-                          ],
+                          ),
+                      ],
+                    ),
+                  );
+                  final languageHeading = languageHeadings[index];
+                  if (languageHeading == null) return card;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: StudioSpacing.sm,
                         ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-
-              const SizedBox(height: 10),
-              Divider(height: 1, color: colors.borderLight),
-              const SizedBox(height: 10),
-
-              // Import Section
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _importPathController,
-                      style: TextStyle(fontSize: 11.5, color: colors.textPrimary),
-                      decoration: InputDecoration(
-                        hintText: 'Import custom .json file path...',
-                        hintStyle: TextStyle(
-                            fontSize: 11, color: colors.textSecondary),
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 8),
-                        filled: true,
-                        fillColor: colors.panel,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(6),
-                          borderSide: BorderSide(color: colors.borderLight),
+                        child: Semantics(
+                          header: true,
+                          child: Text(
+                            languageHeading,
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  ElevatedButton.icon(
-                    onPressed: _isImporting ? null : _importFile,
-                    icon: _isImporting
-                        ? const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.file_upload_outlined, size: 14),
-                    label: const Text('Import', style: TextStyle(fontSize: 11)),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: colors.lime,
-                      foregroundColor: Colors.black,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 10),
-                    ),
-                  ),
-                ],
+                      card,
+                    ],
+                  );
+                },
+              );
+        final footer = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_busy) const LinearProgressIndicator(),
+            if (_status != null) Text(_status!),
+            if (widget.settings != null)
+              Text(
+                'Pinned ${pins.length} of 3 for quick access in Live Studio',
               ),
-
-              if (_statusMessage != null) ...[
-                const SizedBox(height: 6),
-                Text(
-                  _statusMessage!,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: _isError ? Colors.redAccent : colors.lime,
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _importPath,
+                    decoration: const InputDecoration(
+                      hintText: 'Path to a Bible JSON file',
+                    ),
                   ),
                 ),
+                StudioButton(
+                  label: 'Import JSON',
+                  dense: true,
+                  onPressed: _busy
+                      ? null
+                      : () => _run(() async {
+                          await widget.service.importBibleFile(
+                            File(_importPath.text.trim()),
+                          );
+                          if (mounted) _importPath.clear();
+                        }),
+                ),
               ],
+            ),
+          ],
+        );
+        if (widget.header != null) {
+          return CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(child: header),
+              results,
+              SliverToBoxAdapter(child: footer),
             ],
-          ),
-        ),
-      ),
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            header,
+            Expanded(
+              child: CustomScrollView(
+                controller: _dialogResultsScroll,
+                slivers: [results],
+              ),
+            ),
+            footer,
+          ],
+        );
+      },
     );
   }
 }
-

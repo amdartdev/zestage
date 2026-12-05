@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/studio_theme.dart';
 import '../../../domain/models/projection_slide.dart';
+import '../../../domain/models/verse_annotation.dart';
 import '../../controllers/slide_formatting_controller.dart';
 import 'verse_slide_card.dart';
 
@@ -12,12 +13,25 @@ class SlideSequenceList extends StatelessWidget {
   final SlideFormattingController controller;
   final ValueChanged<int> onSlideSelected;
 
+  final bool grid;
+  final bool compact;
+  final TextAlign textAlign;
+  final double textScale;
+  final String? liveSlideId;
+  final ValueChanged<List<VerseAnnotation>>? onAnnotationsUpdated;
+
   const SlideSequenceList({
     super.key,
     required this.slides,
     required this.activeSlideIndex,
     required this.controller,
     required this.onSlideSelected,
+    this.grid = false,
+    this.compact = false,
+    this.textAlign = TextAlign.left,
+    this.textScale = 1,
+    this.liveSlideId,
+    this.onAnnotationsUpdated,
   });
 
   @override
@@ -36,21 +50,37 @@ class SlideSequenceList extends StatelessWidget {
       );
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: List.generate(slides.length, (idx) {
-        final slide = slides[idx];
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 0),
-          child: VerseSlideCard(
-            slide: slide,
-            slideIndex: idx,
-            isSelectedInPreview: activeSlideIndex == idx,
-            controller: controller,
-            onCue: () => onSlideSelected(idx),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = grid && constraints.maxWidth >= 360 ? 2 : 1;
+        final cardWidth =
+            (constraints.maxWidth - StudioSpacing.sm * (columns - 1)) / columns;
+        return SingleChildScrollView(
+          child: Wrap(
+            spacing: StudioSpacing.sm,
+            runSpacing: StudioSpacing.sm,
+            children: [
+              for (var index = 0; index < slides.length; index++)
+                SizedBox(
+                  width: cardWidth,
+                  child: VerseSlideCard(
+                    key: ValueKey(slides[index].id),
+                    slide: slides[index],
+                    slideIndex: index,
+                    isSelectedInPreview: activeSlideIndex == index,
+                    isLiveOnAir: liveSlideId == slides[index].id,
+                    controller: controller,
+                    onCue: () => onSlideSelected(index),
+                    compact: compact,
+                    textAlign: textAlign,
+                    textScale: textScale,
+                    onAnnotationsUpdated: onAnnotationsUpdated,
+                  ),
+                ),
+            ],
           ),
         );
-      }),
+      },
     );
   }
 }
