@@ -5,6 +5,7 @@ import '../../core/theme/studio_theme.dart';
 import '../../domain/models/output_layout_config.dart';
 import '../../domain/models/projection_slide.dart';
 import '../../domain/models/slide_style.dart';
+import '../../domain/models/verse_annotation.dart';
 import '../../rendering/canvas/virtual_slide_canvas.dart';
 import '../../studio_ui/components/common/studio_button.dart';
 import '../../studio_ui/components/common/studio_primitives.dart';
@@ -86,11 +87,23 @@ class OutputLayoutEditor extends StatefulWidget {
 }
 
 class _OutputLayoutEditorState extends State<OutputLayoutEditor> {
-  static const _sample = ProjectionSlide(
+  static final _sample = ProjectionSlide(
     id: 'sample_preview',
     category: SlideCategory.bible,
-    header: 'Psalm 23:1',
-    body: 'The LORD is my shepherd; I shall not want.',
+    header: 'John 3:16 (KJV)',
+    body:
+        'For God so loved the world, that he gave his only begotten Son, '
+        'that whosoever believeth in him should not perish, but have everlasting life.',
+    verseNumber: 16,
+    annotations: [
+      VerseAnnotation(
+        id: 'preview-emphasis',
+        startOffset: 0,
+        endOffset: 'For God so loved the world'.length,
+        types: const {EmphasisType.markerHighlight},
+        createdAt: DateTime.utc(2026),
+      ),
+    ],
     footer: 'KJV',
   );
   static const _regions = {
@@ -105,7 +118,7 @@ class _OutputLayoutEditorState extends State<OutputLayoutEditor> {
   @override
   void initState() {
     super.initState();
-    _draft = _savedLayout;
+    _draft = _savedLayout.withRegionBounds();
   }
 
   OutputLayoutConfig get _savedLayout => widget.overlay
@@ -123,7 +136,7 @@ class _OutputLayoutEditorState extends State<OutputLayoutEditor> {
   }
 
   void _change(OutputLayoutConfig layout) {
-    setState(() => _draft = layout);
+    setState(() => _draft = layout.withRegionBounds());
     if (widget.applyImmediately) _persist();
   }
 
@@ -163,9 +176,70 @@ class _OutputLayoutEditorState extends State<OutputLayoutEditor> {
     _change(draft);
   }
 
+  Widget _regionOutline(BuildContext context, SlideElement region, Size size) {
+    final bounds = _draft.regionBounds(region);
+    final palette = context.studioPalette;
+    final selected = region == _selected;
+    return Positioned(
+      left: bounds.left * size.width,
+      top: bounds.top * size.height,
+      width: bounds.width * size.width,
+      height: bounds.height * size.height,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () => setState(() => _selected = region),
+          child: Container(
+            decoration: BoxDecoration(
+              border: Border.all(
+                color: selected ? palette.telemetry : palette.textMuted,
+                width: selected ? 2 : 1,
+              ),
+            ),
+            alignment: Alignment.topLeft,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: ColoredBox(
+                color: palette.page,
+                child: Text(
+                  '${_regions[region]!.toUpperCase()} '
+                  '(${_units(bounds.left)}, ${_units(bounds.top)})',
+                  style: StudioTypography.telemetry.copyWith(
+                    color: palette.telemetry,
+                    fontSize: 9,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  int _units(double fraction) => (fraction * 10000).round();
+
+  Widget _geometryField(
+    String label,
+    double value,
+    double min,
+    double max,
+    ValueChanged<double> onChanged,
+  ) => StudioSliderField(
+    label: label,
+    value: value,
+    min: min,
+    max: max,
+    readout: _units(value).toString(),
+    onChanged: onChanged,
+  );
+
   @override
   Widget build(BuildContext context) {
     final spec = _draft.specFor(_selected);
+    final bounds = _draft.regionBounds(_selected);
+    void resize(double x, double y, double width, double height) =>
+        _edit(spec.copyWith(bounds: Rect.fromLTWH(x, y, width, height)));
     final order = [...SlideElement.values]
       ..sort(
         (first, second) =>
@@ -186,37 +260,14 @@ class _OutputLayoutEditorState extends State<OutputLayoutEditor> {
                   ? SlideStyle.lowerThirdDefault
                   : SlideStyle.fullScreenDefault,
             ),
-            Column(
-              children: [
-                for (final region in order)
-                  Expanded(
-                    child: Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        onTap: () => setState(() => _selected = region),
-                        child: Builder(
-                          builder: (context) => Container(
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: _selected == region
-                                    ? context.studioPalette.telemetry
-                                    : context.studioPalette.border,
-                              ),
-                            ),
-                            alignment: Alignment.topLeft,
-                            child: Padding(
-                              padding: const EdgeInsets.all(StudioSpacing.xs),
-                              child: Text(
-                                _regions[region]!,
-                                style: StudioTypography.telemetry,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
+            LayoutBuilder(
+              builder: (context, constraints) => Stack(
+                children: [
+                  for (final region in order)
+                    if (_draft.specFor(region).visible)
+                      _regionOutline(context, region, constraints.biggest),
+                ],
+              ),
             ),
           ],
         ),
@@ -225,16 +276,41 @@ class _OutputLayoutEditorState extends State<OutputLayoutEditor> {
     final editor = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Text(
+          'Region Inspector · ${_regions[_selected]}',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        const SizedBox(height: StudioSpacing.md),
         const Text('Regions & Stack Order'),
         for (var index = 0; index < order.length; index++)
           ListTile(
             dense: true,
             title: Text(_regions[order[index]]!),
+            subtitle: Text(
+              '${_units(_draft.regionBounds(order[index]).width)}×'
+              '${_units(_draft.regionBounds(order[index]).height)}',
+              style: StudioTypography.telemetry,
+            ),
             selected: _selected == order[index],
             onTap: () => setState(() => _selected = order[index]),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                StudioButton(
+                  label: _draft.specFor(order[index]).visible ? 'Hide' : 'Show',
+                  dense: true,
+                  onPressed: () {
+                    final region = order[index];
+                    final current = _draft.specFor(region);
+                    _change(
+                      _replace(
+                        _draft,
+                        region,
+                        current.copyWith(visible: !current.visible),
+                      ),
+                    );
+                  },
+                ),
                 IconButton(
                   tooltip: 'Move up',
                   icon: const Icon(Icons.arrow_upward),
@@ -250,11 +326,6 @@ class _OutputLayoutEditorState extends State<OutputLayoutEditor> {
               ],
             ),
           ),
-        SwitchListTile(
-          title: const Text('Show region'),
-          value: spec.visible,
-          onChanged: (value) => _edit(spec.copyWith(visible: value)),
-        ),
         const Text('Horizontal Alignment'),
         StudioSegmentedControl<TextAlign>(
           labels: const {
@@ -272,6 +343,34 @@ class _OutputLayoutEditorState extends State<OutputLayoutEditor> {
               : TextAlign.center,
           onChanged: (value) => _edit(spec.copyWith(alignment: value)),
         ),
+        _geometryField(
+          'Horizontal X',
+          bounds.left,
+          0,
+          1 - bounds.width,
+          (x) => resize(x, bounds.top, bounds.width, bounds.height),
+        ),
+        _geometryField(
+          'Vertical Y',
+          bounds.top,
+          0,
+          1 - bounds.height,
+          (y) => resize(bounds.left, y, bounds.width, bounds.height),
+        ),
+        _geometryField(
+          'Region Width',
+          bounds.width,
+          .01,
+          1 - bounds.left,
+          (width) => resize(bounds.left, bounds.top, width, bounds.height),
+        ),
+        _geometryField(
+          'Region Height',
+          bounds.height,
+          .01,
+          1 - bounds.top,
+          (height) => resize(bounds.left, bounds.top, bounds.width, height),
+        ),
         StudioSliderField(
           label: 'Font Scale (%)',
           value: spec.fontSizeScale,
@@ -279,38 +378,6 @@ class _OutputLayoutEditorState extends State<OutputLayoutEditor> {
           max: 2.5,
           readout: '${(spec.fontSizeScale * 100).round()}%',
           onChanged: (value) => _edit(spec.copyWith(fontSizeScale: value)),
-        ),
-        StudioSliderField(
-          label: 'Spacing after',
-          value: spec.spacingAfter,
-          min: 0,
-          max: 48,
-          onChanged: (value) => _edit(spec.copyWith(spacingAfter: value)),
-        ),
-        StudioSliderField(
-          label: 'Content width',
-          value: _draft.contentWidthPercent,
-          min: 0.5,
-          max: 1,
-          readout: '${(_draft.contentWidthPercent * 100).round()}%',
-          onChanged: (value) =>
-              _change(_draft.copyWith(contentWidthPercent: value)),
-        ),
-        StudioSliderField(
-          label: 'Horizontal padding',
-          value: _draft.paddingHorizontal,
-          min: 0,
-          max: 120,
-          onChanged: (value) =>
-              _change(_draft.copyWith(paddingHorizontal: value)),
-        ),
-        StudioSliderField(
-          label: 'Vertical padding',
-          value: _draft.paddingVertical,
-          min: 0,
-          max: 120,
-          onChanged: (value) =>
-              _change(_draft.copyWith(paddingVertical: value)),
         ),
         SwitchListTile(
           title: const Text('Bold'),
@@ -321,23 +388,6 @@ class _OutputLayoutEditorState extends State<OutputLayoutEditor> {
           title: const Text('Accent bar'),
           value: spec.showAccentBar,
           onChanged: (value) => _edit(spec.copyWith(showAccentBar: value)),
-        ),
-        StudioSegmentedControl<MainAxisAlignment>(
-          labels: const {
-            MainAxisAlignment.start: 'Top',
-            MainAxisAlignment.center: 'Middle',
-            MainAxisAlignment.end: 'Bottom',
-          },
-          value:
-              const {
-                MainAxisAlignment.start,
-                MainAxisAlignment.center,
-                MainAxisAlignment.end,
-              }.contains(_draft.verticalAlignment)
-              ? _draft.verticalAlignment
-              : MainAxisAlignment.center,
-          onChanged: (value) =>
-              _change(_draft.copyWith(verticalAlignment: value)),
         ),
         if (widget.overlay) ...[
           StudioSliderField(
@@ -394,7 +444,11 @@ class _OutputLayoutEditorState extends State<OutputLayoutEditor> {
                     variant: _draft.id == OutputLayoutEditor.presets[index].id
                         ? StudioButtonVariant.primary
                         : StudioButtonVariant.secondary,
-                    onPressed: () => _change(OutputLayoutEditor.presets[index]),
+                    onPressed: () => _change(
+                      OutputLayoutEditor.presets[index].copyWith(
+                        isLowerThird: widget.overlay,
+                      ),
+                    ),
                   ),
               ],
             ),

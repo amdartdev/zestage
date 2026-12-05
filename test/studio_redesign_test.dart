@@ -41,13 +41,52 @@ void main() {
       final before = overlay
           ? harness.hub.projectedOverlayLayout
           : harness.hub.projectedBroadcastLayout;
-      final slider = tester.widget<Slider>(find.byType(Slider).first);
-      slider.onChanged!(slider.value == slider.min ? slider.max : slider.min);
+      for (final label in [
+        'Horizontal X',
+        'Vertical Y',
+        'Region Width',
+        'Region Height',
+        'Font Scale (%)',
+      ]) {
+        final field = find.widgetWithText(StudioSliderField, label);
+        await tester.ensureVisible(field);
+        await tester.pump();
+        final slider = tester.widget<Slider>(
+          find.descendant(of: field, matching: find.byType(Slider)),
+        );
+        final value = slider.value == slider.min ? slider.max : slider.min;
+        slider.onChanged!(value);
+        await tester.pump();
+        final layout = overlay
+            ? harness.hub.projectedOverlayLayout
+            : harness.hub.projectedBroadcastLayout;
+        final region = layout.regionBounds(SlideElement.body);
+        final actual = switch (label) {
+          'Horizontal X' => region.left,
+          'Vertical Y' => region.top,
+          'Region Width' => region.width,
+          'Region Height' => region.height,
+          _ => layout.bodySpec.fontSizeScale,
+        };
+        expect(actual, closeTo(value, 1e-9), reason: label);
+        expect(harness.hub.projectedSlide.background, same(background));
+      }
+      final left = find.text('Left');
+      await tester.ensureVisible(left);
+      await tester.pump();
+      await tester.tap(left);
       await tester.pump();
       final after = overlay
           ? harness.hub.projectedOverlayLayout
           : harness.hub.projectedBroadcastLayout;
       expect(after, isNot(before));
+      expect(after.bodySpec.alignment, TextAlign.left);
+      expect(after.hasRegionBounds, isTrue);
+      expect(
+        after.regionBounds(SlideElement.title),
+        before.regionBounds(SlideElement.title),
+      );
+      expect(OutputLayoutConfig.fromJson(after.toJson()), after);
       expect(harness.hub.activeBackground, same(background));
       expect(harness.hub.projectedSlide.background, same(background));
     }

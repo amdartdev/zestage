@@ -15,6 +15,7 @@ class ElementBoxSpec {
   final bool isBold;
   final bool showAccentBar; // Decorative colored accent line underneath
   final double spacingAfter;
+  final Rect? bounds;
 
   const ElementBoxSpec({
     this.visible = true,
@@ -24,6 +25,7 @@ class ElementBoxSpec {
     this.isBold = false,
     this.showAccentBar = false,
     this.spacingAfter = 12.0,
+    this.bounds,
   });
 
   ElementBoxSpec copyWith({
@@ -34,6 +36,7 @@ class ElementBoxSpec {
     bool? isBold,
     bool? showAccentBar,
     double? spacingAfter,
+    Rect? bounds,
   }) {
     return ElementBoxSpec(
       visible: visible ?? this.visible,
@@ -43,6 +46,7 @@ class ElementBoxSpec {
       isBold: isBold ?? this.isBold,
       showAccentBar: showAccentBar ?? this.showAccentBar,
       spacingAfter: spacingAfter ?? this.spacingAfter,
+      bounds: bounds ?? this.bounds,
     );
   }
 
@@ -54,6 +58,8 @@ class ElementBoxSpec {
     'isBold': isBold,
     'showAccentBar': showAccentBar,
     'spacingAfter': spacingAfter,
+    if (bounds case final rect?)
+      'bounds': [rect.left, rect.top, rect.width, rect.height],
   };
 
   factory ElementBoxSpec.fromJson(Map<String, dynamic> json) {
@@ -73,7 +79,29 @@ class ElementBoxSpec {
       isBold: json['isBold'] as bool? ?? false,
       showAccentBar: json['showAccentBar'] as bool? ?? false,
       spacingAfter: (json['spacingAfter'] as num?)?.toDouble() ?? 12.0,
+      bounds: _readBounds(json['bounds']),
     );
+  }
+
+  static Rect? _readBounds(Object? value) {
+    if (value is! List ||
+        value.length != 4 ||
+        value.any((v) => v is! num || !v.isFinite)) {
+      return null;
+    }
+    final [x, y, width, height] = value
+        .cast<num>()
+        .map((v) => v.toDouble())
+        .toList();
+    if (width <= 0 ||
+        height <= 0 ||
+        x < 0 ||
+        y < 0 ||
+        x + width > 1.000001 ||
+        y + height > 1.000001) {
+      return null;
+    }
+    return Rect.fromLTWH(x, y, width, height);
   }
 
   @override
@@ -86,7 +114,8 @@ class ElementBoxSpec {
           other.fontSizeScale == fontSizeScale &&
           other.isBold == isBold &&
           other.showAccentBar == showAccentBar &&
-          other.spacingAfter == spacingAfter;
+          other.spacingAfter == spacingAfter &&
+          other.bounds == bounds;
 
   @override
   int get hashCode => Object.hash(
@@ -97,6 +126,7 @@ class ElementBoxSpec {
     isBold,
     showAccentBar,
     spacingAfter,
+    bounds,
   );
 }
 
@@ -104,6 +134,39 @@ class ElementBoxSpec {
 /// Body, and Footer across outputs (Live View, Display Output, NDI Output, or Overlay).
 @immutable
 class OutputLayoutConfig {
+  bool get hasRegionBounds =>
+      sortedElements.any((region) => specFor(region).bounds != null);
+
+  Rect regionBounds(SlideElement region) =>
+      specFor(region).bounds ??
+      (isLowerThird
+          ? switch (region) {
+              SlideElement.title => const Rect.fromLTWH(.045, .67, .91, .07),
+              SlideElement.body => const Rect.fromLTWH(.045, .74, .91, .19),
+              SlideElement.footer => const Rect.fromLTWH(.045, .94, .91, .04),
+            }
+          : switch (region) {
+              SlideElement.title => Rect.fromLTWH(
+                .03,
+                id == 'title_bottom' ? .88 : .03,
+                .94,
+                .10,
+              ),
+              SlideElement.body => const Rect.fromLTWH(.065, .16, .87, .71),
+              SlideElement.footer => Rect.fromLTWH(
+                .03,
+                id == 'title_bottom' ? .03 : .89,
+                .94,
+                .08,
+              ),
+            });
+
+  OutputLayoutConfig withRegionBounds() => copyWith(
+    titleSpec: titleSpec.copyWith(bounds: regionBounds(SlideElement.title)),
+    bodySpec: bodySpec.copyWith(bounds: regionBounds(SlideElement.body)),
+    footerSpec: footerSpec.copyWith(bounds: regionBounds(SlideElement.footer)),
+  );
+
   final String id;
   final String name;
   final ElementBoxSpec titleSpec;

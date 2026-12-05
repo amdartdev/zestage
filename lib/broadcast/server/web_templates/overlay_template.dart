@@ -140,6 +140,43 @@ class OverlayWebTemplate {
       opacity: 1;
       transform: translateY(0);
     }
+    .overlay-card.positioned-regions {
+      position: fixed;
+      inset: 0;
+      max-width: none;
+      width: auto;
+      padding: 0;
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+      backdrop-filter: none;
+      transform: none;
+      isolation: isolate;
+    }
+    .positioned-regions::before {
+      content: '';
+      position: absolute;
+      left: var(--plate-x, 0%);
+      top: var(--plate-y, 100%);
+      width: var(--plate-w, 0%);
+      height: var(--plate-h, 0%);
+      box-sizing: border-box;
+      border-radius: 1vh 1vh 0.5vh 0.5vh;
+      background: var(--plate-color);
+      border-top: var(--plate-border);
+      z-index: -1;
+    }
+    .positioned-regions > * {
+      overflow: hidden;
+      box-sizing: border-box;
+      align-content: center;
+    }
+    .positioned-regions .title {
+      color: #f5d587;
+    }
+    .positioned-regions .footer-text {
+      color: #f5f7fa;
+    }
     .header-row {
       display: flex;
       align-items: center;
@@ -303,10 +340,26 @@ class OverlayWebTemplate {
         { el: footer, spec: layout.footerSpec, isTitle: false }
       ];
 
+      const positioned = specs.some(item => item.spec && item.spec.bounds);
+      if (card) {
+        card.classList.toggle('positioned-regions', positioned);
+        card.style.setProperty('--plate-color', 'rgba(8, 11, 16, ' + (layout.cardBackgroundOpacity ?? .94) + ')');
+        card.style.setProperty('--plate-border', layout.showCardBorder === false ? 'none' : '2px solid #f5d587');
+      }
+      const visibleBounds = [];
       for (const item of specs) {
         const el = item.el;
         const spec = item.spec;
         if (!el || !spec) continue;
+
+        const bounds = positioned ? spec.bounds : null;
+        el.style.position = bounds ? 'absolute' : '';
+        el.style.left = bounds ? (bounds[0] * 100) + '%' : '';
+        el.style.top = bounds ? (bounds[1] * 100) + '%' : '';
+        el.style.width = bounds ? (bounds[2] * 100) + '%' : '';
+        el.style.height = bounds ? (bounds[3] * 100) + '%' : '';
+        el.style.zIndex = bounds ? spec.order : '';
+        if (bounds && spec.visible !== false) visibleBounds.push(bounds);
 
         if (spec.order !== undefined) {
           el.style.order = spec.order;
@@ -326,10 +379,24 @@ class OverlayWebTemplate {
         }
 
         if (spec.spacingAfter !== undefined) {
-          el.style.marginBottom = spec.spacingAfter + 'px';
+          el.style.marginBottom = bounds ? '0' : spec.spacingAfter + 'px';
         }
       }
 
+      if (card && positioned) {
+        if (visibleBounds.length) {
+          const x = Math.max(0, Math.min(...visibleBounds.map(b => b[0])) - .01);
+          const y = Math.max(0, Math.min(...visibleBounds.map(b => b[1])) - .012);
+          const right = Math.min(1, Math.max(...visibleBounds.map(b => b[0] + b[2])) + .01);
+          const bottom = Math.min(1, Math.max(...visibleBounds.map(b => b[1] + b[3])) + .012);
+          card.style.setProperty('--plate-x', (x * 100) + '%');
+          card.style.setProperty('--plate-y', (y * 100) + '%');
+          card.style.setProperty('--plate-w', ((right - x) * 100) + '%');
+          card.style.setProperty('--plate-h', ((bottom - y) * 100) + '%');
+        } else {
+          card.style.setProperty('--plate-h', '0%');
+        }
+      }
       if (currentTypography) {
         applyTypography(currentTypography);
       }
@@ -345,9 +412,17 @@ class OverlayWebTemplate {
 
       const bodyScale = (currentLayout && currentLayout.bodySpec && currentLayout.bodySpec.fontSizeScale) ? currentLayout.bodySpec.fontSizeScale : 1.0;
       const baseBodySize = typo.fontSize || 24;
+      const positioned = card && card.classList.contains('positioned-regions');
+      if (header) header.style.fontSize = positioned
+        ? (baseBodySize * (currentLayout.titleSpec?.fontSizeScale ?? .45) * 100 / 204) + 'vh'
+        : '';
+      if (footer) footer.style.fontSize = positioned
+        ? (baseBodySize * (currentLayout.footerSpec?.fontSizeScale ?? .38) * 100 / 204) + 'vh'
+        : '';
       if (body) {
-        console.log("bodyScale: " + bodyScale);
-        body.style.fontSize = Math.round(baseBodySize * bodyScale) + 'px';
+        body.style.fontSize = card.classList.contains('positioned-regions')
+          ? (baseBodySize * bodyScale * 100 / 204) + 'vh'
+          : Math.round(baseBodySize * bodyScale) + 'px';
         if (typo.isBold !== undefined) {
           body.style.fontWeight = typo.isBold ? '700' : '500';
         }
