@@ -133,6 +133,7 @@ class _StudioShellState extends State<StudioShell> {
 
   late final DisplayManager _displayManager;
   late final SettingsController _settingsController;
+  late (String, String?) _configuredShader;
   late final MediaStorageService _mediaStorageService;
 
   ProjectionSlide? get _currentSlide {
@@ -157,6 +158,11 @@ class _StudioShellState extends State<StudioShell> {
         widget.settingsController ??
         SettingsController(displayManager: _displayManager);
     _settingsController.attachDisplayManager(_displayManager);
+    final settings = _settingsController.settings;
+    _configuredShader = (
+      settings.defaultShaderPreset,
+      settings.defaultCustomShaderId,
+    );
     _settingsController.addListener(_onSettingsChanged);
     _shortcutController = ShortcutController(
       initialRawJson: _settingsController.settings.customShortcutsJson,
@@ -532,8 +538,9 @@ class _StudioShellState extends State<StudioShell> {
   void _onSettingsChanged() {
     final s = _settingsController.settings;
     final active = widget.hub.activeBackground;
-    if (active.customShaderId != s.defaultCustomShaderId ||
-        active.presetIdOrPath != s.defaultShaderPreset) {
+    final configuredShader = (s.defaultShaderPreset, s.defaultCustomShaderId);
+    if (_configuredShader != configuredShader) {
+      _configuredShader = configuredShader;
       final targetBg = _defaultBroadcastBackground();
       if (active.selectionKey != targetBg.selectionKey) {
         widget.hub.setBackground(targetBg);

@@ -4,12 +4,58 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zestage/broadcast/broadcast_hub.dart';
 import 'package:zestage/domain/models/projection_slide.dart';
 import 'package:zestage/domain/models/output_layout_config.dart';
+import 'package:zestage/rendering/canvas/virtual_slide_canvas.dart';
+import 'package:zestage/rendering/layers/background_layer.dart';
 import 'package:zestage/studio_ui/components/common/studio_primitives.dart';
 import 'package:zestage/studio_ui/components/navigation/studio_workspace_rail.dart';
 
 import 'helpers/studio_test_harness.dart';
 
 void main() {
+  testWidgets('Clear removes the Program overlay on the first frame', (
+    tester,
+  ) async {
+    final harness = StudioTestHarness(tester);
+    tester.view.physicalSize = const Size(1440, 900);
+    await tester.pumpWidget(harness.shell(ThemeMode.dark));
+    await tester.pump();
+    harness.hub.setBackground(BackgroundSpec.warmGoldGlow);
+    await tester.pump();
+
+    final clearedCanvases = find.byWidgetPredicate(
+      (widget) =>
+          widget is VirtualSlideCanvas &&
+          widget.displayState == ScreenDisplayState.textCleared,
+    );
+    final clear = find.byKey(const ValueKey('panic-clearText'));
+    await tester.tap(clear);
+    await tester.pump();
+    expect(clearedCanvases, findsWidgets);
+    expect(
+      find.descendant(
+        of: clearedCanvases,
+        matching: find.text(StudioTestHarness.firstCue.header),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: clearedCanvases,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is BackgroundLayer &&
+              widget.background == BackgroundSpec.warmGoldGlow,
+        ),
+      ),
+      findsWidgets,
+    );
+    expect(harness.hub.liveSlide.header, StudioTestHarness.firstCue.header);
+    await tester.tap(clear);
+    await tester.pump();
+    expect(harness.hub.displayState, ScreenDisplayState.displayed);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   test(
     'Freeze survives other panic modes and holds the original cue and backdrop',
     () {

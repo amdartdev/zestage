@@ -109,30 +109,6 @@ class _MediaManagerViewState extends State<MediaManagerView> {
     setState(() {});
   }
 
-  void _sendMediaToOutput(UploadedMediaItem media) {
-    final background = media.toBackgroundSpec();
-    widget.hub.setBackground(background);
-    final slide = ProjectionSlide(
-      id: media.id,
-      category: SlideCategory.custom,
-      header: media.name,
-      body: '',
-      footer: '',
-      background: background,
-    );
-    widget.hub.projectSlide(slide);
-
-    final colors = context.studioColors;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Sent "${media.name}" to Live Output'),
-        backgroundColor: colors.deepGreen,
-        duration: const Duration(seconds: 2),
-      ),
-    );
-    setState(() {});
-  }
-
   Future<void> _confirmDeleteMedia(UploadedMediaItem media) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -623,7 +599,10 @@ class _MediaManagerViewState extends State<MediaManagerView> {
                   return _UploadedMediaCard(
                     item: item,
                     isLive: isLive,
-                    onDoubleClick: () => _sendMediaToOutput(item),
+                    onDoubleClick: () => _sendBackgroundToOutput(
+                      item.toBackgroundSpec(),
+                      item.name,
+                    ),
                     onDelete: () => _confirmDeleteMedia(item),
                     onAddToService: widget.onAddItemToService != null
                         ? () =>

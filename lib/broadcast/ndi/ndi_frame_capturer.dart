@@ -124,7 +124,24 @@ class _NdiFrameCapturerState extends State<NdiFrameCapturer>
       setState(() {});
     }
     if (!widget.sender.isRunning) return;
+    if (_isCapturing) {
+      _broadcastFramePending = true;
+      return;
+    }
 
+    _sendBroadcastFrame();
+  }
+
+  bool _broadcastFramePending = false;
+
+  void _finishCapture() {
+    _isCapturing = false;
+    if (!_broadcastFramePending) return;
+    _broadcastFramePending = false;
+    if (mounted && widget.sender.isRunning) _sendBroadcastFrame();
+  }
+
+  void _sendBroadcastFrame() {
     final displayState = widget.hub.displayState;
     if (displayState == ScreenDisplayState.blackScreen) {
       // Direct solid black frame bypasses UI repaint boundary
@@ -149,16 +166,20 @@ class _NdiFrameCapturerState extends State<NdiFrameCapturer>
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted || !widget.sender.isRunning) {
-        _isCapturing = false;
+        _finishCapture();
         return;
       }
 
-      final ro = _boundaryKey.currentContext?.findRenderObject();
-      if (ro is RenderRepaintBoundary) {
-        await widget.sender.captureRepaintBoundary(ro);
+      try {
+        final ro = _boundaryKey.currentContext?.findRenderObject();
+        if (ro is RenderRepaintBoundary) {
+          await widget.sender.captureRepaintBoundary(ro);
+        }
+      } finally {
+        _finishCapture();
       }
-      _isCapturing = false;
     });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   Future<void> _captureCurrentBoundaryFrame() async {
@@ -170,7 +191,7 @@ class _NdiFrameCapturerState extends State<NdiFrameCapturer>
     try {
       await widget.sender.captureRepaintBoundary(ro);
     } finally {
-      _isCapturing = false;
+      _finishCapture();
     }
   }
 

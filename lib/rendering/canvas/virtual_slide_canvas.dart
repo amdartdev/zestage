@@ -89,10 +89,7 @@ class VirtualSlideCanvas extends StatelessWidget {
 
           final isBlackout = displayState == ScreenDisplayState.blackScreen;
           final isLogoScreen = displayState == ScreenDisplayState.logoScreen;
-          final isTextHidden =
-              isBlackout ||
-              isLogoScreen ||
-              displayState == ScreenDisplayState.textCleared;
+          final isTextHidden = isBlackout || isLogoScreen;
 
           final outline = typography.outlineThickness * scaleFactor / 2;
           final outlineShadows = [
@@ -544,42 +541,46 @@ class VirtualSlideCanvas extends StatelessWidget {
                   ),
                 ),
 
-                // Layer 1: Isolated Presentation Text & 3-Element Layout RepaintBoundary
-                RepaintBoundary(
-                  child: AnimatedOpacity(
-                    duration: StudioMotion.duration(context, StudioMotion.fade),
-                    opacity: isTextHidden ? 0.0 : 1.0,
-                    child: Padding(
-                      padding: EdgeInsets.only(
-                        left: 0,
-                        right: 0,
-                        top:
-                            (isLowerThird
-                                ? 110
-                                : effectiveLayout.paddingVertical) *
-                            scaleFactor,
-                        bottom:
-                            (isLowerThird
-                                ? 16
-                                : effectiveLayout.paddingVertical) *
-                            scaleFactor,
-                        // left: effectiveLayout.paddingHorizontal * scaleFactor,
-                        // right: effectiveLayout.paddingHorizontal * scaleFactor,
+                // Remove this layer on the first cleared frame, including its card.
+                if (displayState != ScreenDisplayState.textCleared)
+                  RepaintBoundary(
+                    child: AnimatedOpacity(
+                      duration: StudioMotion.duration(
+                        context,
+                        StudioMotion.fade,
                       ),
-                      child: Align(
-                        alignment: isLowerThird
-                            ? Alignment.bottomCenter
-                            : _alignmentFromVAlign(
-                                effectiveLayout.verticalAlignment,
-                              ),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: contentBox,
+                      opacity: isTextHidden ? 0.0 : 1.0,
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          left: 0,
+                          right: 0,
+                          top:
+                              (isLowerThird
+                                  ? 110
+                                  : effectiveLayout.paddingVertical) *
+                              scaleFactor,
+                          bottom:
+                              (isLowerThird
+                                  ? 16
+                                  : effectiveLayout.paddingVertical) *
+                              scaleFactor,
+                          // left: effectiveLayout.paddingHorizontal * scaleFactor,
+                          // right: effectiveLayout.paddingHorizontal * scaleFactor,
+                        ),
+                        child: Align(
+                          alignment: isLowerThird
+                              ? Alignment.bottomCenter
+                              : _alignmentFromVAlign(
+                                  effectiveLayout.verticalAlignment,
+                                ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: contentBox,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
 
                 // Layer 2: Sanctuary Logo Overlay
                 IgnorePointer(

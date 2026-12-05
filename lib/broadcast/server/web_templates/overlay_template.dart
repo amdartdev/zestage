@@ -265,6 +265,7 @@ class OverlayWebTemplate {
     let currentAnnotations = [];
     let currentLayout = null;
     let currentTypography = null;
+    let suppressCueHint = false;
     let isDisplayed = false;
 
     function applyLayout(layout) {
@@ -371,7 +372,7 @@ class OverlayWebTemplate {
     function renderSlide() {
       if (!currentSlide || !isDisplayed) {
         card.classList.remove('visible');
-        if (cueHint) cueHint.style.display = isObs ? 'none' : 'flex';
+        if (cueHint) cueHint.style.display = isObs || suppressCueHint ? 'none' : 'flex';
         return;
       }
 
@@ -456,6 +457,7 @@ class OverlayWebTemplate {
             currentSlide = packet.slide;
             currentAnnotations = packet.annotations || [];
             isDisplayed = packet.screenState === 'DISPLAYED';
+            suppressCueHint = packet.screenState === 'TEXTCLEARED';
             if (packet.layout) applyLayout(packet.layout);
             if (packet.typography) applyTypography(packet.typography);
             renderSlide();
