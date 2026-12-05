@@ -12,6 +12,48 @@ import 'package:zestage/studio_ui/components/navigation/studio_workspace_rail.da
 import 'helpers/studio_test_harness.dart';
 
 void main() {
+  testWidgets('Broadcast and OBS layout edits preserve uploaded media', (
+    tester,
+  ) async {
+    final harness = StudioTestHarness(tester);
+    tester.view.physicalSize = const Size(1440, 900);
+    await tester.pumpWidget(harness.shell(ThemeMode.dark));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('workspace-layouts')));
+    await tester.pump();
+
+    const image = BackgroundSpec(
+      type: BackgroundType.imageFile,
+      presetIdOrPath: 'uploaded.png',
+    );
+    const video = BackgroundSpec(
+      type: BackgroundType.videoLoop,
+      presetIdOrPath: 'uploaded.mp4',
+    );
+
+    for (final (overlay, background) in [(false, image), (true, video)]) {
+      if (overlay) {
+        await tester.tap(find.text('OBS Lower-Third Overlay'));
+        await tester.pump();
+      }
+      harness.hub.setBackground(background);
+      await tester.pump();
+      final before = overlay
+          ? harness.hub.projectedOverlayLayout
+          : harness.hub.projectedBroadcastLayout;
+      final slider = tester.widget<Slider>(find.byType(Slider).first);
+      slider.onChanged!(slider.value == slider.min ? slider.max : slider.min);
+      await tester.pump();
+      final after = overlay
+          ? harness.hub.projectedOverlayLayout
+          : harness.hub.projectedBroadcastLayout;
+      expect(after, isNot(before));
+      expect(harness.hub.activeBackground, same(background));
+      expect(harness.hub.projectedSlide.background, same(background));
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('Clear removes the Program overlay on the first frame', (
     tester,
   ) async {
