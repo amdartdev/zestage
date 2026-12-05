@@ -75,7 +75,12 @@ class _StudioShellState extends State<StudioShell> {
   int _viewMode = 0; // 0 = Stage, 1 = Slides
 
   // Search & Content state
-  String _searchQuery = '';
+  String _bibleSearchQuery = '';
+  String _otherLibrarySearchQuery = '';
+  static const _bibleTab = 2;
+
+  String get _searchQuery =>
+      _selectedLibraryTab == _bibleTab ? _bibleSearchQuery : _otherLibrarySearchQuery;
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   late final ServicePlaylist _playlist;
@@ -612,6 +617,28 @@ class _StudioShellState extends State<StudioShell> {
     super.dispose();
   }
 
+  void _selectLibraryTab(int index) {
+    if (_selectedLibraryTab == index) return;
+    setState(() => _selectedLibraryTab = index);
+    final query = _searchQuery;
+    if (_searchController.text == query) return;
+    _searchController.value = TextEditingValue(
+      text: query,
+      selection: TextSelection.collapsed(offset: query.length),
+    );
+  }
+
+  void _changeLibrarySearchQuery(String query) {
+    if (_searchQuery == query) return;
+    setState(() {
+      if (_selectedLibraryTab == _bibleTab) {
+        _bibleSearchQuery = query;
+      } else {
+        _otherLibrarySearchQuery = query;
+      }
+    });
+  }
+
   void _previewLibraryItem(PlaylistItem item) {
     _formattingController.clearSelection();
     setState(() {
@@ -963,8 +990,8 @@ class _StudioShellState extends State<StudioShell> {
       case StudioAction.globalSearch:
         setState(() {
           _activeRailIndex = 0;
-          _selectedLibraryTab = 0;
         });
+        _selectLibraryTab(0);
         _searchFocusNode.requestFocus();
         _searchController.selection = TextSelection(
           baseOffset: 0,
@@ -1201,12 +1228,8 @@ class _StudioShellState extends State<StudioShell> {
                                       _openSettings();
                                       return;
                                     }
-                                    setState(() {
-                                      _activeRailIndex = idx;
-                                      if (idx == 0) {
-                                        _selectedLibraryTab = 0;
-                                      }
-                                    });
+                                    setState(() => _activeRailIndex = idx);
+                                    if (idx == 0) _selectLibraryTab(0);
                                   },
                                   onSettingsPressed: _openSettings,
                                 ),
@@ -1254,15 +1277,9 @@ class _StudioShellState extends State<StudioShell> {
                                     searchFocusNode: _searchFocusNode,
                                     searchShortcutHint: _shortcutController
                                         .getShortcutHint(StudioAction.globalSearch),
-                                    onTabSelected: (idx) {
-                                      setState(() => _selectedLibraryTab = idx);
-                                    },
-                                    onSearchQueryChanged: (query) {
-                                      setState(() => _searchQuery = query);
-                                    },
-                                    onClearSearch: () {
-                                      setState(() => _searchQuery = '');
-                                    },
+                                    onTabSelected: _selectLibraryTab,
+                                    onSearchQueryChanged: _changeLibrarySearchQuery,
+                                    onClearSearch: () => _changeLibrarySearchQuery(''),
                                     onPreviewItem: _previewLibraryItem,
                                     onAddItemToService: (item) {
                                       final wasEmpty = _playlist.items.isEmpty;

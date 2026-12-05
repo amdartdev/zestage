@@ -9,6 +9,7 @@ import '../../../domain/models/projection_slide.dart';
 import '../../../domain/models/service_playlist.dart';
 import 'bible_translations_dialog.dart';
 import 'library_item_tile.dart';
+import 'scripture_passage.dart';
 
 enum ScriptureNavLevel {
   books,
@@ -53,18 +54,31 @@ class ScriptureExplorerPanel extends StatefulWidget {
 }
 
 class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
-  ScriptureNavLevel _navLevel = ScriptureNavLevel.verses;
-  CanonicalBookInfo _selectedBook = CanonicalBibleBooks.allBooks[42]; // Default: John (#43)
-  int _selectedChapter = 3; // Default: John 3
+  ScriptureNavLevel _navLevel = ScriptureNavLevel.books;
+  CanonicalBookInfo? _selectedBook;
+  int? _selectedChapter;
   final Set<int> _selectedVerseNumbers = {};
   BibleTestament? _testamentFilter;
   bool _forceBrowseMode = false;
 
   @override
+  void initState() {
+    super.initState();
+    _autoSyncSearchReference(widget.searchQuery);
+  }
+
+  @override
   void didUpdateWidget(covariant ScriptureExplorerPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.searchQuery != oldWidget.searchQuery) {
-      if (widget.searchQuery.trim().isNotEmpty) {
+      if (widget.searchQuery.trim().isEmpty) {
+        _navLevel = ScriptureNavLevel.books;
+        _selectedBook = null;
+        _selectedChapter = null;
+        _selectedVerseNumbers.clear();
+        _testamentFilter = null;
+        _forceBrowseMode = false;
+      } else {
         _forceBrowseMode = false;
         _autoSyncSearchReference(widget.searchQuery);
 
@@ -86,35 +100,20 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
   }
 
   void _autoSyncSearchReference(String query) {
-    final parsed = SmartSearchParser.parse(
-      query,
-      referenceParser: widget.bibleService?.referenceParser,
-    );
-    if (parsed.type == SearchIntentType.scriptureReference && parsed.bookNumber != null) {
-      final book = CanonicalBibleBooks.allBooks.firstWhere(
-        (b) => b.number == parsed.bookNumber,
-        orElse: () => _selectedBook,
-      );
-      setState(() {
-        _selectedBook = book;
-        if (parsed.chapter != null) {
-          _selectedChapter = parsed.chapter!;
-        }
-        _selectedVerseNumbers.clear();
-        if (parsed.startVerse != null) {
-          final end = parsed.endVerse ?? parsed.startVerse!;
-          for (var v = parsed.startVerse!; v <= end; v++) {
-            _selectedVerseNumbers.add(v);
-          }
-        }
-      });
-    }
+    final passage = ScripturePassage.fromQuery(query, widget.bibleService);
+    if (passage == null) return;
+    _selectedBook = passage.book;
+    _selectedChapter = passage.chapter;
+    _navLevel = ScriptureNavLevel.verses;
+    _selectedVerseNumbers
+      ..clear()
+      ..addAll(passage.verseNumbers);
   }
 
   void _selectBook(CanonicalBookInfo book) {
     setState(() {
       _selectedBook = book;
-      _selectedChapter = 1;
+      _selectedChapter = null;
       _selectedVerseNumbers.clear();
       _navLevel = ScriptureNavLevel.chapters;
     });
@@ -288,6 +287,7 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
 
         // Pinned Bottom Action Bar for Multi-Verse Selection
         if (hasInstalledBibles &&
+            _navLevel == ScriptureNavLevel.verses &&
             _selectedVerseNumbers.isNotEmpty &&
             !showSearchResults)
           _buildMultiVerseActionBar(context),
@@ -552,6 +552,11 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
   Widget _buildBreadcrumbs(BuildContext context) {
     final colors = context.studioColors;
 
+    final book = _selectedBook;
+    final chapter = _selectedChapter;
+    if (book == null || _navLevel == ScriptureNavLevel.books) {
+      return Text('Books', style: TextStyle(fontSize: 11, color: colors.textPrimary));
+    }
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
@@ -564,63 +569,61 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
               child: Text(
-                _selectedBook.name,
+                book.name,
                 style: TextStyle(
                   fontSize: 11,
-                  fontWeight: _navLevel == ScriptureNavLevel.books
-                      ? FontWeight.w800
-                      : FontWeight.w600,
-                  color: _navLevel == ScriptureNavLevel.books
-                      ? colors.lime
-                      : colors.textPrimary,
+                  fontWeight: FontWeight.w600,
+                  color: colors.textPrimary,
                 ),
               ),
             ),
           ),
-          Icon(Icons.chevron_right, size: 14, color: colors.textMuted),
+          if (chapter != null) ...[
+            Icon(Icons.chevron_right, size: 14, color: colors.textMuted),
 
-          // Chapter Chip
-          InkWell(
-            onTap: () => setState(() => _navLevel = ScriptureNavLevel.chapters),
-            borderRadius: BorderRadius.circular(4),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-              child: Text(
-                'Ch. $_selectedChapter',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: _navLevel == ScriptureNavLevel.chapters
-                      ? FontWeight.w800
-                      : FontWeight.w600,
-                  color: _navLevel == ScriptureNavLevel.chapters
-                      ? colors.lime
-                      : colors.textPrimary,
+            // Chapter Chip
+            InkWell(
+              onTap: () => setState(() => _navLevel = ScriptureNavLevel.chapters),
+              borderRadius: BorderRadius.circular(4),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                child: Text(
+                  'Ch. $chapter',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: _navLevel == ScriptureNavLevel.chapters
+                        ? FontWeight.w800
+                        : FontWeight.w600,
+                    color: _navLevel == ScriptureNavLevel.chapters
+                        ? colors.lime
+                        : colors.textPrimary,
+                  ),
                 ),
               ),
             ),
-          ),
-          Icon(Icons.chevron_right, size: 14, color: colors.textMuted),
+            Icon(Icons.chevron_right, size: 14, color: colors.textMuted),
 
-          // Verses Chip
-          InkWell(
-            onTap: () => setState(() => _navLevel = ScriptureNavLevel.verses),
-            borderRadius: BorderRadius.circular(4),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-              child: Text(
-                'Verses',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: _navLevel == ScriptureNavLevel.verses
-                      ? FontWeight.w800
-                      : FontWeight.w600,
-                  color: _navLevel == ScriptureNavLevel.verses
-                      ? colors.lime
-                      : colors.textSecondary,
+            // Verses Chip
+            InkWell(
+              onTap: () => setState(() => _navLevel = ScriptureNavLevel.verses),
+              borderRadius: BorderRadius.circular(4),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                child: Text(
+                  'Verses',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: _navLevel == ScriptureNavLevel.verses
+                        ? FontWeight.w800
+                        : FontWeight.w600,
+                    color: _navLevel == ScriptureNavLevel.verses
+                        ? colors.lime
+                        : colors.textSecondary,
+                  ),
                 ),
               ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -804,16 +807,16 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
             color: colors.panel,
             border: Border(bottom: BorderSide(color: colors.borderLight)),
           ),
-          child: Row(
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 6,
             children: [
               _buildFilterPill('All (66)', _testamentFilter == null, () {
                 setState(() => _testamentFilter = null);
               }),
-              const SizedBox(width: 6),
               _buildFilterPill('OT (39)', _testamentFilter == BibleTestament.oldTestament, () {
                 setState(() => _testamentFilter = BibleTestament.oldTestament);
               }),
-              const SizedBox(width: 6),
               _buildFilterPill('NT (27)', _testamentFilter == BibleTestament.newTestament, () {
                 setState(() => _testamentFilter = BibleTestament.newTestament);
               }),
@@ -827,7 +830,7 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
             itemCount: books.length,
             itemBuilder: (context, idx) {
               final book = books[idx];
-              final isSelected = book.number == _selectedBook.number;
+              final isSelected = book.number == _selectedBook?.number;
 
               return InkWell(
                 onTap: () => _selectBook(book),
@@ -919,7 +922,8 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
 
   Widget _buildChapterSelector(BuildContext context) {
     final colors = context.studioColors;
-    final totalChapters = _selectedBook.chapterCount;
+    final book = _selectedBook!;
+    final totalChapters = book.chapterCount;
 
     return Column(
       children: [
@@ -947,7 +951,7 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '${_selectedBook.name} ($totalChapters ch)',
+                  '${book.name} ($totalChapters ch)',
                   textAlign: TextAlign.end,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -1008,9 +1012,11 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
 
   Widget _buildVerseSelector(BuildContext context) {
     final colors = context.studioColors;
+    final book = _selectedBook!;
+    final chapter = _selectedChapter!;
     final bibleService = widget.bibleService;
     final verses = bibleService != null
-        ? bibleService.getChapterVerses(_selectedBook.number, _selectedChapter)
+        ? bibleService.getChapterVerses(book.number, chapter)
         : <BibleVerseItem>[];
 
     return Column(
@@ -1031,7 +1037,7 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
                     onPressed: () => setState(() => _navLevel = ScriptureNavLevel.chapters),
                     icon: const Icon(Icons.arrow_back_rounded, size: 14),
                     label: Text(
-                      '${_selectedBook.name} $_selectedChapter',
+                      '${book.name} $chapter',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -1159,6 +1165,8 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
 
   Widget _buildMultiVerseActionBar(BuildContext context) {
     final colors = context.studioColors;
+    final book = _selectedBook!;
+    final chapter = _selectedChapter!;
     final bibleService = widget.bibleService;
     final count = _selectedVerseNumbers.length;
     final sortedVerses = _selectedVerseNumbers.toList()..sort();
@@ -1167,9 +1175,9 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
 
     final String label;
     if (count == 1) {
-      label = '${_selectedBook.name} $_selectedChapter:$firstVerse';
+      label = '${book.name} $chapter:$firstVerse';
     } else {
-      label = '${_selectedBook.name} $_selectedChapter:$firstVerse-$lastVerse';
+      label = '${book.name} $chapter:$firstVerse-$lastVerse';
     }
 
     return Container(
@@ -1186,8 +1194,8 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
                 onPressed: () {
                   if (bibleService == null) return;
                   final allChapterVerses = bibleService.getChapterVerses(
-                    _selectedBook.number,
-                    _selectedChapter,
+                    book.number,
+                    chapter,
                   );
                   final selectedItems = allChapterVerses
                       .where((v) => _selectedVerseNumbers.contains(v.verse))
@@ -1218,8 +1226,8 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
               onPressed: () {
                 if (bibleService == null) return;
                 final allChapterVerses = bibleService.getChapterVerses(
-                  _selectedBook.number,
-                  _selectedChapter,
+                  book.number,
+                  chapter,
                 );
                 final selectedItems = allChapterVerses
                     .where((v) => _selectedVerseNumbers.contains(v.verse))

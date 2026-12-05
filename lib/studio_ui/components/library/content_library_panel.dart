@@ -100,24 +100,6 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
     widget.onClearSearch();
   }
 
-  void _handleTabSelected(int idx) {
-    if (idx == 2 && widget.searchController.text.trim().isNotEmpty) {
-      final completed = DeterministicBibleAutocomplete.tryAutocomplete(
-        widget.searchController.text,
-        previousInput: _previousSearchQuery,
-      );
-      if (completed != null && completed != widget.searchController.text) {
-        _previousSearchQuery = completed;
-        widget.searchController.value = TextEditingValue(
-          text: completed,
-          selection: TextSelection.collapsed(offset: completed.length),
-        );
-        widget.onSearchQueryChanged(completed);
-      }
-    }
-    widget.onTabSelected(idx);
-  }
-
   @override
   Widget build(BuildContext context) {
     final List<SongItem> songs;
@@ -319,7 +301,7 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
             songsCount: totalSongCount,
             sermonDecksCount: sermonDecks.length,
             scriptureCount: scriptureCount,
-            onTabSelected: _handleTabSelected,
+            onTabSelected: widget.onTabSelected,
           ),
           const SizedBox(height: 6),
 
