@@ -30,6 +30,9 @@ class ContentLibraryPanel extends StatefulWidget {
   final String? searchShortcutHint;
   final ValueChanged<int> onTabSelected;
   final ValueChanged<String> onSearchQueryChanged;
+  final ValueChanged<String>? onBibleSearchSubmitted;
+  final VoidCallback? onBibleTranslationChanged;
+  final String? bibleSearchMessage;
   final VoidCallback onClearSearch;
   final ValueChanged<PlaylistItem> onAddItemToService;
   final ValueChanged<PlaylistItem>? onPreviewItem;
@@ -51,6 +54,9 @@ class ContentLibraryPanel extends StatefulWidget {
     this.searchShortcutHint,
     required this.onTabSelected,
     required this.onSearchQueryChanged,
+    this.onBibleSearchSubmitted,
+    this.onBibleTranslationChanged,
+    this.bibleSearchMessage,
     required this.onClearSearch,
     required this.onAddItemToService,
     this.onPreviewItem,
@@ -116,8 +122,12 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
     final installedBibles = widget.bibleService?.installedVersions ?? const [];
     final totalSongCount = widget.repository.database.songCount;
     final songs = widget.repository.searchSongs(widget.searchQuery);
+    final biblePreviewSearch =
+        widget.selectedTabIndex == 2 && widget.onBibleSearchSubmitted != null;
     final verses =
-        widget.searchQuery.trim().isEmpty || widget.bibleService == null
+        biblePreviewSearch ||
+            widget.searchQuery.trim().isEmpty ||
+            widget.bibleService == null
         ? null
         : SmartSearchParser.executeSearch(
             rawQuery: widget.searchQuery,
@@ -135,7 +145,9 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
         searchHint = 'Search sermon decks...';
         break;
       case 2:
-        searchHint = 'e.g. jn 3 16, ps23, 1co 13, love...';
+        searchHint = biblePreviewSearch
+            ? 'Reference or text (Enter)'
+            : 'e.g. jn 3 16, ps23, 1co 13, love...';
         break;
       default:
         searchHint = 'Search songs or #number...';
@@ -158,9 +170,23 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
               hintText: searchHint,
               shortcutHint: widget.searchShortcutHint ?? 'Ctrl+K',
               onChanged: _handleSearchQueryChanged,
+              onSubmitted: biblePreviewSearch
+                  ? widget.onBibleSearchSubmitted
+                  : null,
               onClear: _handleClearSearch,
             ),
           ),
+          if (biblePreviewSearch && widget.bibleSearchMessage != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  widget.bibleSearchMessage!,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+            ),
 
           // Row 3: Filter Tab Bar (Songs | Sermon Decks | Scripture)
           Padding(
@@ -197,8 +223,10 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
                     StudioButton(
                       label: version.abbreviation,
                       dense: true,
-                      onPressed: () => widget.bibleService
-                          ?.loadAndActivateVersion(version.id),
+                      onPressed: () {
+                        widget.bibleService?.setActiveVersion(version.id);
+                        widget.onBibleTranslationChanged?.call();
+                      },
                     ),
                 StudioButton(
                   label: 'Manage',
@@ -236,7 +264,7 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
 
           // Row 4: Primary Content List Area
           Expanded(
-            child: widget.searchQuery.trim().isNotEmpty
+            child: !biblePreviewSearch && widget.searchQuery.trim().isNotEmpty
                 ? _LibrarySearchResults(
                     verses: verses ?? const [],
                     songs: songs,
@@ -428,6 +456,8 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
         searchQuery: widget.searchQuery,
         searchController: widget.searchController,
         onSearchQueryChanged: _handleSearchQueryChanged,
+        previewSearch: widget.onBibleSearchSubmitted != null,
+        onTranslationChanged: widget.onBibleTranslationChanged,
         onAddItemToService: widget.onAddItemToService,
         onPreviewItem: widget.onPreviewItem,
         onImportPressed: widget.onImportPressed,

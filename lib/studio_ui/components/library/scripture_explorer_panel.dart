@@ -31,6 +31,8 @@ class ScriptureExplorerPanel extends StatefulWidget {
   final String searchQuery;
   final TextEditingController searchController;
   final ValueChanged<String> onSearchQueryChanged;
+  final bool previewSearch;
+  final VoidCallback? onTranslationChanged;
   final ValueChanged<PlaylistItem> onAddItemToService;
   final ValueChanged<PlaylistItem>? onPreviewItem;
   final VoidCallback? onImportPressed;
@@ -43,6 +45,8 @@ class ScriptureExplorerPanel extends StatefulWidget {
     required this.searchQuery,
     required this.searchController,
     required this.onSearchQueryChanged,
+    this.previewSearch = false,
+    this.onTranslationChanged,
     required this.onAddItemToService,
     this.onPreviewItem,
     this.onImportPressed,
@@ -82,6 +86,7 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
         _forceBrowseMode = false;
         _autoSyncSearchReference(widget.searchQuery);
 
+        if (widget.previewSearch) return;
         // Deterministic auto-fill: the moment candidate options yield exactly 1 match,
         // automatically fill the search input field with that completed option!
         final completed = DeterministicBibleAutocomplete.tryAutocomplete(
@@ -101,6 +106,16 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
 
   void _autoSyncSearchReference(String query) {
     final passage = ScripturePassage.fromQuery(query, widget.bibleService);
+    if (widget.previewSearch) {
+      _selectedBook =
+          passage?.book ??
+          ScripturePassage.bookForQuery(query, widget.bibleService);
+      _selectedChapter = passage?.chapter;
+      _navLevel = _selectedBook == null
+          ? ScriptureNavLevel.books
+          : ScriptureNavLevel.chapters;
+      return;
+    }
     if (passage == null) return;
     _selectedBook = passage.book;
     _selectedChapter = passage.chapter;
@@ -111,6 +126,7 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
   }
 
   void _selectBook(CanonicalBookInfo book) {
+    if (widget.previewSearch) _updateSearchField('${book.name} ');
     setState(() {
       _selectedBook = book;
       _selectedChapter = null;
@@ -120,11 +136,23 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
   }
 
   void _selectChapter(int chapter) {
+    if (widget.previewSearch) {
+      _updateSearchField('${_selectedBook!.name} $chapter');
+      return;
+    }
     setState(() {
       _selectedChapter = chapter;
       _selectedVerseNumbers.clear();
       _navLevel = ScriptureNavLevel.verses;
     });
+  }
+
+  void _updateSearchField(String query) {
+    widget.searchController.value = TextEditingValue(
+      text: query,
+      selection: TextSelection.collapsed(offset: query.length),
+    );
+    widget.onSearchQueryChanged(query);
   }
 
   void _toggleVerseSelection(int verseNumber) {
@@ -193,33 +221,7 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
         return a.verse.compareTo(b.verse);
       });
 
-    final first = sorted.first;
-    final last = sorted.last;
-    final String title;
-    if (sorted.length == 1) {
-      title = first.reference;
-    } else if (first.bookNumber == last.bookNumber && first.chapter == last.chapter) {
-      title = '${first.bookName} ${first.chapter}:${first.verse}-${last.verse}';
-    } else {
-      title = '${first.reference} - ${last.reference}';
-    }
-
-    final translation = first.translationAbbrev;
-    return PlaylistItem(
-      id: 'pl_scripture_${DateTime.now().millisecondsSinceEpoch}',
-      category: SlideCategory.bible,
-      title: '$title ($translation)',
-      subtitle: '$translation • ${sorted.length} ${sorted.length == 1 ? "verse" : "verses"}',
-      slides: sorted.map((v) {
-        return ProjectionSlide(
-          id: 'slide_${v.id}_${DateTime.now().millisecondsSinceEpoch}',
-          category: SlideCategory.bible,
-          header: v.fullHeader,
-          body: v.text,
-          footer: v.translationAbbrev,
-        );
-      }).toList(),
-    );
+    return PlaylistItem.fromVerses(sorted);
   }
 
   void _addBatchVersesToService(List<BibleVerseItem> verses) {
@@ -263,7 +265,8 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
   Widget build(BuildContext context) {
     final query = widget.searchQuery.trim();
     final hasSearchQuery = query.isNotEmpty;
-    final showSearchResults = hasSearchQuery && !_forceBrowseMode;
+    final showSearchResults =
+        !widget.previewSearch && hasSearchQuery && !_forceBrowseMode;
     final hasInstalledBibles =
         (widget.bibleService?.installedVersions.isNotEmpty ?? false);
 
@@ -403,7 +406,12 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
               tooltip: 'Switch Bible Translation',
               onSelected: (versionId) {
                 bibleService?.setActiveVersion(versionId);
-                setState(() {});
+                setState(() {
+                  if (widget.previewSearch) {
+                    _autoSyncSearchReference(widget.searchQuery);
+                  }
+                });
+                widget.onTranslationChanged?.call();
               },
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -499,27 +507,28 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
                     '0 translations installed',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11, color: colors.textSecondary),
+                  )
+                : !widget.previewSearch &&
+                      widget.searchQuery.trim().isNotEmpty &&
+                      !_forceBrowseMode
+                ? Text(
+                    'Search: "${widget.searchQuery.trim()}"',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 11,
+                      fontWeight: FontWeight.w600,
                       color: colors.textSecondary,
                     ),
                   )
-                : widget.searchQuery.trim().isNotEmpty && !_forceBrowseMode
-                    ? Text(
-                        'Search: "${widget.searchQuery.trim()}"',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: colors.textSecondary,
-                        ),
-                      )
-                    : _buildBreadcrumbs(context),
+                : _buildBreadcrumbs(context),
           ),
 
           // Toggle Browse / Search
-          if (versions.isNotEmpty && widget.searchQuery.trim().isNotEmpty)
+          if (!widget.previewSearch &&
+              versions.isNotEmpty &&
+              widget.searchQuery.trim().isNotEmpty)
             InkWell(
               onTap: () {
                 setState(() => _forceBrowseMode = !_forceBrowseMode);
@@ -663,6 +672,10 @@ class _ScriptureExplorerPanelState extends State<ScriptureExplorerPanel> {
               side: BorderSide(color: colors.borderLight),
             ),
             onPressed: () {
+              if (widget.previewSearch) {
+                _selectBook(book);
+                return;
+              }
               widget.onSearchQueryChanged('${book.name} ');
               widget.searchController.text = '${book.name} ';
               widget.searchController.selection = TextSelection.fromPosition(

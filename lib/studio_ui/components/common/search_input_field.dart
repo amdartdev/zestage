@@ -8,6 +8,7 @@ class SearchInputField extends StatelessWidget {
   final TextEditingController controller;
   final String hintText;
   final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
   final VoidCallback? onClear;
   final String? shortcutHint;
   final FocusNode? focusNode;
@@ -17,6 +18,7 @@ class SearchInputField extends StatelessWidget {
     required this.controller,
     this.hintText = 'Search...',
     this.onChanged,
+    this.onSubmitted,
     this.onClear,
     this.shortcutHint = '⌘K',
     this.focusNode,
@@ -46,6 +48,7 @@ class SearchInputField extends StatelessWidget {
               controller: controller,
               focusNode: focusNode,
               onChanged: onChanged,
+              onSubmitted: onSubmitted,
               style: TextStyle(
                 fontSize: 12.5,
                 color: colors.textPrimary,

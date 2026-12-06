@@ -60,6 +60,43 @@ class PlaylistItem {
     ],
   );
 
+  /// Creates a multi-slide scripture cue in the supplied verse order.
+  factory PlaylistItem.fromVerses(
+    List<BibleVerseItem> verses, {
+    String? label,
+  }) {
+    final first = verses.first;
+    final last = verses.last;
+    final title =
+        label ??
+        (verses.length == 1
+            ? first.reference
+            : first.bookNumber == last.bookNumber &&
+                  first.chapter == last.chapter
+            ? '${first.reference}-${last.verse}'
+            : '${first.reference} - ${last.reference}');
+    final translation = first.translationAbbrev;
+    final id = 'pl_scripture_${DateTime.now().microsecondsSinceEpoch}';
+    return PlaylistItem(
+      id: id,
+      category: SlideCategory.bible,
+      title: '$title ($translation)',
+      subtitle:
+          '$translation • ${verses.length} ${verses.length == 1 ? "verse" : "verses"}',
+      slides: [
+        for (final verse in verses)
+          ProjectionSlide(
+            id: '${id}_${verse.id}',
+            category: SlideCategory.bible,
+            header: verse.fullHeader,
+            body: verse.text,
+            footer: verse.translationAbbrev,
+            verseNumber: verse.verse,
+          ),
+      ],
+    );
+  }
+
   /// Factory constructor to create a service schedule section divider item.
   factory PlaylistItem.sectionDivider({
     required String title,

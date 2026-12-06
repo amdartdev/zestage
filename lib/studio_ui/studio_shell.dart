@@ -28,6 +28,7 @@ import '../data/database/bible_service.dart';
 import '../data/services/media_storage_service.dart';
 import '../data/services/service_plan_asset_verifier.dart';
 import '../domain/models/custom_shader_spec.dart';
+import '../domain/models/bible_models.dart';
 import '../domain/models/presentation_deck.dart';
 import '../domain/models/projection_slide.dart';
 import '../domain/models/service_plan.dart';
@@ -38,6 +39,7 @@ import 'components/slide_studio/slide_studio_modal.dart';
 import 'components/common/import_archive_dialog.dart';
 import 'components/library/bible_translations_dialog.dart';
 import 'components/library/content_library_panel.dart';
+import 'components/library/scripture_passage.dart';
 import 'components/media/media_manager_view.dart';
 import 'components/sequence/empty_workspace_state.dart';
 import 'components/sequence/slide_sequence_list.dart';
@@ -93,6 +95,9 @@ class _StudioShellState extends State<StudioShell> {
 
   // Search & Content state
   String _bibleSearchQuery = '';
+  String? _bibleSearchMessage;
+  String? _submittedBibleKeywords;
+  ({String key, PlaylistItem item})? _lastBibleSearchPreview;
   String _otherLibrarySearchQuery = '';
   static const _bibleTab = 2;
 
@@ -673,14 +678,86 @@ class _StudioShellState extends State<StudioShell> {
   }
 
   void _changeLibrarySearchQuery(String query) {
-    if (_searchQuery == query) return;
+    if (_searchQuery == query) {
+      if (_selectedLibraryTab == _bibleTab) _previewBibleReference(query);
+      return;
+    }
     setState(() {
       if (_selectedLibraryTab == _bibleTab) {
         _bibleSearchQuery = query;
+        _submittedBibleKeywords = null;
+        _bibleSearchMessage = null;
       } else {
         _otherLibrarySearchQuery = query;
       }
     });
+    if (_selectedLibraryTab == _bibleTab) _previewBibleReference(query);
+  }
+
+  bool _previewBibleReference(String query) {
+    final passage = ScripturePassage.fromQuery(query, _bibleService);
+    if (passage == null) return false;
+    final verses = passage.verses;
+    final first = verses.first;
+    final label = passage.isChapter
+        ? '${passage.book.name} ${passage.chapter}'
+        : verses.length == 1
+        ? first.reference
+        : '${first.reference}-${verses.last.verse}';
+    _previewBibleResults(
+      verses,
+      label: label,
+      key: 'reference:${first.translationId}:$label',
+    );
+    return true;
+  }
+
+  void _submitBibleSearch(String input) {
+    final query = input.trim();
+    if (query.isEmpty || _previewBibleReference(query)) return;
+    final parsed = SmartSearchParser.parse(
+      query,
+      referenceParser: _bibleService.referenceParser,
+    );
+    if (parsed.type == SearchIntentType.scriptureReference ||
+        SmartSearchParser.suggestBooks(query).isNotEmpty) {
+      if (!parsed.isBookOnly && parsed.chapter != null) {
+        setState(() => _bibleSearchMessage = 'No verses match this reference.');
+      }
+      return;
+    }
+    _submittedBibleKeywords = query;
+    final verses = _bibleService.searchVerses(query);
+    setState(() {
+      _bibleSearchMessage = verses.isEmpty ? 'No matching verses.' : null;
+    });
+    if (verses.isEmpty) return;
+    _previewBibleResults(
+      verses,
+      label: 'Matches for “$query”',
+      key: 'keywords:${verses.first.translationId}:${query.toLowerCase()}',
+    );
+  }
+
+  void _changeBibleSearchTranslation() {
+    if (_submittedBibleKeywords case final query?) {
+      _submitBibleSearch(query);
+    } else {
+      setState(() => _bibleSearchMessage = null);
+      _previewBibleReference(_bibleSearchQuery);
+    }
+  }
+
+  void _previewBibleResults(
+    List<BibleVerseItem> verses, {
+    required String label,
+    required String key,
+  }) {
+    final previous = _lastBibleSearchPreview;
+    if (previous?.key == key && previous?.item == _currentPlaylistItem) return;
+    final item = PlaylistItem.fromVerses(verses, label: label);
+    _lastBibleSearchPreview = (key: key, item: item);
+    _previewLibraryItem(item);
   }
 
   void _previewLibraryItem(PlaylistItem item) {
@@ -1670,6 +1747,9 @@ class _StudioShellState extends State<StudioShell> {
         ),
         onTabSelected: _selectLibraryTab,
         onSearchQueryChanged: _changeLibrarySearchQuery,
+        onBibleSearchSubmitted: _submitBibleSearch,
+        onBibleTranslationChanged: _changeBibleSearchTranslation,
+        bibleSearchMessage: _bibleSearchMessage,
         onClearSearch: () => _changeLibrarySearchQuery(''),
         onPreviewItem: _previewLibraryItem,
         onAddItemToService: _addItemToPlan,
@@ -1924,6 +2004,9 @@ class _StudioShellState extends State<StudioShell> {
                     ),
                   )
                 : SlideSequenceList(
+                    key: _lastBibleSearchPreview?.item == item
+                        ? ValueKey(item.id)
+                        : null,
                     slides: item.slides,
                     activeSlideIndex: _activeSlideIndex,
                     controller: _formattingController,

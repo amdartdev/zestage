@@ -11,8 +11,11 @@ import 'package:zestage/data/database/smart_search_parser.dart';
 import 'package:zestage/domain/models/bible_models.dart';
 import 'package:zestage/domain/models/projection_slide.dart';
 import 'package:zestage/domain/models/service_playlist.dart';
+import 'package:zestage/settings/models/app_settings.dart';
+import 'package:zestage/settings/services/settings_controller.dart';
 import 'package:zestage/studio_ui/components/library/content_library_panel.dart';
 import 'package:zestage/studio_ui/components/library/scripture_explorer_panel.dart';
+import 'package:zestage/studio_ui/components/sequence/slide_sequence_list.dart';
 import 'package:zestage/studio_ui/studio_shell.dart';
 
 String _buildTestKjvJson() {
@@ -48,6 +51,22 @@ String _buildTestKjvJson() {
             '4': 'Yea, though I walk through the valley of the shadow of death, I will fear no evil: for thou art with me; thy rod and thy staff they comfort me.',
             '5': 'Thou preparest a table before me in the presence of mine enemies: thou anointest my head with oil; my cup runneth over.',
             '6': 'Surely goodness and mercy shall follow me all the days of my life: and I will dwell in the house of the LORD for ever.',
+          },
+        },
+      },
+      {
+        'bookNumber': 59,
+        'name': 'James',
+        'abbreviation': 'Jas',
+        'chapters': {
+          '2': {
+            '1': 'My brethren, have not the faith of our Lord Jesus Christ.',
+            '2': 'For if there come unto your assembly a man with a gold ring.',
+            '3': 'And ye have respect to him that weareth the gay clothing.',
+            '4': 'Are ye not then partial in yourselves?',
+            '5': 'Hath not God chosen the poor of this world rich in faith?',
+            '17': 'Faith without works is dead, being alone.',
+            '26': 'Faith without works is dead also.',
           },
         },
       },
@@ -443,13 +462,18 @@ void main() {
       expect(find.text('Ch. 3'), findsNothing);
       await tester.enterText(search, 'ps 23:2-3');
       await tester.pump();
-      expect(find.textContaining('He maketh me to lie down'), findsOneWidget);
+      final cards = find.byType(SlideSequenceList);
+      final preview = tester.widget<SlideSequenceList>(cards).slides;
+      expect(preview.first.body, contains('He maketh me to lie down'));
       await selectTab(0);
       await tester.enterText(search, 'another search');
       await tester.pump();
       await selectTab(2);
-      expect(tester.widget<TextField>(search).controller!.text, 'Psalms 23:2-3');
-      expect(find.textContaining('He maketh me to lie down'), findsOneWidget);
+      expect(
+        tester.widget<TextField>(search).controller!.text,
+        'Psalms 23:2-3',
+      );
+      expect(tester.widget<SlideSequenceList>(cards).slides, same(preview));
 
       final clear = find.descendant(
         of: library,
@@ -466,6 +490,7 @@ void main() {
       expect(tester.widget<TextField>(search).controller!.text, isEmpty);
       expect(find.text('All (66)'), findsOneWidget);
       expect(find.text('Ch. 3'), findsNothing);
+      expect(tester.widget<SlideSequenceList>(cards).slides, same(preview));
 
       await tester.enterText(search, 'ps 23');
       await tester.pump();
@@ -473,6 +498,139 @@ void main() {
       await selectTab(2);
       expect(tester.widget<TextField>(search).controller!.text, isEmpty);
       expect(find.text('All (66)'), findsOneWidget);
+    });
+
+    testWidgets('Bible results load in Cue Deck without changing Program', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1600, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.runAsync(() async {
+        final alternate = _buildTestKjvJson()
+            .replaceFirst('"id":"kjv"', '"id":"alt"')
+            .replaceFirst('"abbreviation":"KJV"', '"abbreviation":"ALT"')
+            .replaceFirst('King James Version', 'Alternate translation');
+        await bibleService.importBibleJson(alternate);
+        bibleService.setActiveVersion('kjv');
+      });
+      const initial = ProjectionSlide(
+        id: 'on-air',
+        category: SlideCategory.custom,
+        header: 'On air',
+        body: '',
+        footer: '',
+      );
+      final hub = BroadcastHub(initialSlide: initial);
+      addTearDown(hub.dispose);
+      final playlist = ServicePlaylist();
+      final settings = SettingsController(
+        initialSettings: AppSettings.defaults.copyWith(
+          pinnedBibleVersions: ['kjv'],
+        ),
+      );
+      addTearDown(settings.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: StudioTheme.darkTheme,
+          home: StudioShell(
+            hub: hub,
+            repository: repository,
+            bibleService: bibleService,
+            playlist: playlist,
+            settingsController: settings,
+          ),
+        ),
+      );
+      final library = find.byType(ContentLibraryPanel);
+      final explorer = find.byType(ScriptureExplorerPanel);
+      final search = find.descendant(
+        of: library,
+        matching: find.byType(TextField),
+      );
+      final cards = find.byType(SlideSequenceList);
+      SlideSequenceList sequence() => tester.widget<SlideSequenceList>(cards);
+      List<int?> verses() =>
+          sequence().slides.map((slide) => slide.verseNumber).toList();
+      Future<void> type(String value) async {
+        await tester.enterText(search, value);
+        await tester.pump();
+      }
+
+      tester.widget<ContentLibraryPanel>(library).onTabSelected(2);
+      await tester.pump();
+      await type('John 3:16');
+      final previous = sequence().slides;
+      await type('James');
+      expect(sequence().slides, same(previous));
+      expect(find.text('James (5 ch)'), findsOneWidget);
+      final chapter = find.descendant(of: explorer, matching: find.text('2'));
+      await tester.tap(chapter);
+      await tester.pump();
+      expect(tester.widget<TextField>(search).controller!.text, 'James 2');
+      expect(verses(), [1, 2, 3, 4, 5, 17, 26]);
+      expect(
+        find.descendant(
+          of: explorer,
+          matching: find.textContaining('partial in yourselves'),
+        ),
+        findsNothing,
+      );
+
+      await type('James 2:3');
+      expect(verses(), [3]);
+      final single = sequence().slides;
+      for (final query in ['James 2:', 'James 2:3–', 'James 2:999']) {
+        await type(query);
+        expect(sequence().slides, same(single));
+      }
+      await type('James 2:3–5');
+      expect(verses(), [3, 4, 5]);
+      final range = sequence().slides;
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(sequence().slides, same(range));
+
+      await tester.tap(find.byTooltip('Switch Bible Translation'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('ALT - Alternate translation'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(verses(), [3, 4, 5]);
+      expect(sequence().slides.every((slide) => slide.footer == 'ALT'), isTrue);
+      await tester.tap(
+        find.descendant(of: library, matching: find.text('KJV')),
+      );
+      await tester.pump();
+      expect(verses(), [3, 4, 5]);
+      expect(sequence().slides.every((slide) => slide.footer == 'KJV'), isTrue);
+
+      final translated = sequence().slides;
+      await type('faith without works');
+      expect(sequence().slides, same(translated));
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+        expect(verses(), [17, 26]);
+      final matches = sequence().slides;
+      await type('no-such-verse-text');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(find.text('No matching verses.'), findsOneWidget);
+      expect(sequence().slides, same(matches));
+      expect(hub.liveSlide.id, initial.id);
+      expect(playlist.items, isEmpty);
+
+      await tester.tap(find.text('Cue Selected Live'));
+      await tester.pump();
+        expect(hub.liveSlide.verseNumber, 17);
+      await tester.tap(find.text('Add to Plan'));
+      await tester.pump();
+        expect(
+          playlist.items.single.slides.map((slide) => slide.verseNumber),
+          [17, 26],
+        );
     });
 
     testWidgets(
