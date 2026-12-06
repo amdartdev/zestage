@@ -1,8 +1,10 @@
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../broadcast/broadcast_hub.dart';
 import '../../broadcast/display_manager.dart';
+import '../../broadcast/markdown_text_output.dart';
 import '../../core/shortcuts/shortcut_controller.dart';
 import '../../core/theme/studio_theme.dart';
 import '../../data/database/bible_service.dart';
@@ -27,7 +29,7 @@ enum _Section {
   broadcast(
     'Broadcast',
     Icons.cell_tower,
-    'Set the NDI source name and the local port used by OBS and the stage feed.',
+    'Configure NDI, local feeds, and Markdown text output.',
   ),
   appearance(
     'Appearance & Performance',
@@ -390,7 +392,7 @@ class _SettingToggle extends StatelessWidget {
   final String title;
   final String description;
   final bool value;
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) => _SettingsSurface(
@@ -572,6 +574,38 @@ class _Broadcast extends StatefulWidget {
 }
 
 class _BroadcastState extends State<_Broadcast> {
+  String? _markdownPickerError;
+  bool _choosingMarkdownFile = false;
+
+  Future<void> _chooseMarkdownFile() async {
+    setState(() {
+      _choosingMarkdownFile = true;
+      _markdownPickerError = null;
+    });
+    try {
+      final location = await getSaveLocation(
+        suggestedName: 'zestage-overlay.md',
+        acceptedTypeGroups: const [
+          XTypeGroup(label: 'Markdown', extensions: ['md']),
+        ],
+      );
+      if (!mounted || location == null) return;
+      if (!location.path.toLowerCase().endsWith('.md')) {
+        setState(() => _markdownPickerError = 'Choose a file ending in .md.');
+        return;
+      }
+      await widget.settings.setMarkdownOutput(path: location.path);
+    } on PlatformException {
+      if (mounted) {
+        setState(
+          () => _markdownPickerError = 'Could not open the file picker.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _choosingMarkdownFile = false);
+    }
+  }
+
   late final _source = TextEditingController(
     text: widget.settings.settings.ndiSourceName,
   );
@@ -652,6 +686,9 @@ class _BroadcastState extends State<_Broadcast> {
     builder: (context, _) {
       final current = widget.settings.settings;
       final changingPort = widget.settings.isApplyingBroadcastPort;
+      final markdownPath = widget.settings.markdownOutputDestination;
+      final markdownEnabled =
+          current.markdownOutputEnabled && markdownPath != null;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: StudioSpacing.lg,
@@ -723,6 +760,90 @@ class _BroadcastState extends State<_Broadcast> {
                   url: 'http://localhost:${current.broadcastPort}/$path',
                   onFeedback: widget.onFeedback,
                 ),
+            ],
+          ),
+          _Fieldset(
+            title: 'Markdown text output',
+            children: [
+              _SettingToggle(
+                title: 'Export live Bible and song text',
+                description: 'Writes the header, body, and footer to a file an OBS reader can parse.',
+                value: markdownEnabled,
+                onChanged: markdownPath == null
+                    ? null
+                    : (enabled) =>
+                          widget.settings.setMarkdownOutput(enabled: enabled),
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: SelectableText(
+                      markdownPath ?? 'No Markdown file selected',
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Copy Markdown path',
+                    icon: const Icon(Icons.copy_outlined),
+                    onPressed: markdownPath == null
+                        ? null
+                        : () async {
+                            await Clipboard.setData(
+                              ClipboardData(text: markdownPath),
+                            );
+                            if (mounted) {
+                              widget.onFeedback('Copied Markdown path');
+                            }
+                          },
+                  ),
+                ],
+              ),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: StudioButton(
+                  label: 'Choose Markdown file',
+                  onPressed: _choosingMarkdownFile ? null : _chooseMarkdownFile,
+                ),
+              ),
+              if (_markdownPickerError case final error?)
+                Text(
+                  error,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ListenableBuilder(
+                listenable: widget.hub.markdownOutput,
+                builder: (context, _) {
+                  final output = widget.hub.markdownOutput;
+                  final message = switch (output.status) {
+                    MarkdownWriteStatus.idle =>
+                      markdownEnabled
+                          ? 'Waiting for a live Bible or song cue.'
+                          : 'Markdown output is off.',
+                    MarkdownWriteStatus.writing => 'Writing Markdown file…',
+                    MarkdownWriteStatus.written => 'Markdown file updated.',
+                    MarkdownWriteStatus.failed => 'Could not write the Markdown file. Check folder access and close any reader locking the file.',
+                  };
+                  final failed = output.status == MarkdownWriteStatus.failed;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: StudioSpacing.sm,
+                    children: [
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          message,
+                          style: TextStyle(
+                            color: failed
+                                ? Theme.of(context).colorScheme.error
+                                : null,
+                          ),
+                        ),
+                      ),
+                      if (failed)
+                        StudioButton(label: 'Retry', onPressed: output.retry),
+                    ],
+                  );
+                },
+              ),
             ],
           ),
         ],

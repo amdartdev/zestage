@@ -2,6 +2,18 @@
 
 > **Zestage** is an ultra-lightweight, hardware-accelerated, cross-platform worship and live presentation studio built purely in **Flutter & Dart** for **Windows, Linux, and macOS** (with built-in Web/OBS and Tablet stage outputs).
 
+## Markdown text output
+
+In **Settings → Broadcast → Markdown text output**, choose an output file and enable export. Taking a Bible passage or song live updates the UTF-8 file. Decks leave the previous export in place. Clear, Blackout, and Logo empty the sections for an eligible on-air cue.
+
+Point your OBS script, plugin, or Browser Source adapter at the selected file and reopen it on each poll. If Windows reports a sharing violation during replacement, keep the previous snapshot and try again on the next poll. Parse the three tags in order, preserve line breaks, and decode `&amp;`, `&lt;`, and `&gt;` once after extracting each section. Treat the resulting values as plain text.
+
+```html
+<header>John 3:16</header>
+<body>For God so loved the world…</body>
+<footer>KJV</footer>
+```
+
 ---
 
 ## Documentation Index
