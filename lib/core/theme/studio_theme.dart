@@ -288,7 +288,11 @@ class StudioPalette extends ThemeExtension<StudioPalette> {
       isDark ? const Color(0xFFFAF8F8) : const Color(0xFFFCFDFE);
   Color get liveSoft => live.withValues(alpha: 0.14);
   Color get liveBorder => live.withValues(alpha: 0.44);
+  Color get liveSoftText =>
+      isDark ? const Color(0xFFF88A8A) : const Color(0xFFB52323);
   Color get ok => isDark ? const Color(0xFF34C380) : const Color(0xFF1B7A4C);
+  Color get okSoft =>
+      isDark ? const Color(0x2434C380) : const Color(0x1A1B7A4C);
   Color get checkerA =>
       isDark ? const Color(0xFF171E2C) : const Color(0xFFCFD8E3);
   Color get checkerB =>

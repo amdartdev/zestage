@@ -11,6 +11,8 @@ class SearchInputField extends StatelessWidget {
   final ValueChanged<String>? onSubmitted;
   final VoidCallback? onClear;
   final String? shortcutHint;
+  final String? telemetryText;
+  final bool pill;
   final FocusNode? focusNode;
 
   const SearchInputField({
@@ -21,17 +23,21 @@ class SearchInputField extends StatelessWidget {
     this.onSubmitted,
     this.onClear,
     this.shortcutHint = '⌘K',
+    this.telemetryText,
+    this.pill = false,
     this.focusNode,
   });
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.studioColors;
+    final colors = context.studioPalette;
     return Container(
-      height: 38,
+      height: pill ? 34 : 38,
       decoration: BoxDecoration(
         color: colors.subPanel,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(
+          pill ? StudioRadii.pill : StudioRadii.sm,
+        ),
         border: Border.all(color: colors.border),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -60,11 +66,24 @@ class SearchInputField extends StatelessWidget {
                   color: colors.textMuted,
                 ),
                 border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
                 isDense: true,
                 contentPadding: const EdgeInsets.symmetric(vertical: 8),
               ),
             ),
           ),
+          if (telemetryText != null && telemetryText!.isNotEmpty) ...[
+            const SizedBox(width: 6),
+            Text(
+              telemetryText!,
+              style: StudioTypography.telemetry.copyWith(
+                fontSize: 10.5,
+                color: colors.textMuted,
+              ),
+            ),
+            const SizedBox(width: 4),
+          ],
           ValueListenableBuilder<TextEditingValue>(
             valueListenable: controller,
             builder: (context, value, _) {

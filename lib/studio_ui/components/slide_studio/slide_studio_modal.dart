@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:sizer/sizer.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../../core/theme/studio_theme.dart';
@@ -482,7 +483,6 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
   @override
   Widget build(BuildContext context) {
     final colors = context.studioColors;
-    final size = MediaQuery.of(context).size;
 
     final editor = Container(
       decoration: BoxDecoration(
@@ -578,15 +578,16 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
     );
     if (widget.embedded) return Material(color: colors.panel, child: editor);
 
+    final maxDialogHeight = Device.height > 0 ? 92.h : 720.0;
     return Dialog(
       backgroundColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: 1320,
-          maxHeight: size.height * 0.92,
-          minWidth: 960,
-          minHeight: (size.height * 0.92).clamp(0, 580),
+          maxWidth: Device.width > 0 ? 1320.0.clamp(320.0, 96.w) : 1320.0,
+          maxHeight: maxDialogHeight,
+          minWidth: Device.width > 0 ? 960.0.clamp(320.0, 96.w) : 960.0,
+          minHeight: maxDialogHeight.clamp(0.0, 580.0),
         ),
         child: Material(color: colors.panel, child: editor),
       ),

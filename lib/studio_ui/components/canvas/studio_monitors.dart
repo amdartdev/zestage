@@ -75,46 +75,38 @@ class StudioProgramPreview extends StatelessWidget {
         : null;
     return MonitorFrame16x9(
       tally: tally,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          VirtualSlideCanvas(
-            slide: hub.projectedSlide,
-            displayState: mode,
-            holdBackground: hub.frozenSlide != null,
-            typography: hub.projectedTypography,
-            layout: hub.projectedBroadcastLayout,
-            isEcoMode: hub.lowSpecEcoMode,
+      statusBadge: DecoratedBox(
+        decoration: BoxDecoration(
+          color: tally == palette.live ? palette.liveControl : palette.subPanel,
+          borderRadius: BorderRadius.circular(StudioRadii.xs),
+          border: Border.all(
+            color: tally == palette.live ? palette.liveBorder : palette.border,
           ),
-          if (mode == ScreenDisplayState.blackScreen)
-            const Center(
-              child: Text(
-                'PROJECTOR BLACKOUT',
-                style: StudioTypography.telemetry,
-              ),
-            ),
-          Positioned(
-            top: StudioSpacing.sm,
-            right: StudioSpacing.sm,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: tally == palette.live
-                    ? palette.liveControl
-                    : palette.subPanel,
-                borderRadius: BorderRadius.circular(StudioRadii.sm),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(StudioSpacing.xs),
-                child: Text(
-                  badge,
-                  style: StudioTypography.telemetry.copyWith(
-                    color: palette.textPrimary,
-                  ),
-                ),
-              ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+          child: Text(
+            badge,
+            style: StudioTypography.telemetry.copyWith(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: tally == palette.live
+                  ? palette.onLive
+                  : palette.textPrimary,
             ),
           ),
-        ],
+        ),
+      ),
+      child: PanicOverlayLayer(
+        displayState: mode,
+        child: VirtualSlideCanvas(
+          slide: hub.projectedSlide,
+          displayState: mode,
+          holdBackground: hub.frozenSlide != null,
+          typography: hub.projectedTypography,
+          layout: hub.projectedBroadcastLayout,
+          isEcoMode: hub.lowSpecEcoMode,
+        ),
       ),
     );
   }

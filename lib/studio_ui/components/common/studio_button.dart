@@ -13,6 +13,7 @@ class StudioButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final String? shortcutHint;
   final bool dense;
+  final bool pill;
   final String? tooltip;
   final bool leading;
   final Alignment alignment;
@@ -25,6 +26,7 @@ class StudioButton extends StatelessWidget {
     this.onPressed,
     this.shortcutHint,
     this.dense = false,
+    this.pill = false,
     this.tooltip,
     this.leading = false,
     this.alignment = Alignment.center,
@@ -99,7 +101,9 @@ class StudioButton extends StatelessWidget {
         ),
         shape: WidgetStatePropertyAll(
           RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(StudioRadii.sm),
+            borderRadius: BorderRadius.circular(
+              pill ? StudioRadii.pill : StudioRadii.sm,
+            ),
           ),
         ),
         textStyle: WidgetStatePropertyAll(
