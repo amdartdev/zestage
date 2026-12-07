@@ -14,7 +14,7 @@ const _bible = ProjectionSlide(
   template: SlideTemplate.twoColumn,
   header: 'Jean 3:16 <FR>',
   subHeader: 'John 3:16',
-  body: 'Dieu a aimé\n& donné',
+  body: 'Dieu a aimé\n& donné\u0000',
   secondaryBody: 'God loved',
   footer: 'LSG',
   speakerNotes: 'Private booth notes',
@@ -29,8 +29,10 @@ const _song = ProjectionSlide(
   showChords: true,
 );
 
-const _empty = '<header></header>\n<body></body>\n<footer></footer>\n';
+const _empty =
+    '<type>lyrics</type>\n<header></header>\n<body></body>\n<footer></footer>\n';
 const _lyrics =
+    '<type>lyrics</type>\n'
     '<header>Hymn</header>\n<body>Amazing grace\nHow sweet</body>\n'
     '<footer></footer>\n';
 
@@ -62,8 +64,9 @@ void main() {
       hub.configureMarkdownOutput(target.path);
       expect(
         await readSnapshot(),
+        '<type>bible</type>\n'
         '<header>Jean 3:16 &lt;FR&gt;\nJohn 3:16</header>\n'
-        '<body>Dieu a aimé\n&amp; donné\nGod loved</body>\n'
+        '<body>Dieu a aimé\n&amp; donné\uFFFD\nGod loved</body>\n'
         '<footer>LSG</footer>\n',
       );
       hub.projectSlide(_song);
@@ -112,8 +115,8 @@ void main() {
       hub.projectSlide(_bible);
       expect(
         await readSnapshot(),
-        '<header></header>\n'
-        '<body>Dieu a aimé\n&amp; donné\nGod loved</body>\n'
+        '<type>bible</type>\n<header></header>\n'
+        '<body>Dieu a aimé\n&amp; donné\uFFFD\nGod loved</body>\n'
         '<footer></footer>\n',
       );
       hub.configureMarkdownOutput(null);

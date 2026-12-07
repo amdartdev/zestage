@@ -25,47 +25,9 @@ If an eligible cue is already on air when you enable export, Zestage publishes i
 
 Exported text excludes chords, speaker notes, stage alerts, and visual styling such as highlights, backgrounds, font settings, and region coordinates.
 
-## File format
+## Connect a reader
 
-Every snapshot contains exactly three tag pairs in this order. Values can span lines, and empty sections retain their tags.
-
-```text
-<header>Hymn &amp; Response</header>
-<body>Amazing grace
-How sweet the sound</body>
-<footer></footer>
-```
-
-Read the file as UTF-8. Extract the contents of each tag pair before decoding `&amp;`, `&lt;`, and `&gt;`. Decode once and preserve line breaks. In this example, the header is `Hymn & Response`, the body has two lines, and the footer is an empty string. Pass the decoded values to your renderer as plain text.
-
-### Example parser in Python
-
-```python
-import re
-
-SNAPSHOT = re.compile(
-    r"<header>(.*?)</header>\n<body>(.*?)</body>\n<footer>(.*?)</footer>\n?",
-    re.DOTALL,
-)
-ENTITIES = {"&amp;": "&", "&lt;": "<", "&gt;": ">"}
-
-
-def parse_snapshot(text):
-    match = SNAPSHOT.fullmatch(text)
-    if match is None:
-        raise ValueError("Expected header, body, and footer tags")
-    values = [
-        re.sub(r"&(?:amp|lt|gt);", lambda entity: ENTITIES[entity[0]], value)
-        for value in match.groups()
-    ]
-    return dict(zip(("header", "body", "footer"), values))
-```
-
-## Use the feed in OBS or another reader
-
-- **OBS script or plugin.** Configure the reader with the copied path. Have it parse one snapshot per poll and pass the three values to your scene's text sources. Apply empty values as well so Clear can remove previously displayed text.
-- **OBS Browser Source.** Point the source at a page served by your adapter. The adapter reads and parses the file and passes the values to the page for rendering. The native OBS Text source's **Read from file** mode displays file text directly, so pointing it at the `.md` file will show the tags. [OBS Browser Source guide](https://obsproject.com/kb/browser-source) · [OBS Text Sources guide](https://obsproject.com/kb/text-sources)
-- **Polling and file locks.** Open the path afresh for each read and close the handle promptly. Zestage replaces the file with a complete snapshot and skips writes when the exported text is unchanged. Keep the last successfully parsed result if the file is temporarily unavailable or Windows reports a sharing violation, then try on the next poll.
+Use the [OBS setup guide](./OBS_MARKDOWN_READER.md) for the included Lua script. Developers can use the [snapshot specification and fixtures](./MARKDOWN_SNAPSHOT_FORMAT.md) to build readers for other applications. Each export includes a content type of `bible` or `lyrics` and three text fields.
 
 ## Troubleshoot
 

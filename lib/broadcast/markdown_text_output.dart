@@ -35,6 +35,7 @@ String? markdownOverlay(
     body = _appendLine(body, slide.secondaryBody);
   }
   final sections = {
+    'type': slide.category == SlideCategory.bible ? 'bible' : 'lyrics',
     'header': showing && layout.titleSpec.visible && header.isNotEmpty
         ? _appendLine(header, slide.subHeader)
         : '',
@@ -48,6 +49,7 @@ String? markdownOverlay(
   };
   return sections.entries.map((entry) {
     final value = entry.value
+        .replaceAll('\u0000', '\uFFFD')
         .replaceAll('&', '&amp;')
         .replaceAll('<', '&lt;')
         .replaceAll('>', '&gt;');
