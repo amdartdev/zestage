@@ -578,15 +578,23 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
     );
     if (widget.embedded) return Material(color: colors.panel, child: editor);
 
-    final maxDialogHeight = Device.height > 0 ? 92.h : 720.0;
+    final maxDialogHeight = studioSizer(() => 92.h, 720.0);
+    final maxDialogWidth = studioSizer(
+      () => 1320.0.clamp(320.0, 96.w).toDouble(),
+      1320.0,
+    );
+    final minDialogWidth = studioSizer(
+      () => 960.0.clamp(320.0, 96.w).toDouble(),
+      960.0,
+    );
     return Dialog(
       backgroundColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: Device.width > 0 ? 1320.0.clamp(320.0, 96.w) : 1320.0,
+          maxWidth: maxDialogWidth,
           maxHeight: maxDialogHeight,
-          minWidth: Device.width > 0 ? 960.0.clamp(320.0, 96.w) : 960.0,
+          minWidth: minDialogWidth,
           minHeight: maxDialogHeight.clamp(0.0, 580.0),
         ),
         child: Material(color: colors.panel, child: editor),

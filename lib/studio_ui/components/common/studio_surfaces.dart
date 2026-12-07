@@ -348,7 +348,7 @@ class StudioDropdown<T> extends StatelessWidget {
 
 enum StudioTallyTone { live, telemetry }
 
-/// Toggleable broadcast output bus pill (Projector, NDI, OBS :<port>).
+/// Toggleable broadcast output bus pill (`Projector`, `NDI`, `OBS :<port>`).
 class StudioTallyButton extends StatelessWidget {
   const StudioTallyButton({
     super.key,

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'components/canvas/studio_monitors.dart';
 import 'components/common/studio_button.dart';
 import 'components/common/studio_primitives.dart';
+import 'components/navigation/broadcast_header_bar.dart';
 import 'components/navigation/command_palette_dialog.dart';
 import 'components/navigation/studio_workspace_rail.dart';
 import '../domain/models/output_layout_config.dart';
@@ -304,9 +305,7 @@ class _StudioShellState extends State<StudioShell> {
     _settingsController.updateSettings(
       _settingsController.settings.copyWith(lastActiveServicePlanId: newId),
     );
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Created new service plan')));
+    _toasts.show('Created new service plan');
   }
 
   void _handleSaveServicePlan() {
@@ -324,12 +323,7 @@ class _StudioShellState extends State<StudioShell> {
     _settingsController.updateSettings(
       _settingsController.settings.copyWith(lastActiveServicePlanId: plan.id),
     );
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Saved "${plan.title}"'),
-        backgroundColor: const Color(0xFF166534),
-      ),
-    );
+    _toasts.show('Saved "${plan.title}"');
   }
 
   Future<void> _handleSavePlanAs() async {
@@ -399,12 +393,7 @@ class _StudioShellState extends State<StudioShell> {
         ),
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Saved plan as "$title"'),
-            backgroundColor: const Color(0xFF166534),
-          ),
-        );
+        _toasts.show('Saved plan as "$title"');
       }
     }
   }
@@ -783,14 +772,7 @@ class _StudioShellState extends State<StudioShell> {
       _standalonePreviewItem = null;
       _activeItemIndex = newIdx;
     });
-    final colors = context.studioColors;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Added "${item.title}" to Service Plan'),
-        duration: const Duration(milliseconds: 1500),
-        backgroundColor: colors.deepGreen,
-      ),
-    );
+    _toasts.show('Added "${item.title}" to Service Plan');
   }
 
   void _selectPlaylistItem(int itemIndex) {
@@ -1156,14 +1138,7 @@ class _StudioShellState extends State<StudioShell> {
     final urlSummary =
         'Stage Monitor: http://localhost:$port/stage | OBS Overlay: http://localhost:$port/overlay';
     Clipboard.setData(ClipboardData(text: urlSummary));
-    final colors = context.studioColors;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Copied broadcast endpoints ($urlSummary)'),
-        duration: const Duration(seconds: 2),
-        backgroundColor: colors.deepGreen,
-      ),
-    );
+    _toasts.show('Copied broadcast endpoints ($urlSummary)');
   }
 
   void _handleClearServicePlan() {
@@ -1441,7 +1416,33 @@ class _StudioShellState extends State<StudioShell> {
                         SafeArea(
                           child: Column(
                             children: [
-                              _buildBroadcastHeader(context, compact),
+                              BroadcastHeaderBar(
+                                compact: compact,
+                                hub: widget.hub,
+                                plans: widget.repository.listServicePlans(),
+                                activePlanId: _activePlanId,
+                                playlistName: _playlist.name,
+                                projectorLive: _displayManager.isProjectorLive,
+                                broadcastPort:
+                                    _settingsController.settings.broadcastPort,
+                                themeMode:
+                                    _settingsController.settings.themeMode,
+                                shortcutController: _shortcutController,
+                                onSelectPlan: _handleSelectRecentPlan,
+                                onOpenPlans: _showServicePlanManagerDialog,
+                                onOpenQuickJump: _openQuickJump,
+                                onToggleProjector: _toggleProjector,
+                                onToggleNdi: _toggleNdiStream,
+                                onToggleObs: () => widget.hub.toggleObsServer(
+                                  port: _settingsController
+                                      .settings
+                                      .broadcastPort,
+                                ),
+                                onTriggerPanic: (action) => _handleStudioAction(
+                                  StudioActionIntent(action),
+                                ),
+                                onThemeChanged: _settingsController.setThemeMode,
+                              ),
                               Expanded(
                                 child: Padding(
                                   padding: const EdgeInsets.all(
@@ -1484,168 +1485,6 @@ class _StudioShellState extends State<StudioShell> {
                 ),
               ),
             ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBroadcastHeader(BuildContext context, bool compact) {
-    final palette = context.studioPalette;
-    final hub = widget.hub;
-    final plans = widget.repository.listServicePlans();
-    final selected = plans.any((plan) => plan.id == _activePlanId)
-        ? _activePlanId
-        : null;
-    final zones = [
-      Wrap(
-        spacing: StudioSpacing.sm,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          const ZestageBrandMark(),
-          Text('Zestage', style: Theme.of(context).textTheme.titleMedium),
-          if (!compact)
-            Text(
-              'STUDIO',
-              style: StudioTypography.telemetry.copyWith(color: palette.accent),
-            ),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 164),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<String>(
-                isExpanded: true,
-                isDense: true,
-                value: selected,
-                hint: Text(
-                  _playlist.name,
-                  overflow: TextOverflow.ellipsis,
-                  maxLines: 1,
-                ),
-                items: [
-                  for (final plan in plans)
-                    DropdownMenuItem(
-                      value: plan.id,
-                      child: Text(plan.title, overflow: TextOverflow.ellipsis),
-                    ),
-                ],
-                onChanged: (value) {
-                  if (value != null) _handleSelectRecentPlan(value);
-                },
-              ),
-            ),
-          ),
-          StudioButton(
-            label: 'Plans',
-            icon: Icons.folder_outlined,
-            dense: true,
-            onPressed: _showServicePlanManagerDialog,
-          ),
-          StudioButton(
-            label: compact ? null : 'Quick Jump',
-            tooltip: 'Quick Jump',
-            icon: Icons.search,
-            dense: true,
-            shortcutHint: 'Ctrl+K',
-            onPressed: _openQuickJump,
-          ),
-        ],
-      ),
-      Wrap(
-        spacing: StudioSpacing.xs,
-        children: [
-          _HeaderSwitch(
-            label: 'Projector',
-            active: _displayManager.isProjectorLive,
-            activeColor: palette.live,
-            onPressed: _toggleProjector,
-          ),
-          _HeaderSwitch(
-            label: 'NDI',
-            active: hub.ndiOutputEnabled,
-            activeColor: palette.telemetry,
-            onPressed: _toggleNdiStream,
-          ),
-          _HeaderSwitch(
-            label: 'OBS :${_settingsController.settings.broadcastPort}',
-            active: hub.obsServerEnabled,
-            activeColor: palette.telemetry,
-            onPressed: () => hub.toggleObsServer(
-              port: _settingsController.settings.broadcastPort,
-            ),
-          ),
-        ],
-      ),
-      Wrap(
-        spacing: StudioSpacing.xs,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          for (final (mode, action, label) in const [
-            (ScreenDisplayState.blackScreen, StudioAction.blackout, 'Blackout'),
-            (ScreenDisplayState.textCleared, StudioAction.clearText, 'Clear'),
-            (ScreenDisplayState.frozen, StudioAction.freeze, 'Freeze'),
-            (ScreenDisplayState.logoScreen, StudioAction.logo, 'Logo'),
-          ])
-            Semantics(
-              toggled: hub.isPanicActive(mode),
-              child: StudioButton(
-                key: ValueKey('panic-${action.name}'),
-                label: label,
-                dense: true,
-                shortcutHint: compact
-                    ? null
-                    : _shortcutController.getShortcutHint(action),
-                variant: !hub.isPanicActive(mode)
-                    ? StudioButtonVariant.ghost
-                    : mode == ScreenDisplayState.frozen
-                    ? StudioButtonVariant.primary
-                    : StudioButtonVariant.danger,
-                onPressed: () =>
-                    _handleStudioAction(StudioActionIntent(action)),
-              ),
-            ),
-          StudioThemeSelector(
-            value: _settingsController.settings.themeMode,
-            onChanged: _settingsController.setThemeMode,
-          ),
-        ],
-      ),
-    ];
-    return Material(
-      color: palette.panel,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(
-          minHeight: 56,
-          minWidth: double.infinity,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: StudioSpacing.md,
-            vertical: StudioSpacing.sm,
-          ),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              if (constraints.maxWidth <= 1000) {
-                return Wrap(
-                  spacing: StudioSpacing.md,
-                  runSpacing: StudioSpacing.xs,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: zones,
-                );
-              }
-              return Row(
-                children: [
-                  Expanded(flex: 43, child: zones[0]),
-                  Expanded(flex: 23, child: Center(child: zones[1])),
-                  Expanded(
-                    flex: 34,
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      child: zones[2],
-                    ),
-                  ),
-                ],
-              );
-            },
           ),
         ),
       ),
@@ -2077,53 +1916,4 @@ class _StudioShellState extends State<StudioShell> {
 
 class _ClearCueEmphasisIntent extends Intent {
   const _ClearCueEmphasisIntent();
-}
-
-class _HeaderSwitch extends StatelessWidget {
-  const _HeaderSwitch({
-    required this.label,
-    required this.active,
-    required this.activeColor,
-    required this.onPressed,
-  });
-  final String label;
-  final bool active;
-  final Color activeColor;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.studioPalette;
-    return Semantics(
-      toggled: active,
-      child: TextButton(
-        style: TextButton.styleFrom(
-          foregroundColor: active ? activeColor : palette.textSecondary,
-          backgroundColor: active
-              ? activeColor.withValues(alpha: 0.14)
-              : palette.subPanel,
-          side: BorderSide(
-            color: active
-                ? activeColor.withValues(alpha: 0.44)
-                : palette.border,
-          ),
-          visualDensity: VisualDensity.compact,
-          padding: const EdgeInsets.symmetric(horizontal: StudioSpacing.sm),
-        ),
-        onPressed: onPressed,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.circle,
-              size: 7,
-              color: active ? activeColor : palette.textMuted,
-            ),
-            const SizedBox(width: StudioSpacing.xs),
-            Text(label),
-          ],
-        ),
-      ),
-    );
-  }
 }

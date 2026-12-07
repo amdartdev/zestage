@@ -57,15 +57,17 @@ ProjectionSlide fixtureDeckSlide({
 
 VerseAnnotation fixtureAnnotation({
   String id = 'ann-1',
-  int start = 0,
-  int end = 12,
-  Set<EmphasisType> types = const {EmphasisType.highlight},
+  int startOffset = 0,
+  int endOffset = 12,
+  Set<EmphasisType> types = const {EmphasisType.markerHighlight},
+  DateTime? createdAt,
 }) {
   return VerseAnnotation(
     id: id,
-    startIndex: start,
-    endIndex: end,
+    startOffset: startOffset,
+    endOffset: endOffset,
     types: types,
+    createdAt: createdAt ?? DateTime(2026, 12, 2, 10, 30),
   );
 }
 
@@ -79,9 +81,9 @@ ServicePlaylist fixtureServicePlaylist({
     playlist.addItem(
       PlaylistItem(
         id: 'plan-bible',
+        category: SlideCategory.bible,
         title: 'John 3:16',
         subtitle: 'KJV',
-        type: PlaylistItemType.scripture,
         slides: [fixtureScriptureSlide()],
       ),
     );
@@ -90,9 +92,9 @@ ServicePlaylist fixtureServicePlaylist({
     playlist.addItem(
       PlaylistItem(
         id: 'plan-song',
+        category: SlideCategory.song,
         title: 'Amazing Grace',
         subtitle: 'Key G',
-        type: PlaylistItemType.song,
         slides: [fixtureSongSlide()],
       ),
     );
@@ -101,9 +103,9 @@ ServicePlaylist fixtureServicePlaylist({
     playlist.addItem(
       PlaylistItem(
         id: 'plan-deck',
+        category: SlideCategory.custom,
         title: 'Sermon Outline',
         subtitle: '1 slide',
-        type: PlaylistItemType.customSlide,
         slides: [fixtureDeckSlide()],
       ),
     );

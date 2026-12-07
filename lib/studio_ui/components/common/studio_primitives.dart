@@ -8,6 +8,16 @@ import 'studio_surfaces.dart';
 
 export 'studio_surfaces.dart';
 
+T studioSizer<T>(T Function() compute, T fallback) {
+  try {
+    if (Device.width > 0 && Device.height > 0) return compute();
+  } on Error {
+    // Device.width / Device.height are late fields in package:sizer when an
+    // isolated legacy widget test does not wrap its root in Sizer(...).
+  }
+  return fallback;
+}
+
 enum StudioBayTone { bg, panel2, stageGround }
 
 class FloatingBayContainer extends StatelessWidget {
@@ -202,12 +212,8 @@ class StudioSegmentedControl<T> extends StatelessWidget {
   final T value;
   final ValueChanged<T> onChanged;
 
-  double _responsiveLabelSize() {
-    if (Device.width > 0 && Device.height > 0) {
-      return 11.sp.clamp(11.0, 12.0).toDouble();
-    }
-    return 11.5;
-  }
+  double _responsiveLabelSize() =>
+      studioSizer(() => 11.sp.clamp(11.0, 12.0).toDouble(), 11.5);
 
   @override
   Widget build(BuildContext context) {
@@ -274,12 +280,14 @@ class StudioDialogFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.studioPalette;
-    final effectiveMaxWidth = Device.width > 0
-        ? maxWidth.clamp(280.0, 92.w).toDouble()
-        : maxWidth;
-    final effectiveMaxHeight = Device.height > 0
-        ? maxHeight.clamp(180.0, 88.h).toDouble()
-        : maxHeight;
+    final effectiveMaxWidth = studioSizer(
+      () => maxWidth.clamp(280.0, 92.w).toDouble(),
+      maxWidth,
+    );
+    final effectiveMaxHeight = studioSizer(
+      () => maxHeight.clamp(180.0, 88.h).toDouble(),
+      maxHeight,
+    );
     return Dialog(
       backgroundColor: palette.surface,
       shape: RoundedRectangleBorder(

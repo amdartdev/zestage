@@ -256,11 +256,16 @@ class _StageMonitorWorkspaceState extends State<StageMonitorWorkspace> {
             ),
             const SizedBox(height: StudioSpacing.md),
             if (hub.stageAlert.isNotEmpty)
-              _StageCard(
-                title: 'BOOTH ALERT: ${hub.stageAlert}',
-                child: StudioButton(
-                  label: 'Dismiss',
-                  onPressed: () => hub.broadcastStageAlert(''),
+              Padding(
+                padding: const EdgeInsets.only(bottom: StudioSpacing.bayGap),
+                child: StudioAlertBanner(
+                  label: 'BOOTH ALERT',
+                  message: hub.stageAlert,
+                  action: StudioButton(
+                    label: 'Dismiss',
+                    dense: true,
+                    onPressed: () => hub.broadcastStageAlert(''),
+                  ),
                 ),
               ),
             LayoutBuilder(
@@ -270,6 +275,7 @@ class _StageMonitorWorkspaceState extends State<StageMonitorWorkspace> {
                   children: [
                     _StageCard(
                       title: 'CURRENT SLIDE · ${hub.liveSlide.header}',
+                      tone: StudioCardTone.live,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -381,26 +387,28 @@ class _StageMonitorWorkspaceState extends State<StageMonitorWorkspace> {
 }
 
 class _StageCard extends StatelessWidget {
-  const _StageCard({required this.title, required this.child});
+  const _StageCard({
+    required this.title,
+    required this.child,
+    this.tone = StudioCardTone.normal,
+  });
   final String title;
   final Widget child;
+  final StudioCardTone tone;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: StudioSpacing.bayGap),
-    child: Card(
-      margin: EdgeInsets.zero,
-      color: StudioStageColors.card,
-      child: Padding(
-        padding: const EdgeInsets.all(StudioSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: StudioSpacing.sm),
-            child,
-          ],
-        ),
+    child: StudioCard(
+      tone: tone,
+      padding: const EdgeInsets.all(StudioSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: StudioSpacing.sm),
+          child,
+        ],
       ),
     ),
   );
