@@ -7,6 +7,7 @@ import '../domain/models/projection_slide.dart';
 import '../domain/models/verse_annotation.dart';
 import 'models/broadcast_packet.dart';
 import 'ndi/ndi_sender_service.dart';
+import 'markdown_text_output.dart';
 import 'server/local_broadcast_server.dart';
 
 /// Shared typography and formatting state synchronized across the Operator Preview,
@@ -125,9 +126,11 @@ class BroadcastTypographySpec {
 /// OBS Browser Source overlay, and NDI output.
 class BroadcastHub extends ChangeNotifier {
   ProjectionSlide _liveSlide;
+  bool _liveFromDeck = false;
   ProjectionSlide? _nextSlide;
   ({
     ProjectionSlide slide,
+    bool fromDeck,
     BroadcastTypographySpec typography,
     OutputLayoutConfig broadcastLayout,
     OutputLayoutConfig overlayLayout,
@@ -145,6 +148,23 @@ class BroadcastHub extends ChangeNotifier {
   Timer? _countdownTimer;
   final LocalBroadcastServer _server;
   final NdiSenderService _ndiSender;
+  final MarkdownTextOutput markdownOutput = MarkdownTextOutput();
+
+  void configureMarkdownOutput(String? path) {
+    if (markdownOutput.configure(path)) _publishMarkdown();
+  }
+
+  void _publishMarkdown() {
+    if (!markdownOutput.isEnabled) return;
+    markdownOutput.publish(
+      markdownOverlay(
+        projectedSlide,
+        projectedBroadcastLayout,
+        displayState,
+        fromDeck: _frozenSnapshot?.fromDeck ?? _liveFromDeck,
+      ),
+    );
+  }
 
   BroadcastHub({
     required ProjectionSlide initialSlide,
@@ -269,20 +289,27 @@ class BroadcastHub extends ChangeNotifier {
   bool get lowSpecEcoMode => _lowSpecEcoMode;
 
   /// Publishes a new slide to all connected outputs.
-  void projectSlide(ProjectionSlide slide, {ProjectionSlide? nextSlide}) {
+  void projectSlide(
+    ProjectionSlide slide, {
+    ProjectionSlide? nextSlide,
+    bool fromDeck = false,
+  }) {
     _liveSlide = slide.copyWith(background: _activeBackground);
+    _liveFromDeck = fromDeck;
     if (nextSlide != null) {
       _nextSlide = nextSlide;
     }
     _panicModes.remove(ScreenDisplayState.blackScreen);
     _panicModes.remove(ScreenDisplayState.logoScreen);
+    _publishMarkdown();
     _broadcastCurrentSlide();
     notifyListeners();
   }
 
-  void updateLiveSlide(ProjectionSlide slide) {
-    if (_liveSlide.id != slide.id) return;
+  void updateLiveSlide(ProjectionSlide slide, {bool fromDeck = false}) {
+    if (_liveSlide.id != slide.id || _liveFromDeck != fromDeck) return;
     _liveSlide = slide.copyWith(background: _liveSlide.background);
+    _publishMarkdown();
     _broadcastCurrentSlide();
     notifyListeners();
   }
@@ -301,6 +328,7 @@ class BroadcastHub extends ChangeNotifier {
   void setBroadcastLayout(OutputLayoutConfig layout) {
     if (_broadcastLayout == layout) return;
     _broadcastLayout = layout;
+    _publishMarkdown();
     notifyListeners();
   }
 
@@ -456,6 +484,7 @@ class BroadcastHub extends ChangeNotifier {
               annotations: List.unmodifiable(_liveSlide.annotations),
               bullets: List.unmodifiable(_liveSlide.bullets),
             ),
+            fromDeck: _liveFromDeck,
             typography: _typography,
             broadcastLayout: _broadcastLayout,
             overlayLayout: _overlayLayout,
@@ -467,6 +496,7 @@ class BroadcastHub extends ChangeNotifier {
       }
       _panicModes.add(state);
     }
+    _publishMarkdown();
     _broadcastCurrentSlide();
     notifyListeners();
   }
@@ -602,6 +632,7 @@ class BroadcastHub extends ChangeNotifier {
 
   @override
   void dispose() {
+    markdownOutput.dispose();
     _countdownTimer?.cancel();
     _server.stop();
     _ndiSender.dispose();

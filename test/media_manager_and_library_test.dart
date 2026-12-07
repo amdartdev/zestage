@@ -414,6 +414,7 @@ void main() {
         createdAt: DateTime.now(),
       );
       repository.saveUploadedMedia(imageMedia);
+      final original = hub.liveSlide;
 
       await tester.pumpWidget(
         MaterialApp(
@@ -447,7 +448,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       // Verify hub live slide has been projected
-      expect(hub.liveSlide.header, equals('Majestic Mountains.jpg'));
+      expect(hub.liveSlide.id, original.id);
+      expect(hub.liveSlide.header, original.header);
+      expect(hub.liveSlide.body, original.body);
       expect(hub.liveSlide.background.type, equals(BackgroundType.imageFile));
       expect(
         hub.liveSlide.background.presetIdOrPath,
@@ -471,6 +474,7 @@ void main() {
         createdAt: DateTime.now(),
       );
       repository.saveUploadedMedia(videoMedia);
+      final original = hub.liveSlide;
 
       await tester.pumpWidget(
         MaterialApp(
@@ -504,7 +508,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       // Verify hub live slide has videoLoop background
-      expect(hub.liveSlide.header, equals('Worship Motion Loop.mp4'));
+      expect(hub.liveSlide.id, original.id);
+      expect(hub.liveSlide.header, original.header);
+      expect(hub.liveSlide.body, original.body);
       expect(hub.liveSlide.background.type, equals(BackgroundType.videoLoop));
       expect(
         hub.liveSlide.background.presetIdOrPath,
