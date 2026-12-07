@@ -5,7 +5,7 @@ The OBS script copies the header, body, and footer from a Zestage Markdown snaps
 ## Install and configure
 
 1. [Enable Markdown text output in Zestage](./MARKDOWN_TEXT_OUTPUT.md) and copy the file path.
-2. In OBS, create a Text source for each field you want to show. Use **Text (GDI+)** on Windows or **Text (FreeType 2)** where available. Leave **Read from file** off. Set the font, color, wrapping, and position in OBS. [OBS Text Sources guide](https://obsproject.com/kb/text-sources)
+2. In OBS, create a Text source for each field you want to show. Built-in **Text (GDI+)** and **Text (FreeType 2)** sources as well as third-party OBS text plugins (such as Text Pango, Text Pthread, or custom text/markdown sources) are recognized automatically. Leave **Read from file** off if the source provides one. Set the font, color, wrapping, and position in OBS. [OBS Text Sources guide](https://obsproject.com/kb/text-sources)
 3. Keep [zestage_markdown.lua](../integrations/obs/zestage_markdown.lua) and [zestage_snapshot.lua](../integrations/obs/zestage_snapshot.lua) in the same directory. In OBS, open **Tools → Scripts**, click **+**, and load **zestage_markdown.lua**. [OBS Scripting Guide](https://obsproject.com/kb/scripting-guide)
 4. Select the exported file under **Zestage Markdown file**. Map each field you want to show to a different source. Leave unused fields unassigned. The default polling interval is 250 ms.
 

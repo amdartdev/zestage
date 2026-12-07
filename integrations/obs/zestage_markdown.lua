@@ -1,11 +1,127 @@
 local obs = obslua
 local parser = dofile(script_path() .. "zestage_snapshot.lua")
 local fields = {"header", "body", "footer"}
-local file_mode_keys = {text_gdiplus = "read_from_file", text_ft2_source = "from_file"}
+local builtin_sources = {
+    text_gdiplus = {text_key = "text", file_keys = {"read_from_file"}},
+    text_ft2_source = {text_key = "text", file_keys = {"from_file"}},
+}
+local fallback_text_keys = {"content", "markdown", "text_content", "body", "string", "message", "html"}
+local generic_file_mode_keys = {"read_from_file", "from_file", "use_file"}
+local text_id_patterns = {"text", "markdown", "title", "caption", "subtitle", "lyric", "ticker", "lower_third", "label"}
 local path = ""
 local mapping = {}
 local status = {}
+local source_descriptors = {}
 local last_bytes, last_snapshot, last_parse_error
+
+local function is_text_like_id(id)
+    local lowered = (id or ""):lower()
+    for _, pattern in ipairs(text_id_patterns) do
+        if lowered:find(pattern, 1, true) then return true end
+    end
+    return false
+end
+
+local function is_writable_text_property(prop)
+    if not prop then return false end
+    if obs.obs_property_get_type and obs.OBS_PROPERTY_TEXT ~= nil then
+        if obs.obs_property_get_type(prop) ~= obs.OBS_PROPERTY_TEXT then return false end
+    end
+    if obs.obs_property_text_type then
+        local text_type = obs.obs_property_text_type(prop)
+        if (obs.OBS_TEXT_PASSWORD ~= nil and text_type == obs.OBS_TEXT_PASSWORD)
+            or (obs.OBS_TEXT_INFO ~= nil and text_type == obs.OBS_TEXT_INFO) then
+            return false
+        end
+    end
+    return true
+end
+
+local function is_bool_property(prop)
+    if not prop then return false end
+    if obs.obs_property_get_type and obs.OBS_PROPERTY_BOOL ~= nil then
+        return obs.obs_property_get_type(prop) == obs.OBS_PROPERTY_BOOL
+    end
+    return true
+end
+
+local function has_setting_key(settings, key)
+    if obs.obs_data_has_user_value and obs.obs_data_has_user_value(settings, key) then
+        return true
+    end
+    if obs.obs_data_has_default_value and obs.obs_data_has_default_value(settings, key) then
+        return true
+    end
+    return false
+end
+
+local function inspect_text_source(source, existing_settings)
+    local id = obs.obs_source_get_unversioned_id(source) or ""
+    if builtin_sources[id] then return builtin_sources[id] end
+    if id ~= "" and source_descriptors[id] then return source_descriptors[id] end
+
+    local text_key
+    local file_keys = {}
+    local text_like = is_text_like_id(id)
+
+    if obs.obs_source_properties and obs.obs_properties_get then
+        local props = obs.obs_source_properties(source)
+        if props then
+            if is_writable_text_property(obs.obs_properties_get(props, "text")) then
+                text_key = "text"
+            elseif text_like then
+                for _, key in ipairs(fallback_text_keys) do
+                    if is_writable_text_property(obs.obs_properties_get(props, key)) then
+                        text_key = key
+                        break
+                    end
+                end
+            end
+            for _, key in ipairs(generic_file_mode_keys) do
+                if is_bool_property(obs.obs_properties_get(props, key)) then
+                    file_keys[#file_keys + 1] = key
+                end
+            end
+            if obs.obs_properties_destroy then obs.obs_properties_destroy(props) end
+        end
+    end
+
+    if not text_key then
+        local settings = existing_settings or obs.obs_source_get_settings(source)
+        if settings then
+            if has_setting_key(settings, "text") then
+                text_key = "text"
+            elseif text_like then
+                for _, key in ipairs(fallback_text_keys) do
+                    if has_setting_key(settings, key) then
+                        text_key = key
+                        break
+                    end
+                end
+            end
+            if #file_keys == 0 then
+                for _, key in ipairs(generic_file_mode_keys) do
+                    if has_setting_key(settings, key) then
+                        file_keys[#file_keys + 1] = key
+                    end
+                end
+            end
+            if not existing_settings then obs.obs_data_release(settings) end
+        end
+    end
+
+    if not text_key then return nil end
+    local descriptor = {text_key = text_key, file_keys = file_keys}
+    if id ~= "" then source_descriptors[id] = descriptor end
+    return descriptor
+end
+
+local function has_file_mode_enabled(settings, file_keys)
+    for _, key in ipairs(file_keys) do
+        if obs.obs_data_get_bool(settings, key) then return true end
+    end
+    return false
+end
 
 local function report(channel, message)
     if status[channel] == message then return end
@@ -39,19 +155,19 @@ local function update_source(name, value)
     if not source then return "Text source unavailable: " .. name end
 
     local problem
-    local file_mode = file_mode_keys[obs.obs_source_get_unversioned_id(source)]
-    if file_mode then
-        local settings = obs.obs_source_get_settings(source)
-        if obs.obs_data_get_bool(settings, file_mode) then
+    local settings = obs.obs_source_get_settings(source)
+    local descriptor = inspect_text_source(source, settings)
+    if descriptor then
+        if has_file_mode_enabled(settings, descriptor.file_keys) then
             problem = "Turn off Read from file for text source: " .. name
-        elseif obs.obs_data_get_string(settings, "text") ~= value then
-            obs.obs_data_set_string(settings, "text", value)
+        elseif obs.obs_data_get_string(settings, descriptor.text_key) ~= value then
+            obs.obs_data_set_string(settings, descriptor.text_key, value)
             obs.obs_source_update(source, settings)
         end
-        obs.obs_data_release(settings)
     else
-        problem = "Choose an OBS Text source for: " .. name
+        problem = "Choose a Text source for: " .. name
     end
+    obs.obs_data_release(settings)
     obs.obs_source_release(source)
     return problem
 end
@@ -75,6 +191,7 @@ function script_defaults(settings)
 end
 
 function script_properties()
+    source_descriptors = {}
     local properties = obs.obs_properties_create()
     obs.obs_properties_add_path(properties, "path", "Zestage Markdown file",
         obs.OBS_PATH_FILE, "Markdown (*.md)", nil)
@@ -83,7 +200,7 @@ function script_properties()
     local sources = obs.obs_enum_sources()
     if sources then
         for _, source in ipairs(sources) do
-            if file_mode_keys[obs.obs_source_get_unversioned_id(source)] then
+            if inspect_text_source(source) then
                 names[#names + 1] = obs.obs_source_get_name(source)
             end
         end
@@ -104,6 +221,7 @@ end
 
 function script_update(settings)
     obs.timer_remove(poll)
+    source_descriptors = {}
     local new_path = obs.obs_data_get_string(settings, "path")
     if new_path ~= path then
         path = new_path
