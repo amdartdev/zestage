@@ -9,6 +9,7 @@ import '../../../data/database/bible_service.dart';
 import '../../../data/services/service_plan_asset_verifier.dart';
 import '../../../domain/models/service_plan.dart';
 import '../../../domain/models/service_playlist.dart';
+import '../common/studio_primitives.dart';
 import 'missing_translations_dialog.dart';
 
 /// Modal dialog providing comprehensive Service Plan lifecycle operations:
@@ -97,9 +98,7 @@ class _ServicePlanManagerDialogState extends State<ServicePlanManagerDialog> {
   Future<void> _handleLoadPlan(String planId) async {
     final plan = widget.repository.loadServicePlan(planId);
     if (plan == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to load service plan')),
-      );
+      StudioToastOverlay.show(context, 'Failed to load service plan');
       return;
     }
 
@@ -147,62 +146,25 @@ class _ServicePlanManagerDialogState extends State<ServicePlanManagerDialog> {
     final copy = widget.repository.duplicateServicePlan(planId);
     if (copy != null) {
       _refreshPlans();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Duplicated plan as "${copy.title}"'),
-          duration: const Duration(seconds: 2),
-        ),
-      );
+      StudioToastOverlay.show(context, 'Duplicated plan as "${copy.title}"');
     }
   }
 
   Future<void> _handleDeletePlan(ServicePlanSummary summary) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) {
-        final colors = ctx.studioColors;
-        return AlertDialog(
-          backgroundColor: colors.card,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-            side: BorderSide(color: colors.borderLight),
-          ),
-          title: Text(
-            'Delete Service Plan?',
-            style: TextStyle(color: colors.textPrimary),
-          ),
-          content: Text(
-            'Are you sure you want to permanently delete "${summary.title}"? This cannot be undone.',
-            style: TextStyle(color: colors.textSecondary),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: Text(
-                'Cancel',
-                style: TextStyle(color: colors.textSecondary),
-              ),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: colors.emergencyRed,
-                foregroundColor: Colors.white,
-              ),
-              child: const Text('Delete'),
-            ),
-          ],
-        );
-      },
+    final confirmed = await StudioConfirmDialog.show(
+      context,
+      title: 'Delete Service Plan?',
+      message:
+          'Are you sure you want to permanently delete "${summary.title}"? This cannot be undone.',
+      confirmLabel: 'Delete',
+      destructive: true,
     );
 
-    if (confirmed == true) {
+    if (confirmed) {
       widget.repository.deleteServicePlan(summary.id);
       _refreshPlans();
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Deleted "${summary.title}"')));
+        StudioToastOverlay.show(context, 'Deleted "${summary.title}"');
       }
     }
   }
@@ -213,13 +175,9 @@ class _ServicePlanManagerDialogState extends State<ServicePlanManagerDialog> {
       final jsonEnvelope = plan.exportZsp();
       await Clipboard.setData(ClipboardData(text: jsonEnvelope));
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Exported "${plan.title}" to clipboard as .zsp envelope',
-            ),
-            backgroundColor: const Color(0xFF166534),
-          ),
+        StudioToastOverlay.show(
+          context,
+          'Exported "${plan.title}" to clipboard as .zsp envelope',
         );
       }
     }
@@ -229,66 +187,12 @@ class _ServicePlanManagerDialogState extends State<ServicePlanManagerDialog> {
     final plan = widget.repository.loadServicePlan(planId);
     if (plan == null) return;
 
-    final controller = TextEditingController(
-      text: '${plan.title.replaceAll(RegExp(r'[^\w\s-]'), '_')}.zsp',
-    );
-
-    final path = await showDialog<String>(
-      context: context,
-      builder: (ctx) {
-        final colors = ctx.studioColors;
-        return AlertDialog(
-          backgroundColor: colors.card,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-            side: BorderSide(color: colors.borderLight),
-          ),
-          title: Text(
-            'Export .zsp File',
-            style: TextStyle(color: colors.textPrimary),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Enter destination filename or absolute path:',
-                style: TextStyle(color: colors.textSecondary, fontSize: 13),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: controller,
-                autofocus: true,
-                style: TextStyle(color: colors.textPrimary, fontSize: 13),
-                decoration: InputDecoration(
-                  filled: true,
-                  fillColor: colors.panel,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(6),
-                    borderSide: BorderSide(color: colors.borderLight),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(null),
-              child: Text(
-                'Cancel',
-                style: TextStyle(color: colors.textSecondary),
-              ),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: colors.lime,
-                foregroundColor: colors.limeDark,
-              ),
-              child: const Text('Export'),
-            ),
-          ],
-        );
-      },
+    final path = await StudioTextInputDialog.show(
+      context,
+      title: 'Export .zsp File',
+      prompt: 'Enter destination filename or absolute path:',
+      confirmLabel: 'Export',
+      initialValue: '${plan.title.replaceAll(RegExp(r'[^\w\s-]'), '_')}.zsp',
     );
 
     if (path != null && path.isNotEmpty) {
@@ -296,21 +200,11 @@ class _ServicePlanManagerDialogState extends State<ServicePlanManagerDialog> {
         final file = File(path);
         await file.writeAsString(plan.exportZsp());
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Saved plan to "${file.path}"'),
-              backgroundColor: const Color(0xFF166534),
-            ),
-          );
+          StudioToastOverlay.show(context, 'Saved plan to "${file.path}"');
         }
       } catch (e) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Failed to write file: $e'),
-              backgroundColor: const Color(0xFFDC2626),
-            ),
-          );
+          StudioToastOverlay.show(context, 'Failed to write file: $e');
         }
       }
     }
@@ -322,11 +216,7 @@ class _ServicePlanManagerDialogState extends State<ServicePlanManagerDialog> {
 
     if (text == null || text.isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-          ..clearSnackBars()
-          ..showSnackBar(
-            const SnackBar(content: Text('Clipboard does not contain text')),
-          );
+        StudioToastOverlay.show(context, 'Clipboard does not contain text');
       }
       return;
     }
@@ -336,89 +226,25 @@ class _ServicePlanManagerDialogState extends State<ServicePlanManagerDialog> {
       widget.repository.saveServicePlan(imported);
       _refreshPlans();
       if (mounted) {
-        ScaffoldMessenger.of(context)
-          ..clearSnackBars()
-          ..showSnackBar(
-            SnackBar(
-              content: Text('Imported "${imported.title}" from clipboard'),
-              backgroundColor: const Color(0xFF166534),
-            ),
-          );
+        StudioToastOverlay.show(
+          context,
+          'Imported "${imported.title}" from clipboard',
+        );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-          ..clearSnackBars()
-          ..showSnackBar(
-            SnackBar(
-              content: Text('Invalid .zsp format: $e'),
-              backgroundColor: const Color(0xFFDC2626),
-            ),
-          );
+        StudioToastOverlay.show(context, 'Invalid .zsp format: $e');
       }
     }
   }
 
   Future<void> _handleImportZspDisk() async {
-    final controller = TextEditingController();
-
-    final path = await showDialog<String>(
-      context: context,
-      builder: (ctx) {
-        final colors = ctx.studioColors;
-        return AlertDialog(
-          backgroundColor: colors.card,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-            side: BorderSide(color: colors.borderLight),
-          ),
-          title: Text(
-            'Import .zsp File',
-            style: TextStyle(color: colors.textPrimary),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Enter absolute path to the .zsp file:',
-                style: TextStyle(color: colors.textSecondary, fontSize: 13),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: controller,
-                autofocus: true,
-                style: TextStyle(color: colors.textPrimary, fontSize: 13),
-                decoration: InputDecoration(
-                  filled: true,
-                  fillColor: colors.panel,
-                  hintText: 'C:\\path\\to\\plan.zsp',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(6),
-                    borderSide: BorderSide(color: colors.borderLight),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(null),
-              child: Text(
-                'Cancel',
-                style: TextStyle(color: colors.textSecondary),
-              ),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: colors.lime,
-                foregroundColor: colors.limeDark,
-              ),
-              child: const Text('Import'),
-            ),
-          ],
-        );
-      },
+    final path = await StudioTextInputDialog.show(
+      context,
+      title: 'Import .zsp File',
+      prompt: 'Enter absolute path to the .zsp file:',
+      confirmLabel: 'Import',
+      hintText: 'C:\\path\\to\\plan.zsp',
     );
 
     if (path != null && path.isNotEmpty) {
@@ -432,85 +258,26 @@ class _ServicePlanManagerDialogState extends State<ServicePlanManagerDialog> {
         widget.repository.saveServicePlan(imported);
         _refreshPlans();
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Imported "${imported.title}" from file'),
-              backgroundColor: const Color(0xFF166534),
-            ),
+          StudioToastOverlay.show(
+            context,
+            'Imported "${imported.title}" from file',
           );
         }
       } catch (e) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Failed to import .zsp file: $e'),
-              backgroundColor: const Color(0xFFDC2626),
-            ),
-          );
+          StudioToastOverlay.show(context, 'Failed to import .zsp file: $e');
         }
       }
     }
   }
 
   Future<void> _handleSaveActiveServiceAs() async {
-    final controller = TextEditingController(text: widget.playlist.name);
-
-    final title = await showDialog<String>(
-      context: context,
-      builder: (ctx) {
-        final colors = ctx.studioColors;
-        return AlertDialog(
-          backgroundColor: colors.card,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-            side: BorderSide(color: colors.borderLight),
-          ),
-          title: Text(
-            'Save Plan As...',
-            style: TextStyle(color: colors.textPrimary),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Enter title for this service plan:',
-                style: TextStyle(color: colors.textSecondary, fontSize: 13),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: controller,
-                autofocus: true,
-                style: TextStyle(color: colors.textPrimary, fontSize: 13),
-                decoration: InputDecoration(
-                  filled: true,
-                  fillColor: colors.panel,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(6),
-                    borderSide: BorderSide(color: colors.borderLight),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(null),
-              child: Text(
-                'Cancel',
-                style: TextStyle(color: colors.textSecondary),
-              ),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: colors.lime,
-                foregroundColor: colors.limeDark,
-              ),
-              child: const Text('Save Plan'),
-            ),
-          ],
-        );
-      },
+    final title = await StudioTextInputDialog.show(
+      context,
+      title: 'Save Plan As...',
+      prompt: 'Enter title for this service plan:',
+      confirmLabel: 'Save Plan',
+      initialValue: widget.playlist.name,
     );
 
     if (title != null && title.isNotEmpty) {
@@ -526,12 +293,7 @@ class _ServicePlanManagerDialogState extends State<ServicePlanManagerDialog> {
       widget.playlist.setName(title);
       _refreshPlans();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Saved active service as "$title"'),
-            backgroundColor: const Color(0xFF166534),
-          ),
-        );
+        StudioToastOverlay.show(context, 'Saved active service as "$title"');
       }
     }
   }
@@ -547,9 +309,7 @@ class _ServicePlanManagerDialogState extends State<ServicePlanManagerDialog> {
     );
     widget.repository.saveServicePlan(newPlan);
     _refreshPlans();
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Created new empty service plan')),
-    );
+    StudioToastOverlay.show(context, 'Created new empty service plan');
   }
 
   @override

@@ -1636,32 +1636,35 @@ class _StudioShellState extends State<StudioShell> {
                 StudioAction.nextSlide,
               ),
             ),
-            DropdownButtonHideUnderline(
-              child: DropdownButton<OutputLayoutConfig>(
-                isExpanded: true,
-                value: _layoutPresets
-                    .where(
-                      (preset) => preset.id == widget.hub.broadcastLayout.id,
-                    )
-                    .firstOrNull,
-                hint: const Text('Custom output layout'),
-                items: [
-                  for (final preset in _layoutPresets)
-                    DropdownMenuItem(
-                      value: preset,
-                      child: Text(
-                        preset.isLowerThird ? 'Lower-Third' : preset.name,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+            StudioDropdown<OutputLayoutConfig>(
+              isExpanded: true,
+              value: _layoutPresets
+                  .where((preset) => preset.id == widget.hub.broadcastLayout.id)
+                  .firstOrNull,
+              hint: const Text('Custom output layout'),
+              items: [
+                for (final preset in _layoutPresets)
+                  DropdownMenuItem(
+                    value: preset,
+                    child: Text(
+                      preset.isLowerThird ? 'Lower-Third' : preset.name,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                ],
-                onChanged: _applyProgramLayout,
-              ),
+                  ),
+              ],
+              onChanged: _applyProgramLayout,
             ),
-            Text(
-              'Up Next · ${widget.hub.nextSlide?.header ?? 'End of current cue list'}',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
+            StudioCapsule(
+              padding: const EdgeInsets.symmetric(
+                horizontal: StudioSpacing.sm,
+                vertical: StudioSpacing.xs,
+              ),
+              child: Text(
+                'Up Next · ${widget.hub.nextSlide?.header ?? 'End of current cue list'}',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             ),
           ],
         ),
@@ -1803,30 +1806,15 @@ class _StudioShellState extends State<StudioShell> {
                   dense: true,
                   onPressed: _addCurrentPreviewItemToService,
                 ),
-              if (item?.category == SlideCategory.song) ...[
-                if (_capoHint() case final hint?)
-                  Text(hint, style: StudioTypography.telemetry),
-                StudioButton(
-                  label:
-                      'Chords ${_currentSlide?.showChords == true ? 'On' : 'Off'}',
-                  dense: true,
-                  onPressed: _toggleChords,
+              if (item?.category == SlideCategory.song)
+                SongChordControlsBar(
+                  chordsEnabled: _currentSlide?.showChords == true,
+                  transposeSemitones:
+                      _currentSlide?.chordTransposeSemitones ?? 0,
+                  capoHint: _capoHint(),
+                  onToggleChords: _toggleChords,
+                  onTranspose: _transpose,
                 ),
-                StudioButton(
-                  label: '−1',
-                  dense: true,
-                  onPressed: () => _transpose(-1),
-                ),
-                Text(
-                  '${_currentSlide?.chordTransposeSemitones ?? 0}',
-                  style: StudioTypography.telemetry,
-                ),
-                StudioButton(
-                  label: '+1',
-                  dense: true,
-                  onPressed: () => _transpose(1),
-                ),
-              ],
             ],
           ),
           Divider(color: palette.border),

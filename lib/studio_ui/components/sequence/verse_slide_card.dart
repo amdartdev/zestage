@@ -6,6 +6,8 @@ import '../common/cue_content.dart';
 import '../../../domain/models/verse_annotation.dart';
 import '../../controllers/slide_formatting_controller.dart';
 import '../common/studio_button.dart';
+import '../common/studio_primitives.dart';
+import '../common/studio_status_badge.dart';
 
 /// Interactive slide card representing an individual verse or chorus.
 /// Uses in-place [SelectableText.rich] for non-destructive character-level selection.
@@ -47,240 +49,123 @@ class VerseSlideCard extends StatelessWidget {
             controller.selectionSlideId == slide.id &&
             controller.hasActiveSelection;
 
-        return InkWell(
+        final tone = isLiveOnAir
+            ? StudioCardTone.live
+            : hasActiveSelectionOnThisSlide
+            ? StudioCardTone.accent
+            : isSelectedInPreview
+            ? StudioCardTone.selected
+            : StudioCardTone.normal;
+
+        return StudioCard(
+          tone: tone,
+          radius: StudioRadii.lg,
+          padding: EdgeInsets.all(
+            compact ? StudioSpacing.sm : StudioSpacing.md,
+          ),
           onTap: onCue,
-          borderRadius: BorderRadius.circular(10),
-          child: Container(
-            padding: EdgeInsets.all(
-              compact ? StudioSpacing.xs : StudioSpacing.md,
-            ),
-            decoration: BoxDecoration(
-              color: isSelectedInPreview
-                  ? colors.telemetrySoft
-                  : colors.surface,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: isLiveOnAir
-                    ? colors.live
-                    : hasActiveSelectionOnThisSlide
-                    ? colors.accentAmber
-                    : (isSelectedInPreview
-                          ? colors.telemetryBorder
-                          : colors.borderLight),
-                width: hasActiveSelectionOnThisSlide ? 1.5 : 1,
-              ),
-              boxShadow: isSelectedInPreview
-                  ? [
-                      BoxShadow(
-                        color: colors.isDark
-                            ? Colors.black.withValues(alpha: 0.3)
-                            : Colors.black.withValues(alpha: 0.06),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Header row: Slide #, Tag, Selection Indicator, and Cue button
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Header row: Slide #, Tag, Selection Indicator, and Cue button
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: Wrap(
+                      spacing: StudioSpacing.sm,
+                      runSpacing: StudioSpacing.xs,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
                           slideNumber,
-                          style: TextStyle(
-                            fontFamily: 'monospace',
+                          style: StudioTypography.telemetry.copyWith(
                             fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: colors.textMuted,
+                            fontWeight: FontWeight.w700,
+                            color: isLiveOnAir
+                                ? colors.liveSoftText
+                                : colors.textMuted,
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colors.isDark
-                                ? const Color(0xFF1E2837)
-                                : colors.subPanel,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(
-                            (slide.stanzaTag ?? slide.header).toUpperCase(),
-                            style: TextStyle(
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.5,
-                              color: colors.textSecondary,
-                            ),
-                          ),
+                        StudioStatusBadge(
+                          label: slide.stanzaTag ?? slide.header,
+                          status: isLiveOnAir
+                              ? StudioBadgeStatus.live
+                              : StudioBadgeStatus.neutral,
                         ),
-                        if (hasActiveSelectionOnThisSlide) ...[
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: colors.deepGreen,
-                              borderRadius: BorderRadius.circular(4),
-                              border: Border.all(
-                                color: colors.lime.withValues(alpha: 0.6),
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.format_paint,
-                                  size: 10,
-                                  color: colors.isDark
-                                      ? colors.lime
-                                      : const Color(0xFF15803D),
-                                ),
-                                const SizedBox(width: 3),
-                                Text(
-                                  'Selecting',
-                                  style: TextStyle(
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.bold,
-                                    color: colors.isDark
-                                        ? colors.lime
-                                        : const Color(0xFF15803D),
-                                  ),
-                                ),
-                              ],
-                            ),
+                        if (hasActiveSelectionOnThisSlide)
+                          const StudioStatusBadge(
+                            label: 'Selecting',
+                            status: StudioBadgeStatus.accent,
                           ),
-                        ],
                       ],
                     ),
-
-                    // Preview / Cue State
-                    if (isSelectedInPreview)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colors.deepGreenBorder,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(
-                            color: colors.lime.withValues(alpha: 0.4),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Text(
-                              'In preview',
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                color: colors.isDark
-                                    ? colors.lime
-                                    : const Color(0xFF15803D),
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            Icon(
-                              Icons.play_arrow,
-                              size: 12,
-                              color: colors.isDark
-                                  ? colors.lime
-                                  : const Color(0xFF15803D),
-                            ),
-                          ],
-                        ),
-                      )
-                    else
-                      InkWell(
-                        onTap: onCue,
-                        borderRadius: BorderRadius.circular(4),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colors.isDark
-                                ? colors.card
-                                : colors.subPanel,
-                            borderRadius: BorderRadius.circular(4),
-                            border: Border.all(color: colors.borderLight),
-                          ),
-                          child: Row(
-                            children: [
-                              Text(
-                                'Cue',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  color: colors.textSecondary,
-                                ),
-                              ),
-                              const SizedBox(width: 3),
-                              Icon(
-                                Icons.arrow_forward,
-                                size: 10,
-                                color: colors.textSecondary,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-
-                // Selectable lyrics body
-                CueChordPills(slide: slide),
-                SelectableText.rich(
-                  cueTextSpan(
-                    slide,
-                    ink: isSelectedInPreview
-                        ? colors.textPrimary
-                        : colors.textSecondary,
-                    fontSize: 13 * textScale,
-                    weight: isSelectedInPreview
-                        ? FontWeight.w600
-                        : FontWeight.normal,
                   ),
-                  textAlign: textAlign,
-                  cursorColor: colors.telemetry,
-                  showCursor: false,
-                  style: const TextStyle(height: 1.4),
-                  onSelectionChanged: (selection, cause) {
-                    if (selection.isValid &&
-                        !selection.isCollapsed &&
-                        selection.start != selection.end) {
-                      controller.setSelection(
-                        selection: selection,
-                        slideId: slide.id,
-                        slideIndex: slideIndex,
-                        rawSlideBody: slide.body,
-                        annotations: slide.annotations,
-                      );
-                    } else if (controller.selectionSlideId == slide.id) {
-                      controller.clearSelection();
-                    }
-                  },
+                  const SizedBox(width: StudioSpacing.sm),
+                  if (isLiveOnAir)
+                    const StudioStatusBadge(
+                      label: 'On Air',
+                      status: StudioBadgeStatus.live,
+                      showDot: true,
+                    )
+                  else if (isSelectedInPreview)
+                    const StudioStatusBadge(
+                      label: 'In preview',
+                      status: StudioBadgeStatus.preview,
+                    )
+                  else
+                    StudioButton(
+                      label: 'Cue',
+                      icon: Icons.arrow_forward,
+                      dense: true,
+                      variant: StudioButtonVariant.secondary,
+                      onPressed: onCue,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+
+              // Selectable lyrics body
+              CueChordPills(slide: slide),
+              SelectableText.rich(
+                cueTextSpan(
+                  slide,
+                  ink: isSelectedInPreview || isLiveOnAir
+                      ? colors.textPrimary
+                      : colors.textSecondary,
+                  fontSize: 13 * textScale,
+                  weight: isSelectedInPreview || isLiveOnAir
+                      ? FontWeight.w600
+                      : FontWeight.normal,
                 ),
-                if (hasActiveSelectionOnThisSlide &&
-                    onAnnotationsUpdated != null)
-                  _CueEmphasis(
-                    controller: controller,
-                    slide: slide,
-                    onChanged: onAnnotationsUpdated!,
-                  ),
-              ],
-            ),
+                textAlign: textAlign,
+                cursorColor: colors.telemetry,
+                showCursor: false,
+                style: const TextStyle(height: 1.4),
+                onSelectionChanged: (selection, cause) {
+                  if (selection.isValid &&
+                      !selection.isCollapsed &&
+                      selection.start != selection.end) {
+                    controller.setSelection(
+                      selection: selection,
+                      slideId: slide.id,
+                      slideIndex: slideIndex,
+                      rawSlideBody: slide.body,
+                      annotations: slide.annotations,
+                    );
+                  } else if (controller.selectionSlideId == slide.id) {
+                    controller.clearSelection();
+                  }
+                },
+              ),
+              if (hasActiveSelectionOnThisSlide &&
+                  onAnnotationsUpdated != null)
+                _CueEmphasis(
+                  controller: controller,
+                  slide: slide,
+                  onChanged: onAnnotationsUpdated!,
+                ),
+            ],
           ),
         );
       },

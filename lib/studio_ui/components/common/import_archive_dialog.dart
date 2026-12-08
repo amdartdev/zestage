@@ -5,6 +5,7 @@ import '../../../core/theme/studio_theme.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/database/bible_service.dart';
 import '../../../data/importers/vpc_importer.dart';
+import 'studio_primitives.dart';
 
 /// Modal dialog for browsing and importing legacy VideoPsalm (.vpc) archives.
 class ImportArchiveDialog extends StatefulWidget {
@@ -54,14 +55,8 @@ class _ImportArchiveDialogState extends State<ImportArchiveDialog> {
     if (path.isEmpty) return;
 
     final file = File(path);
-    final palette = StudioPalette.of(context);
     if (!file.existsSync()) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('File not found: $path'),
-          backgroundColor: palette.emergencyRed,
-        ),
-      );
+      StudioToastOverlay.show(context, 'File not found: $path');
       return;
     }
 
@@ -77,24 +72,15 @@ class _ImportArchiveDialogState extends State<ImportArchiveDialog> {
       if (mounted) {
         Navigator.of(context).pop();
         widget.onImportSuccess();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Successfully imported "${result.title}" (${result.itemCount} items)',
-            ),
-            backgroundColor: palette.deepGreen,
-          ),
+        StudioToastOverlay.show(
+          context,
+          'Successfully imported "${result.title}" (${result.itemCount} items)',
         );
       }
     } catch (e) {
       if (mounted) {
         setState(() => _isImporting = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Import failed: $e'),
-            backgroundColor: palette.emergencyRed,
-          ),
-        );
+        StudioToastOverlay.show(context, 'Import failed: $e');
       }
     }
   }

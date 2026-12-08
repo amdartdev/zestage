@@ -12,6 +12,7 @@ import '../../../domain/models/projection_slide.dart';
 import '../../../domain/models/service_playlist.dart';
 import '../../../rendering/canvas/virtual_slide_canvas.dart';
 import '../common/search_input_field.dart';
+import '../common/studio_primitives.dart';
 
 /// Full-screen or docked Media Manager workstation.
 ///
@@ -60,28 +61,15 @@ class _MediaManagerViewState extends State<MediaManagerView> {
     setState(() => _isUploading = true);
     try {
       final items = await widget.mediaService.pickAndUploadMedia();
-      if (mounted) {
-        final colors = context.studioColors;
-        if (items.isNotEmpty) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Successfully uploaded ${items.length} media ${items.length == 1 ? 'file' : 'files'}',
-              ),
-              backgroundColor: colors.deepGreen,
-              duration: const Duration(seconds: 2),
-            ),
-          );
-        }
+      if (mounted && items.isNotEmpty) {
+        StudioToastOverlay.show(
+          context,
+          'Successfully uploaded ${items.length} media ${items.length == 1 ? 'file' : 'files'}',
+        );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Upload failed: $e'),
-            backgroundColor: Colors.redAccent,
-          ),
-        );
+        StudioToastOverlay.show(context, 'Upload failed: $e');
       }
     } finally {
       if (mounted) {
@@ -98,13 +86,10 @@ class _MediaManagerViewState extends State<MediaManagerView> {
     } else {
       widget.hub.setBackground(background);
     }
-    final colors = context.studioColors;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Applied "$title" to Live Output'),
-        backgroundColor: colors.deepGreen,
-        duration: const Duration(milliseconds: 1500),
-      ),
+    StudioToastOverlay.show(
+      context,
+      'Applied "$title" to Live Output',
+      duration: const Duration(milliseconds: 1500),
     );
     setState(() {});
   }
@@ -122,43 +107,21 @@ class _MediaManagerViewState extends State<MediaManagerView> {
     );
     widget.hub.projectSlide(slide);
 
-    final colors = context.studioColors;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Sent "${media.name}" to Live Output'),
-        backgroundColor: colors.deepGreen,
-        duration: const Duration(seconds: 2),
-      ),
-    );
+    StudioToastOverlay.show(context, 'Sent "${media.name}" to Live Output');
     setState(() {});
   }
 
   Future<void> _confirmDeleteMedia(UploadedMediaItem media) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete Uploaded Media?'),
-        content: Text(
+    final confirmed = await StudioConfirmDialog.show(
+      context,
+      title: 'Delete Uploaded Media?',
+      message:
           'Are you sure you want to delete "${media.name}" from the application? This will also remove the file from local storage.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.redAccent,
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+      confirmLabel: 'Delete',
+      destructive: true,
     );
 
-    if (confirmed == true) {
+    if (confirmed) {
       await widget.mediaService.deleteMedia(media);
       if (mounted) {
         setState(() {});

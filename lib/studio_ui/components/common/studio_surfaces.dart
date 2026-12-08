@@ -578,6 +578,186 @@ class StudioConfirmDialog extends StatelessWidget {
   }
 }
 
+/// Standardized single-field text prompt dialog built on [StudioDialogFrame].
+class StudioTextInputDialog extends StatefulWidget {
+  const StudioTextInputDialog({
+    super.key,
+    required this.title,
+    required this.prompt,
+    required this.confirmLabel,
+    this.initialValue = '',
+    this.hintText,
+  });
+
+  final String title;
+  final String prompt;
+  final String confirmLabel;
+  final String initialValue;
+  final String? hintText;
+
+  static Future<String?> show(
+    BuildContext context, {
+    required String title,
+    required String prompt,
+    required String confirmLabel,
+    String initialValue = '',
+    String? hintText,
+  }) {
+    return showDialog<String>(
+      context: context,
+      builder: (_) => StudioTextInputDialog(
+        title: title,
+        prompt: prompt,
+        confirmLabel: confirmLabel,
+        initialValue: initialValue,
+        hintText: hintText,
+      ),
+    );
+  }
+
+  @override
+  State<StudioTextInputDialog> createState() => _StudioTextInputDialogState();
+}
+
+class _StudioTextInputDialogState extends State<StudioTextInputDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialValue);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() => Navigator.of(context).pop(_controller.text.trim());
+
+  @override
+  Widget build(BuildContext context) {
+    return StudioDialogFrame(
+      title: widget.title,
+      maxWidth: 460,
+      maxHeight: 240,
+      footer: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          StudioButton(
+            label: 'Cancel',
+            onPressed: () => Navigator.of(context).pop(null),
+          ),
+          const SizedBox(width: StudioSpacing.sm),
+          StudioButton(
+            label: widget.confirmLabel,
+            variant: StudioButtonVariant.primary,
+            onPressed: _submit,
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(widget.prompt, style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: StudioSpacing.sm),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            onSubmitted: (_) => _submit(),
+            decoration: InputDecoration(hintText: widget.hintText),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Reusable Song Chord Controls strip: Chords toggle, `-6..+6` chromatic
+/// transpose capsule, and auto-computed Capo Hint badge.
+class SongChordControlsBar extends StatelessWidget {
+  const SongChordControlsBar({
+    super.key,
+    required this.chordsEnabled,
+    required this.transposeSemitones,
+    required this.onToggleChords,
+    required this.onTranspose,
+    this.capoHint,
+  });
+
+  final bool chordsEnabled;
+  final int transposeSemitones;
+  final VoidCallback onToggleChords;
+  final ValueChanged<int> onTranspose;
+  final String? capoHint;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.studioPalette;
+    final sign = transposeSemitones > 0 ? '+' : '';
+    return Wrap(
+      spacing: StudioSpacing.xs,
+      runSpacing: StudioSpacing.xs,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        StudioButton(
+          label: 'Chords ${chordsEnabled ? 'On' : 'Off'}',
+          icon: Icons.music_note_rounded,
+          dense: true,
+          variant: chordsEnabled
+              ? StudioButtonVariant.selected
+              : StudioButtonVariant.secondary,
+          onPressed: onToggleChords,
+        ),
+        StudioCapsule(
+          pill: true,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              StudioButton(
+                label: '−1',
+                dense: true,
+                pill: true,
+                variant: StudioButtonVariant.ghost,
+                onPressed: transposeSemitones <= -6
+                    ? null
+                    : () => onTranspose(-1),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Text(
+                  '$sign$transposeSemitones st',
+                  style: StudioTypography.telemetry.copyWith(
+                    color: palette.accent,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              StudioButton(
+                label: '+1',
+                dense: true,
+                pill: true,
+                variant: StudioButtonVariant.ghost,
+                onPressed: transposeSemitones >= 6
+                    ? null
+                    : () => onTranspose(1),
+              ),
+            ],
+          ),
+        ),
+        if (capoHint != null)
+          StudioStatusBadge(
+            label: capoHint!,
+            status: StudioBadgeStatus.accent,
+          ),
+      ],
+    );
+  }
+}
+
 /// Convenience helper for mapping semantic strings into [StudioStatusBadge].
 StudioStatusBadge studioKindBadge(String kind, {bool live = false}) {
   return StudioStatusBadge(

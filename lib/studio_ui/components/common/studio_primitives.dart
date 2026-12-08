@@ -537,6 +537,15 @@ class StudioToastController extends ValueNotifier<List<String>> {
   }
 }
 
+class _StudioToastScope extends InheritedWidget {
+  const _StudioToastScope({required this.controller, required super.child});
+  final StudioToastController controller;
+
+  @override
+  bool updateShouldNotify(_StudioToastScope oldWidget) =>
+      oldWidget.controller != controller;
+}
+
 class StudioToastOverlay extends StatelessWidget {
   const StudioToastOverlay({
     super.key,
@@ -546,59 +555,84 @@ class StudioToastOverlay extends StatelessWidget {
   final StudioToastController controller;
   final Widget child;
 
+  /// Shows a toast via the nearest [StudioToastOverlay], falling back to
+  /// [ScaffoldMessenger] only when rendered inside an isolated widget test
+  /// without a [StudioToastOverlay] ancestor.
+  static void show(
+    BuildContext context,
+    String message, {
+    Duration duration = const Duration(milliseconds: 2200),
+  }) {
+    final scope = context.getInheritedWidgetOfExactType<_StudioToastScope>();
+    if (scope != null) {
+      scope.controller.show(message, duration: duration);
+      return;
+    }
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.showSnackBar(
+      SnackBar(content: Text(message), duration: duration),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = context.studioPalette;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        child,
-        Positioned(
-          right: 18,
-          bottom: 40,
-          child: IgnorePointer(
-            child: ValueListenableBuilder<List<String>>(
-              valueListenable: controller,
-              builder: (context, messages, _) {
-                if (messages.isEmpty) return const SizedBox.shrink();
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    for (final message in messages)
-                      Padding(
-                        padding: const EdgeInsets.only(top: StudioSpacing.xs),
-                        child: Semantics(
-                          liveRegion: true,
-                          child: Material(
-                            color: palette.elevated,
-                            shape: RoundedRectangleBorder(
-                              side: BorderSide(color: palette.accentBorder),
-                              borderRadius: BorderRadius.circular(StudioRadii.sm),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: StudioSpacing.md,
-                                vertical: StudioSpacing.sm,
+    return _StudioToastScope(
+      controller: controller,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          child,
+          Positioned(
+            right: 18,
+            bottom: 40,
+            child: IgnorePointer(
+              child: ValueListenableBuilder<List<String>>(
+                valueListenable: controller,
+                builder: (context, messages, _) {
+                  if (messages.isEmpty) return const SizedBox.shrink();
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      for (final message in messages)
+                        Padding(
+                          padding: const EdgeInsets.only(top: StudioSpacing.xs),
+                          child: Semantics(
+                            liveRegion: true,
+                            child: Material(
+                              color: palette.elevated,
+                              shape: RoundedRectangleBorder(
+                                side: BorderSide(color: palette.accentBorder),
+                                borderRadius: BorderRadius.circular(
+                                  StudioRadii.sm,
+                                ),
                               ),
-                              child: Text(
-                                message,
-                                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                  color: palette.textPrimary,
-                                  fontWeight: FontWeight.w600,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: StudioSpacing.md,
+                                  vertical: StudioSpacing.sm,
+                                ),
+                                child: Text(
+                                  message,
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        color: palette.textPrimary,
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                  ],
-                );
-              },
+                    ],
+                  );
+                },
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

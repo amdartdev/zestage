@@ -245,10 +245,9 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
 
   void _deleteSlide(int index) {
     if (_deck.slides.length <= 1) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('A presentation must have at least one slide.'),
-        ),
+      StudioToastOverlay.show(
+        context,
+        'A presentation must have at least one slide.',
       );
       return;
     }
@@ -308,13 +307,9 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
         });
         _syncInspectorWithActiveSlide();
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Successfully generated ${parsedSlides.length} slides from outline!',
-              ),
-              backgroundColor: context.studioColors.deepGreen,
-            ),
+          StudioToastOverlay.show(
+            context,
+            'Successfully generated ${parsedSlides.length} slides from outline!',
           );
         }
       } else {
@@ -417,13 +412,7 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
       updatedAt: DateTime.now(),
     );
     widget.repository.savePresentation(_deck);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Saved "${_deck.title}" to Library'),
-        backgroundColor: context.studioColors.deepGreen,
-        duration: const Duration(seconds: 2),
-      ),
-    );
+    StudioToastOverlay.show(context, 'Saved "${_deck.title}" to Library');
   }
 
   Future<void> _handleExportZdeck() async {
@@ -443,21 +432,14 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
         targetPath: targetPath,
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Successfully exported .zdeck to $targetPath'),
-            backgroundColor: context.studioColors.deepGreen,
-          ),
+        StudioToastOverlay.show(
+          context,
+          'Successfully exported .zdeck to $targetPath',
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Export failed: $e'),
-            backgroundColor: Colors.redAccent,
-          ),
-        );
+        StudioToastOverlay.show(context, 'Export failed: $e');
       }
     }
   }
@@ -528,9 +510,9 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
                     },
                   ),
                   if (widget.repository.listPresentations().isNotEmpty)
-                    DropdownButton<String>(
+                    StudioDropdown<String>(
+                      value: null,
                       hint: const Text('Open Deck'),
-                      isDense: true,
                       items: [
                         for (final deck
                             in widget.repository.listPresentations())
