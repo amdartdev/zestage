@@ -141,6 +141,13 @@ abstract final class VpcImporter {
         rawBytes[1] == 0x4B &&
         rawBytes[2] == 0x03 &&
         rawBytes[3] == 0x04) {
+      // Detect password-encrypted ZIP archives (general-purpose bit flag bit 0)
+      if (rawBytes.length >= 8 && (rawBytes[6] & 0x01) != 0) {
+        throw const FormatException(
+          'This .vpc archive is password-protected and cannot be read without decryption. '
+          'Try importing ChordPro (.cho), OpenLyrics (.xml), SongSelect (.txt), OpenLP (.sqlite), or Zestage (.zsongs/.json) instead.',
+        );
+      }
       final archive = ZipDecoder().decodeBytes(rawBytes);
       final jsonArchiveFile = archive.files.firstWhere(
         (f) => f.name.endsWith('.json') || !f.name.contains('.'),

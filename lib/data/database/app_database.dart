@@ -36,7 +36,7 @@ class AppDatabase {
 
   PreparedStatement get ftsSearchStmt => _ftsSearchStmt ??= _db.prepare(
         '''
-        SELECT s.id, s.song_number, s.title, s.author, s.copyright, s.ccli_number, s.tonality
+        SELECT s.id, s.songbook_id, s.song_number, s.title, s.author, s.copyright, s.ccli_number, s.tonality
         FROM (
           SELECT rowid FROM fts_songs WHERE fts_songs MATCH ? ORDER BY rank LIMIT ?
         ) f
@@ -46,7 +46,7 @@ class AppDatabase {
 
   PreparedStatement get songNumberStmt => _songNumberStmt ??= _db.prepare(
         '''
-        SELECT id, song_number, title, author, copyright, ccli_number, tonality
+        SELECT id, songbook_id, song_number, title, author, copyright, ccli_number, tonality
         FROM songs WHERE song_number = ? LIMIT ?;
         ''',
       );
@@ -585,13 +585,238 @@ class AppDatabase {
     }
   }
 
+  /// Creates or updates a SongBook metadata row without clearing existing songs.
+  void upsertSongBook({
+    required String id,
+    required String abbreviation,
+    required String title,
+    String? description,
+    String? author,
+    String? copyright,
+    String? sourceFile,
+  }) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final existing = _db.select(
+      'SELECT id FROM songbooks WHERE id = ? LIMIT 1;',
+      [id],
+    );
+    if (existing.isEmpty) {
+      _db.execute(
+        '''
+        INSERT INTO songbooks (id, abbreviation, title, description, author, copyright, source_file, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+        ''',
+        [id, abbreviation, title, description, author, copyright, sourceFile, now],
+      );
+    } else {
+      _db.execute(
+        '''
+        UPDATE songbooks
+        SET abbreviation = ?, title = ?, description = COALESCE(?, description),
+            author = COALESCE(?, author), copyright = COALESCE(?, copyright),
+            source_file = COALESCE(?, source_file), updated_at = ?
+        WHERE id = ?;
+        ''',
+        [abbreviation, title, description, author, copyright, sourceFile, now, id],
+      );
+    }
+  }
+
+  /// Lists all Songbooks / Collections with their song counts.
+  List<SongBookSummary> listSongBooks() {
+    final rows = _db.select(
+      '''
+      SELECT sb.id, sb.abbreviation, sb.title, sb.author, sb.copyright, sb.updated_at,
+             COUNT(s.id) AS song_count
+      FROM songbooks sb
+      LEFT JOIN songs s ON s.songbook_id = sb.id
+      GROUP BY sb.id
+      ORDER BY sb.title COLLATE NOCASE ASC;
+      ''',
+    );
+    return [
+      for (final row in rows)
+        SongBookSummary(
+          id: row['id'] as String,
+          abbreviation: row['abbreviation'] as String? ?? 'SB',
+          title: row['title'] as String? ?? 'Songbook',
+          author: row['author'] as String?,
+          copyright: row['copyright'] as String?,
+          songCount: (row['song_count'] as int?) ?? 0,
+          updatedAt: DateTime.fromMillisecondsSinceEpoch(
+            (row['updated_at'] as int?) ?? 0,
+          ),
+        ),
+    ];
+  }
+
+  /// Inserts or updates a single [SongItem] inside [songbookId] and replaces
+  /// its stanzas atomically. Returns the SQLite `songs.id` rowid (or `-1` if
+  /// skipped due to [DuplicateSongPolicy.skip]).
+  int upsertSong({
+    required String songbookId,
+    required SongItem song,
+    DuplicateSongPolicy duplicatePolicy = DuplicateSongPolicy.update,
+  }) {
+    final flatLyrics = song.verses.map((v) => v.cleanLyrics).join('\n\n');
+    final now = DateTime.now().millisecondsSinceEpoch;
+
+    _db.execute('BEGIN IMMEDIATE;');
+    try {
+      // Ensure target songbook exists
+      final sbExists = _db.select(
+        'SELECT id FROM songbooks WHERE id = ? LIMIT 1;',
+        [songbookId],
+      );
+      if (sbExists.isEmpty) {
+        _db.execute(
+          '''
+          INSERT INTO songbooks (id, abbreviation, title, updated_at)
+          VALUES (?, ?, ?, ?);
+          ''',
+          [songbookId, 'MY', 'My Songs', now],
+        );
+      }
+
+      int? targetDbId = song.dbId;
+      if (targetDbId == null && duplicatePolicy != DuplicateSongPolicy.keepBoth) {
+        final dup = _db.select(
+          'SELECT id FROM songs WHERE songbook_id = ? AND LOWER(title) = LOWER(?) LIMIT 1;',
+          [songbookId, song.title.trim()],
+        );
+        if (dup.isNotEmpty) {
+          if (duplicatePolicy == DuplicateSongPolicy.skip) {
+            _db.execute('COMMIT;');
+            return -1;
+          }
+          targetDbId = dup.first['id'] as int;
+        }
+      }
+
+      late final int songId;
+      if (targetDbId != null) {
+        _db.execute(
+          '''
+          UPDATE songs
+          SET songbook_id = ?, song_number = ?, title = ?, author = ?,
+              copyright = ?, ccli_number = ?, tonality = ?, search_lyrics_flat = ?
+          WHERE id = ?;
+          ''',
+          [
+            songbookId,
+            song.number,
+            song.title.trim(),
+            song.author,
+            song.copyright,
+            song.ccliNumber,
+            song.musicalKey,
+            flatLyrics,
+            targetDbId,
+          ],
+        );
+        _db.execute('DELETE FROM song_verses WHERE song_id = ?;', [targetDbId]);
+        songId = targetDbId;
+      } else {
+        _db.execute(
+          '''
+          INSERT INTO songs (
+            songbook_id, song_number, title, alias, author, composer, copyright, ccli_number,
+            tonality, capo, transposition, tempo, time_signature, verse_order, search_lyrics_flat
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+          ''',
+          [
+            songbookId,
+            song.number,
+            song.title.trim(),
+            null,
+            song.author,
+            null,
+            song.copyright,
+            song.ccliNumber,
+            song.musicalKey,
+            0,
+            0,
+            null,
+            null,
+            null,
+            flatLyrics,
+          ],
+        );
+        songId = _db.lastInsertRowId;
+      }
+
+      final insertVerseStmt = _db.prepare(
+        '''
+        INSERT INTO song_verses (
+          song_id, sequence_index, tag_type, tag_number, raw_lyrics, custom_header, custom_footer
+        ) VALUES (?, ?, ?, ?, ?, ?, ?);
+        ''',
+      );
+      for (var i = 0; i < song.verses.length; i++) {
+        final v = song.verses[i];
+        insertVerseStmt.execute([
+          songId,
+          i,
+          v.tag,
+          i + 1,
+          v.rawLyrics,
+          null,
+          null,
+        ]);
+      }
+      insertVerseStmt.close();
+
+      _db.execute(
+        'UPDATE songbooks SET updated_at = ? WHERE id = ?;',
+        [now, songbookId],
+      );
+      _db.execute('COMMIT;');
+      return songId;
+    } catch (e) {
+      _db.execute('ROLLBACK;');
+      rethrow;
+    }
+  }
+
+  /// Deletes a single song by its SQLite row id (FTS5 + song_verses cascade).
+  bool deleteSong(int songDbId) {
+    _db.execute('DELETE FROM songs WHERE id = ?;', [songDbId]);
+    return _db.updatedRows > 0;
+  }
+
+  /// Deletes an entire Songbook / Collection and all its songs.
+  bool deleteSongBook(String songbookId) {
+    _db.execute('DELETE FROM songbooks WHERE id = ?;', [songbookId]);
+    return _db.updatedRows > 0;
+  }
+
+  /// Returns all songs belonging to [songbookId], ordered by song_number then title.
+  List<SongItem> getSongsInBook(String songbookId, {bool loadVerses = true}) {
+    final rows = _db.select(
+      '''
+      SELECT id, songbook_id, song_number, title, author, copyright, ccli_number, tonality
+      FROM songs
+      WHERE songbook_id = ?
+      ORDER BY CASE WHEN song_number IS NULL THEN 1 ELSE 0 END, song_number ASC, title COLLATE NOCASE ASC;
+      ''',
+      [songbookId],
+    );
+    return _hydrateSongs(rows, loadVerses: loadVerses);
+  }
+
   /// Instant <2ms song search using FTS5 BM25 ranking or song number lookup.
   List<SongItem> searchSongs(
     String query, {
     int limit = 50,
     bool loadVerses = true,
+    String? songbookId,
   }) {
     final q = query.trim();
+
+    List<SongItem> filterBook(List<SongItem> items) {
+      if (songbookId == null || songbookId.isEmpty) return items;
+      return items.where((s) => s.songbookId == songbookId).toList();
+    }
 
     // 1. Song Number Shortcut (#12 or 12)
     final numMatch = RegExp(r'^#?(\d+)$').firstMatch(q);
@@ -599,19 +824,27 @@ class AppDatabase {
       final songNum = int.tryParse(numMatch.group(1)!);
       if (songNum != null) {
         final rows = songNumberStmt.select([songNum, limit]);
-        return _hydrateSongs(rows, loadVerses: loadVerses);
+        return filterBook(_hydrateSongs(rows, loadVerses: loadVerses));
       }
     }
 
-    // 2. Empty query: return most recent songs
+    // 2. Empty query: return songs (optionally filtered by songbook)
     if (q.isEmpty) {
-      final rows = _db.select(
-        '''
-        SELECT id, song_number, title, author, copyright, ccli_number, tonality
-        FROM songs ORDER BY id ASC LIMIT ?;
-        ''',
-        [limit],
-      );
+      final rows = (songbookId != null && songbookId.isNotEmpty)
+          ? _db.select(
+              '''
+              SELECT id, songbook_id, song_number, title, author, copyright, ccli_number, tonality
+              FROM songs WHERE songbook_id = ? ORDER BY id ASC LIMIT ?;
+              ''',
+              [songbookId, limit],
+            )
+          : _db.select(
+              '''
+              SELECT id, songbook_id, song_number, title, author, copyright, ccli_number, tonality
+              FROM songs ORDER BY id ASC LIMIT ?;
+              ''',
+              [limit],
+            );
       return _hydrateSongs(rows, loadVerses: loadVerses);
     }
 
@@ -629,7 +862,7 @@ class AppDatabase {
     if (tokens.isNotEmpty) {
       try {
         final rows = ftsSearchStmt.select([tokens, limit]);
-        return _hydrateSongs(rows, loadVerses: loadVerses);
+        return filterBook(_hydrateSongs(rows, loadVerses: loadVerses));
       } catch (e) {
         debugPrint('FTS5 query failed, falling back to LIKE: $e');
       }
@@ -639,14 +872,14 @@ class AppDatabase {
     final likePattern = '%$q%';
     final fallbackRows = _db.select(
       '''
-      SELECT id, song_number, title, author, copyright, ccli_number, tonality
+      SELECT id, songbook_id, song_number, title, author, copyright, ccli_number, tonality
       FROM songs
       WHERE title LIKE ? OR author LIKE ? OR search_lyrics_flat LIKE ?
       ORDER BY id ASC LIMIT ?;
       ''',
       [likePattern, likePattern, likePattern, limit],
     );
-    return _hydrateSongs(fallbackRows, loadVerses: loadVerses);
+    return filterBook(_hydrateSongs(fallbackRows, loadVerses: loadVerses));
   }
 
   List<SongItem> _hydrateSongs(ResultSet rows, {bool loadVerses = true}) {
@@ -676,7 +909,7 @@ class AppDatabase {
           SongVerseItem(
             id: '${vRow['id']}',
             tag: tag,
-            label: tag.startsWith('V') ? 'Verse ${tag.replaceFirst('V', '')}' : tag,
+            label: SongVerseItem.labelForTag(tag),
             rawLyrics: vRow['raw_lyrics'] as String,
           ),
         );
@@ -689,6 +922,10 @@ class AppDatabase {
       songs.add(
         SongItem(
           id: songId.toString(),
+          dbId: songId,
+          songbookId: rows.columnNames.contains('songbook_id')
+              ? row['songbook_id'] as String?
+              : null,
           number: row['song_number'] as int?,
           title: row['title'] as String,
           author: row['author'] as String? ?? 'Unknown',
@@ -1265,9 +1502,46 @@ class LibraryRepository {
     required this.bibleService,
   });
 
-  List<SongItem> searchSongs(String query) {
-    return database.searchSongs(query);
+  List<SongItem> searchSongs(String query, {String? songbookId}) {
+    return database.searchSongs(query, songbookId: songbookId);
   }
+
+  List<SongBookSummary> listSongBooks() => database.listSongBooks();
+
+  void upsertSongBook({
+    required String id,
+    required String abbreviation,
+    required String title,
+    String? description,
+    String? author,
+    String? copyright,
+    String? sourceFile,
+  }) => database.upsertSongBook(
+    id: id,
+    abbreviation: abbreviation,
+    title: title,
+    description: description,
+    author: author,
+    copyright: copyright,
+    sourceFile: sourceFile,
+  );
+
+  int saveSong({
+    required String songbookId,
+    required SongItem song,
+    DuplicateSongPolicy duplicatePolicy = DuplicateSongPolicy.update,
+  }) => database.upsertSong(
+    songbookId: songbookId,
+    song: song,
+    duplicatePolicy: duplicatePolicy,
+  );
+
+  bool deleteSong(int songDbId) => database.deleteSong(songDbId);
+
+  bool deleteSongBook(String songbookId) => database.deleteSongBook(songbookId);
+
+  List<SongItem> getSongsInBook(String songbookId) =>
+      database.getSongsInBook(songbookId);
 
   List<BibleVerseItem> searchVerses(String query) {
     return bibleService.searchVerses(query);
