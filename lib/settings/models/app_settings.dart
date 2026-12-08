@@ -28,6 +28,8 @@ class AppSettings {
 
   // Broadcast & Streaming Hub (Milestone 3)
   final int broadcastPort;
+  final String? markdownOutputPath;
+  final bool markdownOutputEnabled;
   final bool autoStartBroadcastServer;
   final bool ndiEnabled;
   final String ndiSourceName;
@@ -73,6 +75,8 @@ class AppSettings {
     this.targetProjectorDisplayId,
     this.autoLaunchProjectorOnStartup = false,
     this.broadcastPort = 7777,
+    this.markdownOutputPath,
+    this.markdownOutputEnabled = false,
     this.autoStartBroadcastServer = true,
     this.ndiEnabled = false,
     this.ndiSourceName = 'Zestage (Live Output)',
@@ -123,6 +127,8 @@ class AppSettings {
     bool clearTargetProjectorDisplayId = false,
     bool? autoLaunchProjectorOnStartup,
     int? broadcastPort,
+    String? markdownOutputPath,
+    bool? markdownOutputEnabled,
     bool? autoStartBroadcastServer,
     bool? ndiEnabled,
     String? ndiSourceName,
@@ -165,6 +171,9 @@ class AppSettings {
       autoLaunchProjectorOnStartup:
           autoLaunchProjectorOnStartup ?? this.autoLaunchProjectorOnStartup,
       broadcastPort: broadcastPort ?? this.broadcastPort,
+      markdownOutputPath: markdownOutputPath ?? this.markdownOutputPath,
+      markdownOutputEnabled:
+          markdownOutputEnabled ?? this.markdownOutputEnabled,
       autoStartBroadcastServer:
           autoStartBroadcastServer ?? this.autoStartBroadcastServer,
       ndiEnabled: ndiEnabled ?? this.ndiEnabled,
@@ -214,6 +223,8 @@ class AppSettings {
       'targetProjectorDisplayId': targetProjectorDisplayId,
       'autoLaunchProjectorOnStartup': autoLaunchProjectorOnStartup,
       'broadcastPort': broadcastPort,
+      'markdownOutputPath': markdownOutputPath,
+      'markdownOutputEnabled': markdownOutputEnabled,
       'autoStartBroadcastServer': autoStartBroadcastServer,
       'ndiEnabled': ndiEnabled,
       'ndiSourceName': ndiSourceName,
@@ -254,6 +265,8 @@ class AppSettings {
       autoLaunchProjectorOnStartup:
           json['autoLaunchProjectorOnStartup'] as bool? ?? false,
       broadcastPort: json['broadcastPort'] as int? ?? 7777,
+      markdownOutputPath: json['markdownOutputPath'] as String?,
+      markdownOutputEnabled: json['markdownOutputEnabled'] as bool? ?? false,
       autoStartBroadcastServer:
           json['autoStartBroadcastServer'] as bool? ?? true,
       ndiEnabled: json['ndiEnabled'] as bool? ?? false,

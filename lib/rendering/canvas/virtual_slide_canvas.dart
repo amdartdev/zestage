@@ -89,10 +89,7 @@ class VirtualSlideCanvas extends StatelessWidget {
 
           final isBlackout = displayState == ScreenDisplayState.blackScreen;
           final isLogoScreen = displayState == ScreenDisplayState.logoScreen;
-          final isTextHidden =
-              isBlackout ||
-              isLogoScreen ||
-              displayState == ScreenDisplayState.textCleared;
+          final isTextHidden = isBlackout || isLogoScreen;
 
           final outline = typography.outlineThickness * scaleFactor / 2;
           final outlineShadows = [
@@ -164,7 +161,7 @@ class VirtualSlideCanvas extends StatelessWidget {
           }).toList();
 
           // 2. Build 3 Layout Elements according to OutputLayoutConfig
-          final elementWidgets = <Widget>[];
+          final elementWidgets = <SlideElement, Widget>{};
 
           for (final element in effectiveLayout.sortedElements) {
             switch (element) {
@@ -174,74 +171,71 @@ class VirtualSlideCanvas extends StatelessWidget {
                 final titleFontSize =
                     typography.fontSize * spec.fontSizeScale * scaleFactor;
 
-                elementWidgets.add(
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: _crossAxisFromAlign(spec.alignment),
-                    children: [
+                elementWidgets[element] = Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: _crossAxisFromAlign(spec.alignment),
+                  children: [
+                    Text(
+                      headerText.toUpperCase(),
+                      textAlign: spec.alignment,
+                      style: TextStyle(
+                        fontFamily: typography.fontFamily,
+                        fontSize: titleFontSize.clamp(
+                          8.0 * scaleFactor,
+                          48.0 * scaleFactor,
+                        ),
+                        fontWeight: spec.isBold
+                            ? FontWeight.bold
+                            : FontWeight.w600,
+                        letterSpacing: 2.0 * scaleFactor,
+                        color: StudioProjectionColors.header,
+                        shadows: [
+                          Shadow(
+                            color: Colors.black87,
+                            blurRadius: 8 * scaleFactor,
+                            offset: Offset(0, 1.5 * scaleFactor),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (slide?.subHeader != null &&
+                        slide!.subHeader!.isNotEmpty) ...[
+                      SizedBox(height: 3 * scaleFactor),
                       Text(
-                        headerText.toUpperCase(),
+                        slide!.subHeader!,
                         textAlign: spec.alignment,
                         style: TextStyle(
                           fontFamily: typography.fontFamily,
-                          fontSize: titleFontSize.clamp(
-                            8.0 * scaleFactor,
-                            48.0 * scaleFactor,
+                          fontSize: (titleFontSize * 0.7).clamp(
+                            7.0 * scaleFactor,
+                            24.0 * scaleFactor,
                           ),
-                          fontWeight: spec.isBold
-                              ? FontWeight.bold
-                              : FontWeight.w600,
-                          letterSpacing: 2.0 * scaleFactor,
-                          color: StudioProjectionColors.header,
-                          shadows: [
-                            Shadow(
-                              color: Colors.black87,
-                              blurRadius: 8 * scaleFactor,
-                              offset: Offset(0, 1.5 * scaleFactor),
+                          fontWeight: FontWeight.w400,
+                          color: Colors.white70,
+                        ),
+                      ),
+                    ],
+                    if (spec.showAccentBar) ...[
+                      SizedBox(height: 4 * scaleFactor),
+                      Container(
+                        width: 24 * scaleFactor,
+                        height: 2 * scaleFactor,
+                        decoration: BoxDecoration(
+                          color: colors.lime,
+                          borderRadius: BorderRadius.circular(2 * scaleFactor),
+                          boxShadow: [
+                            BoxShadow(
+                              color: colors.lime.withValues(alpha: 0.6),
+                              blurRadius: 6 * scaleFactor,
                             ),
                           ],
                         ),
                       ),
-                      if (slide?.subHeader != null &&
-                          slide!.subHeader!.isNotEmpty) ...[
-                        SizedBox(height: 3 * scaleFactor),
-                        Text(
-                          slide!.subHeader!,
-                          textAlign: spec.alignment,
-                          style: TextStyle(
-                            fontFamily: typography.fontFamily,
-                            fontSize: (titleFontSize * 0.7).clamp(
-                              7.0 * scaleFactor,
-                              24.0 * scaleFactor,
-                            ),
-                            fontWeight: FontWeight.w400,
-                            color: Colors.white70,
-                          ),
-                        ),
-                      ],
-                      if (spec.showAccentBar) ...[
-                        SizedBox(height: 4 * scaleFactor),
-                        Container(
-                          width: 24 * scaleFactor,
-                          height: 2 * scaleFactor,
-                          decoration: BoxDecoration(
-                            color: colors.lime,
-                            borderRadius: BorderRadius.circular(
-                              2 * scaleFactor,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: colors.lime.withValues(alpha: 0.6),
-                                blurRadius: 6 * scaleFactor,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                      if (spec.spacingAfter > 0)
-                        SizedBox(height: spec.spacingAfter * scaleFactor),
                     ],
-                  ),
+                    if (!effectiveLayout.hasRegionBounds &&
+                        spec.spacingAfter > 0)
+                      SizedBox(height: spec.spacingAfter * scaleFactor),
+                  ],
                 );
                 break;
 
@@ -407,24 +401,23 @@ class VirtualSlideCanvas extends StatelessWidget {
                   );
                 }
 
-                elementWidgets.add(
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: _crossAxisFromAlign(spec.alignment),
-                    children: [
-                      bodyContent,
-                      if (spec.showAccentBar) ...[
-                        SizedBox(height: 6 * scaleFactor),
-                        Container(
-                          width: 32 * scaleFactor,
-                          height: 2 * scaleFactor,
-                          color: colors.lime,
-                        ),
-                      ],
-                      if (spec.spacingAfter > 0)
-                        SizedBox(height: spec.spacingAfter * scaleFactor),
+                elementWidgets[element] = Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: _crossAxisFromAlign(spec.alignment),
+                  children: [
+                    bodyContent,
+                    if (spec.showAccentBar) ...[
+                      SizedBox(height: 6 * scaleFactor),
+                      Container(
+                        width: 32 * scaleFactor,
+                        height: 2 * scaleFactor,
+                        color: colors.lime,
+                      ),
                     ],
-                  ),
+                    if (!effectiveLayout.hasRegionBounds &&
+                        spec.spacingAfter > 0)
+                      SizedBox(height: spec.spacingAfter * scaleFactor),
+                  ],
                 );
                 break;
 
@@ -434,46 +427,45 @@ class VirtualSlideCanvas extends StatelessWidget {
                 final footerFontSize =
                     typography.fontSize * spec.fontSizeScale * scaleFactor;
 
-                elementWidgets.add(
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: _crossAxisFromAlign(spec.alignment),
-                    children: [
-                      Text(
-                        footerText,
-                        textAlign: spec.alignment,
-                        style: TextStyle(
-                          fontFamily: typography.fontFamily,
-                          fontSize: footerFontSize.clamp(
-                            7.0 * scaleFactor,
-                            36.0 * scaleFactor,
+                elementWidgets[element] = Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: _crossAxisFromAlign(spec.alignment),
+                  children: [
+                    Text(
+                      footerText,
+                      textAlign: spec.alignment,
+                      style: TextStyle(
+                        fontFamily: typography.fontFamily,
+                        fontSize: footerFontSize.clamp(
+                          7.0 * scaleFactor,
+                          36.0 * scaleFactor,
+                        ),
+                        fontWeight: spec.isBold
+                            ? FontWeight.bold
+                            : FontWeight.w500,
+                        letterSpacing: 1.2 * scaleFactor,
+                        color: Colors.white70,
+                        shadows: [
+                          Shadow(
+                            color: Colors.black87,
+                            blurRadius: 6 * scaleFactor,
+                            offset: Offset(0, 1 * scaleFactor),
                           ),
-                          fontWeight: spec.isBold
-                              ? FontWeight.bold
-                              : FontWeight.w500,
-                          letterSpacing: 1.2 * scaleFactor,
-                          color: Colors.white70,
-                          shadows: [
-                            Shadow(
-                              color: Colors.black87,
-                              blurRadius: 6 * scaleFactor,
-                              offset: Offset(0, 1 * scaleFactor),
-                            ),
-                          ],
-                        ),
+                        ],
                       ),
-                      if (spec.showAccentBar) ...[
-                        SizedBox(height: 3 * scaleFactor),
-                        Container(
-                          width: 18 * scaleFactor,
-                          height: 1.5 * scaleFactor,
-                          color: colors.lime,
-                        ),
-                      ],
-                      if (spec.spacingAfter > 0)
-                        SizedBox(height: spec.spacingAfter * scaleFactor),
+                    ),
+                    if (spec.showAccentBar) ...[
+                      SizedBox(height: 3 * scaleFactor),
+                      Container(
+                        width: 18 * scaleFactor,
+                        height: 1.5 * scaleFactor,
+                        color: colors.lime,
+                      ),
                     ],
-                  ),
+                    if (!effectiveLayout.hasRegionBounds &&
+                        spec.spacingAfter > 0)
+                      SizedBox(height: spec.spacingAfter * scaleFactor),
+                  ],
                 );
                 break;
             }
@@ -491,7 +483,7 @@ class VirtualSlideCanvas extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: effectiveLayout.verticalAlignment,
               crossAxisAlignment: CrossAxisAlignment.center,
-              children: elementWidgets,
+              children: elementWidgets.values.toList(),
             ),
           );
 
@@ -525,6 +517,70 @@ class VirtualSlideCanvas extends StatelessWidget {
             );
           }
 
+          Rect pixels(Rect rect) => Rect.fromLTWH(
+            rect.left * canvasSize.width,
+            rect.top * canvasSize.height,
+            rect.width * canvasSize.width,
+            rect.height * canvasSize.height,
+          );
+          Rect? plate;
+          if (isLowerThird && effectiveLayout.hasRegionBounds) {
+            for (final region in elementWidgets.keys) {
+              final rect = pixels(effectiveLayout.regionBounds(region));
+              plate = plate?.expandToInclude(rect) ?? rect;
+            }
+            plate = plate
+                ?.inflate(4 * scaleFactor)
+                .intersect(Offset.zero & canvasSize);
+          }
+          final positionedContent = Stack(
+            children: [
+              if (plate != null)
+                Positioned.fromRect(
+                  rect: plate,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: StudioStageColors.ground.withValues(
+                        alpha: effectiveLayout.cardBackgroundOpacity,
+                      ),
+                      borderRadius: BorderRadius.circular(5 * scaleFactor),
+                      border: effectiveLayout.showCardBorder
+                          ? Border(
+                              top: BorderSide(
+                                color: StudioProjectionColors.gold,
+                                width: scaleFactor,
+                              ),
+                            )
+                          : null,
+                    ),
+                  ),
+                ),
+              for (final entry in elementWidgets.entries)
+                Positioned.fromRect(
+                  rect: pixels(effectiveLayout.regionBounds(entry.key)),
+                  child: ClipRect(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: switch (effectiveLayout
+                          .specFor(entry.key)
+                          .alignment) {
+                        TextAlign.left ||
+                        TextAlign.start => Alignment.centerLeft,
+                        TextAlign.right ||
+                        TextAlign.end => Alignment.centerRight,
+                        _ => Alignment.center,
+                      },
+                      child: SizedBox(
+                        width:
+                            canvasSize.width *
+                            effectiveLayout.regionBounds(entry.key).width,
+                        child: entry.value,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
           return ClipRect(
             child: Stack(
               fit: StackFit.expand,
@@ -544,42 +600,48 @@ class VirtualSlideCanvas extends StatelessWidget {
                   ),
                 ),
 
-                // Layer 1: Isolated Presentation Text & 3-Element Layout RepaintBoundary
-                RepaintBoundary(
-                  child: AnimatedOpacity(
-                    duration: StudioMotion.duration(context, StudioMotion.fade),
-                    opacity: isTextHidden ? 0.0 : 1.0,
-                    child: Padding(
-                      padding: EdgeInsets.only(
-                        left: 0,
-                        right: 0,
-                        top:
-                            (isLowerThird
-                                ? 110
-                                : effectiveLayout.paddingVertical) *
-                            scaleFactor,
-                        bottom:
-                            (isLowerThird
-                                ? 16
-                                : effectiveLayout.paddingVertical) *
-                            scaleFactor,
-                        // left: effectiveLayout.paddingHorizontal * scaleFactor,
-                        // right: effectiveLayout.paddingHorizontal * scaleFactor,
+                // Remove this layer on the first cleared frame, including its card.
+                if (displayState != ScreenDisplayState.textCleared)
+                  RepaintBoundary(
+                    child: AnimatedOpacity(
+                      duration: StudioMotion.duration(
+                        context,
+                        StudioMotion.fade,
                       ),
-                      child: Align(
-                        alignment: isLowerThird
-                            ? Alignment.bottomCenter
-                            : _alignmentFromVAlign(
-                                effectiveLayout.verticalAlignment,
+                      opacity: isTextHidden ? 0.0 : 1.0,
+                      child: effectiveLayout.hasRegionBounds
+                          ? positionedContent
+                          : Padding(
+                              padding: EdgeInsets.only(
+                                left: 0,
+                                right: 0,
+                                top:
+                                    (isLowerThird
+                                        ? 110
+                                        : effectiveLayout.paddingVertical) *
+                                    scaleFactor,
+                                bottom:
+                                    (isLowerThird
+                                        ? 16
+                                        : effectiveLayout.paddingVertical) *
+                                    scaleFactor,
+                                // left: effectiveLayout.paddingHorizontal * scaleFactor,
+                                // right: effectiveLayout.paddingHorizontal * scaleFactor,
                               ),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: contentBox,
-                        ),
-                      ),
+                              child: Align(
+                                alignment: isLowerThird
+                                    ? Alignment.bottomCenter
+                                    : _alignmentFromVAlign(
+                                        effectiveLayout.verticalAlignment,
+                                      ),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: contentBox,
+                                ),
+                              ),
+                            ),
                     ),
                   ),
-                ),
 
                 // Layer 2: Sanctuary Logo Overlay
                 IgnorePointer(

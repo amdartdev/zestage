@@ -29,6 +29,27 @@ class SettingsController extends ChangeNotifier {
   bool get isDarkMode => _settings.isDarkMode;
   bool get isLightMode => _settings.isLightMode;
 
+  String? get markdownOutputDestination {
+    final path = _settings.markdownOutputPath;
+    return _isMarkdownDestination(path) ? path : null;
+  }
+
+  bool _isMarkdownDestination(String? path) =>
+      path != null &&
+      p.isAbsolute(path) &&
+      p.extension(path).toLowerCase() == '.md';
+
+  Future<void> setMarkdownOutput({bool? enabled, String? path}) {
+    final destination = path ?? _settings.markdownOutputPath;
+    if (!_isMarkdownDestination(destination)) return Future.value();
+    return updateSettings(
+      _settings.copyWith(
+        markdownOutputPath: destination,
+        markdownOutputEnabled: enabled,
+      ),
+    );
+  }
+
   ThemeMode get flutterThemeMode {
     switch (_settings.themeMode) {
       case 'light':

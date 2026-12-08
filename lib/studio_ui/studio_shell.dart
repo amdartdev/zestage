@@ -138,6 +138,7 @@ class _StudioShellState extends State<StudioShell> {
 
   late final DisplayManager _displayManager;
   late final SettingsController _settingsController;
+  late (String, String?) _configuredShader;
   late final MediaStorageService _mediaStorageService;
 
   ProjectionSlide? get _currentSlide {
@@ -162,6 +163,11 @@ class _StudioShellState extends State<StudioShell> {
         widget.settingsController ??
         SettingsController(displayManager: _displayManager);
     _settingsController.attachDisplayManager(_displayManager);
+    final settings = _settingsController.settings;
+    _configuredShader = (
+      settings.defaultShaderPreset,
+      settings.defaultCustomShaderId,
+    );
     _settingsController.addListener(_onSettingsChanged);
     _shortcutController = ShortcutController(
       initialRawJson: _settingsController.settings.customShortcutsJson,
@@ -217,8 +223,10 @@ class _StudioShellState extends State<StudioShell> {
       _formattingController.updateActiveSlideAnnotations(
         initialSlide.annotations,
       );
-      widget.hub.projectSlide(initialSlide, nextSlide: nextSlide);
+      _projectPlaylistSlide(initialSlide, nextSlide: nextSlide);
     }
+
+    _syncMarkdownOutput();
 
     if (_settingsController.settings.ndiEnabled) {
       final s = _settingsController.settings;
@@ -537,8 +545,9 @@ class _StudioShellState extends State<StudioShell> {
   void _onSettingsChanged() {
     final s = _settingsController.settings;
     final active = widget.hub.activeBackground;
-    if (active.customShaderId != s.defaultCustomShaderId ||
-        active.presetIdOrPath != s.defaultShaderPreset) {
+    final configuredShader = (s.defaultShaderPreset, s.defaultCustomShaderId);
+    if (_configuredShader != configuredShader) {
+      _configuredShader = configuredShader;
       final targetBg = _defaultBroadcastBackground();
       if (active.selectionKey != targetBg.selectionKey) {
         widget.hub.setBackground(targetBg);
@@ -554,6 +563,7 @@ class _StudioShellState extends State<StudioShell> {
     widget.hub.setEcoMode(_settingsController.isEcoMode);
     widget.hub.setBroadcastLayout(s.broadcastLayout);
     widget.hub.setOverlayLayout(s.overlayLayout);
+    _syncMarkdownOutput();
     final rawShortcuts = s.customShortcutsJson;
     if (rawShortcuts != null && rawShortcuts.trim().isNotEmpty) {
       if (_shortcutController.toRawJson() != rawShortcuts) {
@@ -562,6 +572,15 @@ class _StudioShellState extends State<StudioShell> {
     } else if (_shortcutController.isAnyCustomized) {
       _shortcutController.resetAllToDefaults();
     }
+  }
+
+  void _syncMarkdownOutput() {
+    final settings = _settingsController.settings;
+    widget.hub.configureMarkdownOutput(
+      settings.markdownOutputEnabled
+          ? _settingsController.markdownOutputDestination
+          : null,
+    );
   }
 
   Future<void> _selectBroadcastBackground(BackgroundSpec background) async {
@@ -618,7 +637,7 @@ class _StudioShellState extends State<StudioShell> {
     final slide = _currentSlide;
     if (slide != null) {
       final nextSlide = _computeNextSlide(_activeItemIndex, _activeSlideIndex);
-      widget.hub.projectSlide(slide, nextSlide: nextSlide);
+      _projectPlaylistSlide(slide, nextSlide: nextSlide);
     }
     setState(() {});
   }
@@ -805,7 +824,7 @@ class _StudioShellState extends State<StudioShell> {
     if (slide != null) {
       final nextSlide = _computeNextSlide(itemIndex, 0);
       _formattingController.updateActiveSlideAnnotations(slide.annotations);
-      widget.hub.projectSlide(slide, nextSlide: nextSlide);
+      _projectPlaylistSlide(slide, nextSlide: nextSlide);
     }
   }
 
@@ -821,7 +840,7 @@ class _StudioShellState extends State<StudioShell> {
     final slide = item.slides[slideIndex];
     final nextSlide = _computeNextSlide(_activeItemIndex, slideIndex);
     _formattingController.updateActiveSlideAnnotations(slide.annotations);
-    widget.hub.projectSlide(slide, nextSlide: nextSlide);
+    _projectPlaylistSlide(slide, nextSlide: nextSlide);
   }
 
   void _stepSlide(int delta) {
@@ -838,7 +857,7 @@ class _StudioShellState extends State<StudioShell> {
           visibleStep: currentSlide.visibleStep + 1,
         );
         _updateSlideAtIndex(_activeSlideIndex, updatedSlide);
-        widget.hub.projectSlide(
+        _projectPlaylistSlide(
           updatedSlide,
           nextSlide: _computeNextSlide(_activeItemIndex, _activeSlideIndex),
         );
@@ -849,7 +868,7 @@ class _StudioShellState extends State<StudioShell> {
           visibleStep: currentSlide.visibleStep - 1,
         );
         _updateSlideAtIndex(_activeSlideIndex, updatedSlide);
-        widget.hub.projectSlide(
+        _projectPlaylistSlide(
           updatedSlide,
           nextSlide: _computeNextSlide(_activeItemIndex, _activeSlideIndex),
         );
@@ -885,7 +904,7 @@ class _StudioShellState extends State<StudioShell> {
         final slide = _currentSlide;
         if (slide != null) {
           final nextSlide = _computeNextSlide(_activeItemIndex, newSlideIdx);
-          widget.hub.projectSlide(slide, nextSlide: nextSlide);
+          _projectPlaylistSlide(slide, nextSlide: nextSlide);
         }
       }
     }
@@ -1068,7 +1087,7 @@ class _StudioShellState extends State<StudioShell> {
               _activeItemIndex,
               _activeSlideIndex,
             );
-            widget.hub.projectSlide(slide, nextSlide: nextSlide);
+            _projectPlaylistSlide(slide, nextSlide: nextSlide);
           }
         }
         break;
@@ -1195,10 +1214,21 @@ class _StudioShellState extends State<StudioShell> {
     _toasts.show(message);
   }
 
+  void _projectPlaylistSlide(
+    ProjectionSlide slide, {
+    ProjectionSlide? nextSlide,
+  }) {
+    widget.hub.projectSlide(
+      slide,
+      nextSlide: nextSlide,
+      fromDeck: _currentPlaylistItem?.category == SlideCategory.presentation,
+    );
+  }
+
   void _cueSelected() {
     final slide = _currentSlide;
     if (slide == null) return;
-    widget.hub.projectSlide(slide);
+    _projectPlaylistSlide(slide);
     widget.hub.setNextSlide(
       _computeNextSlide(_activeItemIndex, _activeSlideIndex),
     );
@@ -1669,8 +1699,10 @@ class _StudioShellState extends State<StudioShell> {
             bibleService: _bibleService,
             initialDeck: _editorDeck,
             onSaveToService: _addItemToPlan,
-            onCueLive: (slide) => widget.hub.projectSlide(slide),
-            onLiveEdit: widget.hub.updateLiveSlide,
+            onCueLive: (slide) =>
+                widget.hub.projectSlide(slide, fromDeck: true),
+            onLiveEdit: (slide) =>
+                widget.hub.updateLiveSlide(slide, fromDeck: true),
           ),
         ),
         StudioWorkspace.layouts => FloatingBayContainer(

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:zestage/broadcast/broadcast_hub.dart';
 import 'package:zestage/broadcast/display_manager.dart';
 import 'package:zestage/broadcast/server/local_broadcast_server.dart';
@@ -247,6 +248,46 @@ void main() {
       ]);
     },
   );
+
+  testWidgets('Markdown output needs a destination and copies its path', (
+    tester,
+  ) async {
+    final fixture = _Fixture();
+    final clipboard = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        clipboard.add((call.arguments as Map)['text'] as String);
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await fixture.pump(tester, size: const Size(900, 720));
+    await _select(tester, 'Broadcast');
+    final toggle = find.widgetWithText(
+      SwitchListTile,
+      'Export live Bible and song text',
+    );
+    await tester.ensureVisible(toggle);
+    expect(tester.widget<SwitchListTile>(toggle).onChanged, isNull);
+    expect(find.text('Markdown output is off.'), findsOneWidget);
+
+    final destination = p.join(Directory.systemTemp.path, 'overlay.md');
+    await fixture.settings.setMarkdownOutput(path: destination);
+    await tester.pumpAndSettle();
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(fixture.settings.settings.markdownOutputEnabled, isTrue);
+    expect(find.text('Waiting for a live Bible or song cue.'), findsOneWidget);
+    final copy = find.byTooltip('Copy Markdown path');
+    await tester.ensureVisible(copy);
+    await tester.tap(copy);
+    await tester.pump();
+    expect(clipboard, [destination]);
+    expect(fixture.feedback, ['Copied Markdown path']);
+  });
 
   testWidgets(
     'appearance updates the booth theme, projected text and Eco Mode',

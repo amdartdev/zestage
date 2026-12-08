@@ -2,6 +2,10 @@
 
 > **Zestage** is an ultra-lightweight, hardware-accelerated, cross-platform worship and live presentation studio built purely in **Flutter & Dart** for **Windows, Linux, and macOS** (with built-in Web/OBS and Tablet stage outputs).
 
+## Markdown text output
+
+Use **Settings → Broadcast → Markdown text output** to export the live Bible or song overlay to a tagged `.md` file. See the [Markdown text output guide](./docs/MARKDOWN_TEXT_OUTPUT.md) for operator setup, OBS integration, and the file format.
+
 ---
 
 ## Documentation Index
