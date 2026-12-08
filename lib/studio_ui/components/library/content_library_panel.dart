@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/studio_theme.dart';
@@ -5,6 +8,7 @@ import '../../../data/database/app_database.dart';
 import '../../../data/database/bible_service.dart';
 import '../../../data/database/deterministic_bible_autocomplete.dart';
 import '../../../data/database/smart_search_parser.dart';
+import '../../../data/importers/universal_song_importer.dart';
 import '../../../domain/models/projection_slide.dart';
 import '../../../domain/models/service_playlist.dart';
 import '../../../domain/models/song_models.dart';
@@ -17,6 +21,7 @@ import '../slide_studio/slide_studio_modal.dart';
 import 'library_item_tile.dart';
 import 'scripture_explorer_panel.dart';
 import 'shader_preview_card.dart';
+import 'song_editor_dialog.dart';
 import 'sync_status_footer.dart';
 
 /// 280px left dock managing searchable database items (Songs, Sermon Decks, Scripture).
@@ -74,6 +79,83 @@ class ContentLibraryPanel extends StatefulWidget {
 
 class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
   String _previousSearchQuery = '';
+  String? _selectedSongbookId;
+
+  Future<void> _handleOpenSongEditor({SongItem? song}) async {
+    final saved = await SongEditorDialog.show(
+      context: context,
+      repository: widget.repository,
+      initialSong: song,
+      defaultSongbookId: _selectedSongbookId,
+    );
+    if (saved == true && mounted) {
+      setState(() {});
+    }
+  }
+
+  Future<void> _handleDeleteSong(SongItem song) async {
+    final dbId = song.dbId ?? int.tryParse(song.id);
+    if (dbId == null) return;
+    final confirmed = await StudioConfirmDialog.show(
+      context,
+      title: 'Delete Song?',
+      message: 'Remove "${song.title}" from your song library?',
+      confirmLabel: 'Delete',
+      destructive: true,
+    );
+    if (confirmed && mounted) {
+      widget.repository.deleteSong(dbId);
+      setState(() {});
+      StudioToastOverlay.show(context, 'Deleted "${song.title}"');
+    }
+  }
+
+  Future<void> _handleExportCollection(List<SongItem> songs) async {
+    if (songs.isEmpty) return;
+    try {
+      final books = widget.repository.listSongBooks();
+      final selectedBook = _selectedSongbookId == null
+          ? null
+          : books
+                .where((b) => b.id == _selectedSongbookId)
+                .cast<SongBookSummary?>()
+                .firstOrNull;
+      final title = selectedBook?.title ?? 'Zestage Song Collection';
+      final safeName = title.replaceAll(RegExp(r'[^\w\s\-]'), '').trim();
+      final loc = await getSaveLocation(
+        suggestedName: '${safeName.isEmpty ? 'songbook' : safeName}.zsongs',
+        acceptedTypeGroups: const [
+          XTypeGroup(
+            label: 'Zestage Songbook (.zsongs / .json)',
+            extensions: ['zsongs', 'json'],
+          ),
+        ],
+      );
+      if (loc == null || !mounted) return;
+      final collection = SongBookCollection(
+        id: selectedBook?.id ?? 'sb_export',
+        abbreviation: selectedBook?.abbreviation ?? 'EXP',
+        title: title,
+        author: selectedBook?.author,
+        copyright: selectedBook?.copyright,
+        songs: songs,
+      );
+      await UniversalSongImporter.exportCollectionToFile(
+        collection: collection,
+        targetFile: File(loc.path),
+      );
+      if (mounted) {
+        StudioToastOverlay.show(
+          context,
+          'Exported ${songs.length} songs to ${loc.path}',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        StudioToastOverlay.show(context, 'Export failed: $e');
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -121,7 +203,15 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
     final stopwatch = Stopwatch()..start();
     final installedBibles = widget.bibleService?.installedVersions ?? const [];
     final totalSongCount = widget.repository.database.songCount;
-    final songs = widget.repository.searchSongs(widget.searchQuery);
+    final songbooks = widget.repository.listSongBooks();
+    if (_selectedSongbookId != null &&
+        !songbooks.any((b) => b.id == _selectedSongbookId)) {
+      _selectedSongbookId = null;
+    }
+    final songs = widget.repository.searchSongs(
+      widget.searchQuery,
+      songbookId: _selectedSongbookId,
+    );
     final biblePreviewSearch =
         widget.selectedTabIndex == 2 && widget.onBibleSearchSubmitted != null;
     final verses =
@@ -254,10 +344,62 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
             ),
           if (widget.selectedTabIndex == 0) ...[
             const SizedBox(height: StudioSpacing.sm),
-            StudioButton(
-              label: 'Import .vpc',
-              dense: true,
-              onPressed: widget.onImportPressed,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: StudioSpacing.sm),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    spacing: StudioSpacing.xs,
+                    runSpacing: StudioSpacing.xs,
+                    children: [
+                      StudioButton(
+                        label: '+ New Song',
+                        dense: true,
+                        variant: StudioButtonVariant.primary,
+                        onPressed: () => _handleOpenSongEditor(),
+                      ),
+                      StudioButton(
+                        label: 'Import',
+                        dense: true,
+                        onPressed: widget.onImportPressed,
+                      ),
+                      if (songs.isNotEmpty)
+                        StudioButton(
+                          label: 'Export',
+                          dense: true,
+                          onPressed: () => _handleExportCollection(songs),
+                        ),
+                    ],
+                  ),
+                  if (songbooks.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    StudioDropdown<String?>(
+                      value: _selectedSongbookId,
+                      hint: Text('All Collections ($totalSongCount)'),
+                      items: [
+                        DropdownMenuItem<String?>(
+                          value: null,
+                          child: Text(
+                            'All Collections ($totalSongCount)',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        for (final sb in songbooks)
+                          DropdownMenuItem<String?>(
+                            value: sb.id,
+                            child: Text(
+                              '${sb.title} (${sb.songCount})',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: (val) =>
+                          setState(() => _selectedSongbookId = val),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ],
           const SizedBox(height: 6),
@@ -396,7 +538,7 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
                   const SizedBox(height: 4),
                   Text(
                     widget.searchQuery.isEmpty
-                        ? 'Import a .vpc archive using the button above'
+                        ? 'Create a song or import ChordPro, OpenLyrics, SongSelect, JSON, or .vpc files above'
                         : 'Try searching by a different title, lyric, or number',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 11, color: colors.textMuted),
@@ -426,22 +568,76 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
         itemCount: songs.length,
         itemBuilder: (context, idx) {
           final song = songs[idx];
-          return LibraryItemTile(
-            title: song.title,
-            subtitle: '${song.author} • ${song.verses.length} verses',
-            badgeText: song.number != null ? '#${song.number}' : 'S',
-            onTap: () {
-              final playlistItem = PlaylistItem.fromSong(song);
-              if (widget.onPreviewItem != null) {
-                widget.onPreviewItem!(playlistItem);
-              } else {
-                widget.onAddItemToService(playlistItem);
-              }
-            },
-            onAddPressed: () {
-              final playlistItem = PlaylistItem.fromSong(song);
-              widget.onAddItemToService(playlistItem);
-            },
+          return Row(
+            children: [
+              Expanded(
+                child: LibraryItemTile(
+                  title: song.title,
+                  subtitle: '${song.author} • ${song.verses.length} verses',
+                  badgeText: song.number != null ? '#${song.number}' : 'S',
+                  onTap: () {
+                    final playlistItem = PlaylistItem.fromSong(song);
+                    if (widget.onPreviewItem != null) {
+                      widget.onPreviewItem!(playlistItem);
+                    } else {
+                      widget.onAddItemToService(playlistItem);
+                    }
+                  },
+                  onAddPressed: () {
+                    final playlistItem = PlaylistItem.fromSong(song);
+                    widget.onAddItemToService(playlistItem);
+                  },
+                ),
+              ),
+              PopupMenuButton<String>(
+                tooltip: 'Song actions',
+                padding: EdgeInsets.zero,
+                icon: Icon(
+                  Icons.more_vert_rounded,
+                  size: 16,
+                  color: colors.textMuted,
+                ),
+                onSelected: (action) {
+                  if (action == 'edit') {
+                    _handleOpenSongEditor(song: song);
+                  } else if (action == 'delete') {
+                    _handleDeleteSong(song);
+                  }
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(
+                    value: 'edit',
+                    child: Row(
+                      children: [
+                        Icon(Icons.edit_outlined, size: 15),
+                        SizedBox(width: 8),
+                        Text('Edit Song', style: TextStyle(fontSize: 12)),
+                      ],
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: 'delete',
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.delete_outline_rounded,
+                          size: 15,
+                          color: Colors.redAccent,
+                        ),
+                        SizedBox(width: 8),
+                        Text(
+                          'Delete Song',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.redAccent,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ],
           );
         },
       );
