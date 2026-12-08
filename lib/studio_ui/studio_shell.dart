@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'components/canvas/studio_monitors.dart';
+import 'components/common/shortcut_cheatsheet_dialog.dart';
 import 'components/common/studio_button.dart';
 import 'components/common/studio_primitives.dart';
 import 'components/navigation/broadcast_header_bar.dart';
@@ -107,6 +108,10 @@ class _StudioShellState extends State<StudioShell> {
       : _otherLibrarySearchQuery;
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
+  final FocusScopeNode _shellFocusScopeNode = FocusScopeNode(
+    debugLabel: 'StudioShellScope',
+  );
+  final FocusNode _shellFocusNode = FocusNode(debugLabel: 'StudioShellRoot');
   late final ServicePlaylist _playlist;
   late final BibleService _bibleService;
 
@@ -614,8 +619,18 @@ class _StudioShellState extends State<StudioShell> {
 
   void _openOutputLayoutDesigner() => _openWorkspace(StudioWorkspace.layouts);
 
-  void _openWorkspace(StudioWorkspace workspace) =>
-      setState(() => _workspace = workspace);
+  void _openWorkspace(StudioWorkspace workspace) {
+    setState(() => _workspace = workspace);
+    // Keep keyboard focus anchored inside StudioShell's Shortcuts subtree
+    // when the previous workspace's focused widgets unmount.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (!_shellFocusScopeNode.hasFocus &&
+          !FocusSafeStudioAction.isTextInputFocused()) {
+        _shellFocusNode.requestFocus();
+      }
+    });
+  }
 
   void _toggleProjector() {
     ProjectorWindowLauncher.toggle(
@@ -668,6 +683,8 @@ class _StudioShellState extends State<StudioShell> {
     _settingsController.removeListener(_onSettingsChanged);
     _formattingController.removeListener(_onFormattingChanged);
     _searchFocusNode.dispose();
+    _shellFocusNode.dispose();
+    _shellFocusScopeNode.dispose();
     _searchController.dispose();
     _shortcutController.dispose();
     _formattingController.dispose();
@@ -1225,25 +1242,81 @@ class _StudioShellState extends State<StudioShell> {
     });
   }
 
+  bool _cheatsheetOpen = false;
+
   KeyEventResult _handleGlobalKey(KeyEvent event) {
     if (event is! KeyDownEvent || _recordingSettingsShortcut) {
       return KeyEventResult.ignored;
     }
     final keyboard = HardwareKeyboard.instance;
-    if (!ShortcutBinding.opensQuickJump(
+    final route = ModalRoute.of(context);
+    if (route?.isCurrent == false) {
+      return KeyEventResult.ignored;
+    }
+    if (ShortcutBinding.opensQuickJump(
       event.logicalKey,
       control: keyboard.isControlPressed,
       meta: keyboard.isMetaPressed,
       alt: keyboard.isAltPressed,
     )) {
-      return KeyEventResult.ignored;
+      if (_quickJumpOpen) return KeyEventResult.ignored;
+      _openQuickJump();
+      return KeyEventResult.handled;
     }
-    final route = ModalRoute.of(context);
-    if (_quickJumpOpen || route?.isCurrent == false) {
-      return KeyEventResult.ignored;
+
+    // Open live Keyboard Shortcuts Cheat Sheet on F1 (unless rebound) or '?'
+    final noPrimaryMod =
+        !keyboard.isControlPressed &&
+        !keyboard.isMetaPressed &&
+        !keyboard.isAltPressed;
+    final isF1 =
+        event.logicalKey == LogicalKeyboardKey.f1 &&
+        noPrimaryMod &&
+        !keyboard.isShiftPressed &&
+        _shortcutController.findConflict(
+              const ShortcutBinding.single(LogicalKeyboardKey.f1),
+            ) ==
+            null;
+    final isQuestionMark =
+        noPrimaryMod &&
+        !FocusSafeStudioAction.isTextInputFocused() &&
+        (event.character == '?' ||
+            (event.logicalKey == LogicalKeyboardKey.slash &&
+                keyboard.isShiftPressed));
+    if ((isF1 || isQuestionMark) && !_quickJumpOpen && !_cheatsheetOpen) {
+      _openShortcutCheatsheet();
+      return KeyEventResult.handled;
     }
-    _openQuickJump();
-    return KeyEventResult.handled;
+
+    // Fallback when focus has escaped outside StudioShell's FocusScope (e.g.
+    // after unmounting a focused widget or clicking a non-focusable surface),
+    // ensuring panic & navigation shortcuts stay responsive on the first press.
+    if (!_quickJumpOpen &&
+        !_cheatsheetOpen &&
+        !_shellFocusScopeNode.hasFocus &&
+        !FocusSafeStudioAction.isTextInputFocused()) {
+      final matched = _shortcutController.matchKeyEvent(event);
+      if (matched != null) {
+        _shellFocusNode.requestFocus();
+        _handleStudioAction(StudioActionIntent(matched));
+        return KeyEventResult.handled;
+      }
+    }
+    return KeyEventResult.ignored;
+  }
+
+  Future<void> _openShortcutCheatsheet() async {
+    if (_cheatsheetOpen) return;
+    _cheatsheetOpen = true;
+    try {
+      await ShortcutCheatsheetDialog.show(
+        context: context,
+        controller: _shortcutController,
+        onOpenShortcutSettings: () => _openWorkspace(StudioWorkspace.settings),
+      );
+    } finally {
+      _cheatsheetOpen = false;
+    }
   }
 
   Future<void> _openQuickJump() async {
@@ -1284,7 +1357,14 @@ class _StudioShellState extends State<StudioShell> {
           action.label,
           'Broadcast Actions',
           () => _handleStudioAction(StudioActionIntent(action)),
+          shortcutHint: _shortcutController.getShortcutHint(action),
         ),
+      StudioCommand(
+        'Keyboard Shortcuts Cheat Sheet',
+        'System',
+        _openShortcutCheatsheet,
+        shortcutHint: 'F1 / ?',
+      ),
       StudioCommand(
         'Rename Service Plan',
         'Service Plans',
@@ -1420,6 +1500,10 @@ class _StudioShellState extends State<StudioShell> {
           actions: {
             StudioActionIntent: FocusSafeStudioAction(
               onInvokeAction: _handleStudioAction,
+              isSuppressed: () =>
+                  _recordingSettingsShortcut ||
+                  _quickJumpOpen ||
+                  _cheatsheetOpen,
             ),
             _ClearCueEmphasisIntent: CallbackAction<_ClearCueEmphasisIntent>(
               onInvoke: (_) {
@@ -1431,9 +1515,13 @@ class _StudioShellState extends State<StudioShell> {
               },
             ),
           },
-          child: Focus(
+          child: FocusScope(
+            node: _shellFocusScopeNode,
             autofocus: true,
-            child: Scaffold(
+            child: Focus(
+              focusNode: _shellFocusNode,
+              autofocus: true,
+              child: Scaffold(
               backgroundColor: context.studioPalette.page,
               body: StudioToastOverlay(
                 controller: _toasts,
@@ -1517,6 +1605,7 @@ class _StudioShellState extends State<StudioShell> {
             ),
           ),
         ),
+      ),
       ),
     );
   }

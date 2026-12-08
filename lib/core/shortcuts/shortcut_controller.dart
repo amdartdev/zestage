@@ -29,10 +29,33 @@ class StudioActionIntent extends Intent {
 /// ignore the shortcut rather than consuming the key event, ensuring typing is
 /// never swallowed. Modified shortcuts (Ctrl/Cmd/Alt) and Function keys (F1-F12)
 /// remain active.
+/// Built-in keyboard shortcut preset profiles.
+enum ShortcutPreset {
+  zestageDefault,
+  proPresenterStyle,
+  worshipMinimal;
+
+  String get label => switch (this) {
+    ShortcutPreset.zestageDefault => 'Zestage Default',
+    ShortcutPreset.proPresenterStyle => 'ProPresenter Style',
+    ShortcutPreset.worshipMinimal => 'Worship Minimal',
+  };
+
+  String get description => switch (this) {
+    ShortcutPreset.zestageDefault =>
+      'Balanced defaults for live slide navigation, panic controls, and scripture emphasis.',
+    ShortcutPreset.proPresenterStyle =>
+      'Familiar function-key clear shortcuts (F1 Blackout, F2 Clear Text) and arrow navigation.',
+    ShortcutPreset.worshipMinimal =>
+      'Essential navigation and panic keys only — minimizes accidental single-key presses.',
+  };
+}
+
 class FocusSafeStudioAction extends Action<StudioActionIntent> {
   final void Function(StudioActionIntent intent) onInvokeAction;
+  final bool Function()? isSuppressed;
 
-  FocusSafeStudioAction({required this.onInvokeAction});
+  FocusSafeStudioAction({required this.onInvokeAction, this.isSuppressed});
 
   static bool isTextInputFocused() {
     final focus = FocusManager.instance.primaryFocus;
@@ -45,6 +68,7 @@ class FocusSafeStudioAction extends Action<StudioActionIntent> {
 
   @override
   bool isEnabled(StudioActionIntent intent) {
+    if (isSuppressed?.call() == true) return false;
     if (isTextInputFocused()) {
       final keys = HardwareKeyboard.instance;
       final hasModifier =
@@ -154,7 +178,7 @@ class ShortcutController extends ChangeNotifier {
 
     // Workspace
     StudioAction.globalSearch: const [
-      ShortcutBinding.primary(LogicalKeyboardKey.keyK),
+      ShortcutBinding.primary(LogicalKeyboardKey.keyF),
     ],
     StudioAction.newPresentation: const [
       ShortcutBinding.primary(LogicalKeyboardKey.keyN),
@@ -225,6 +249,124 @@ class ShortcutController extends ChangeNotifier {
     }
   }
 
+  /// Explicitly unassigns all bindings from [action].
+  void clearBindings(StudioAction action) {
+    final current = _bindings[action];
+    if (current != null && current.isNotEmpty) {
+      _bindings[action] = [];
+      notifyListeners();
+    }
+  }
+
+  /// Atomically removes any colliding keystrokes from other actions and assigns
+  /// [binding] to [target]. When [replaceExisting] is true, [binding] becomes
+  /// the sole binding; otherwise it becomes the primary binding while keeping
+  /// non-duplicate secondary bindings.
+  void reassignBinding(
+    StudioAction target,
+    ShortcutBinding binding, {
+    bool replaceExisting = true,
+  }) {
+    for (final entry in _bindings.entries) {
+      if (entry.key == target) continue;
+      entry.value.removeWhere(binding.hasSameKeystroke);
+    }
+    if (replaceExisting) {
+      _bindings[target] = [binding];
+    } else {
+      final existing = _bindings[target] ?? const <ShortcutBinding>[];
+      _bindings[target] = [
+        binding,
+        ...existing.skip(1).where((other) => !binding.hasSameKeystroke(other)),
+      ];
+    }
+    notifyListeners();
+  }
+
+  /// Swaps the primary bindings between two actions.
+  void swapBindings(StudioAction a, StudioAction b) {
+    if (a == b) return;
+    final listA = List<ShortcutBinding>.from(_bindings[a] ?? const []);
+    final listB = List<ShortcutBinding>.from(_bindings[b] ?? const []);
+    final primaryA = listA.isNotEmpty ? listA.removeAt(0) : null;
+    final primaryB = listB.isNotEmpty ? listB.removeAt(0) : null;
+
+    if (primaryB != null) {
+      listA.removeWhere(primaryB.hasSameKeystroke);
+      listA.insert(0, primaryB);
+    }
+    if (primaryA != null) {
+      listB.removeWhere(primaryA.hasSameKeystroke);
+      listB.insert(0, primaryA);
+    }
+
+    _bindings[a] = listA;
+    _bindings[b] = listB;
+    notifyListeners();
+  }
+
+  /// Applies a built-in [ShortcutPreset] profile.
+  void applyPreset(ShortcutPreset preset) {
+    resetAllToDefaults(notify: false);
+    switch (preset) {
+      case ShortcutPreset.zestageDefault:
+        break;
+      case ShortcutPreset.proPresenterStyle:
+        _bindings[StudioAction.blackout] = const [
+          ShortcutBinding.single(LogicalKeyboardKey.f1),
+        ];
+        _bindings[StudioAction.clearText] = const [
+          ShortcutBinding.single(LogicalKeyboardKey.f2),
+        ];
+        _bindings[StudioAction.logo] = const [
+          ShortcutBinding.single(LogicalKeyboardKey.f3),
+        ];
+        _bindings[StudioAction.freeze] = const [
+          ShortcutBinding.single(LogicalKeyboardKey.f4),
+        ];
+        _bindings[StudioAction.nextSlide] = const [
+          ShortcutBinding.single(LogicalKeyboardKey.space),
+          ShortcutBinding.single(LogicalKeyboardKey.arrowRight),
+        ];
+        _bindings[StudioAction.previousSlide] = const [
+          ShortcutBinding.single(LogicalKeyboardKey.arrowLeft),
+        ];
+        break;
+      case ShortcutPreset.worshipMinimal:
+        for (final action in const [
+          StudioAction.firstSlide,
+          StudioAction.lastSlide,
+          StudioAction.highlightColor1,
+          StudioAction.highlightColor2,
+          StudioAction.highlightColor3,
+          StudioAction.highlightColor4,
+          StudioAction.pastorSpotlight,
+          StudioAction.bold,
+          StudioAction.italic,
+          StudioAction.underline,
+        ]) {
+          _bindings[action] = [];
+        }
+        break;
+    }
+    notifyListeners();
+  }
+
+  /// Returns all actions currently bound to [binding] (excluding [excludingAction]).
+  List<StudioAction> findAllConflicts(
+    ShortcutBinding binding, {
+    StudioAction? excludingAction,
+  }) {
+    final conflicts = <StudioAction>[];
+    for (final entry in _bindings.entries) {
+      if (excludingAction != null && entry.key == excludingAction) continue;
+      if (entry.value.any(binding.hasSameKeystroke)) {
+        conflicts.add(entry.key);
+      }
+    }
+    return conflicts;
+  }
+
   /// Resets a single [action] to its default keybindings.
   void resetToDefault(StudioAction action) {
     final def = defaultBindings[action];
@@ -288,6 +430,27 @@ class ShortcutController extends ChangeNotifier {
       }
     }
     return map;
+  }
+
+  /// Matches a raw [KeyEvent] against all active bindings, returning the
+  /// corresponding [StudioAction] or `null` if none match.
+  StudioAction? matchKeyEvent(KeyEvent event, {bool? isMacOS}) {
+    final captured = ShortcutBinding.capture(event);
+    if (captured == null) return null;
+    for (final entry in _bindings.entries) {
+      for (final binding in entry.value) {
+        final left = binding.toSingleActivator(isMacOS: isMacOS);
+        final right = captured.toSingleActivator(isMacOS: isMacOS);
+        if (left.trigger == right.trigger &&
+            left.control == right.control &&
+            left.meta == right.meta &&
+            left.shift == right.shift &&
+            left.alt == right.alt) {
+          return entry.key;
+        }
+      }
+    }
+    return null;
   }
 
   /// Serializes custom keybindings into JSON map for persistence.

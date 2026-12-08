@@ -69,7 +69,7 @@ void main() {
       // Check specific expected defaults
       expect(
         controller.getPrimaryBinding(StudioAction.globalSearch),
-        equals(const ShortcutBinding.primary(LogicalKeyboardKey.keyK)),
+        equals(const ShortcutBinding.primary(LogicalKeyboardKey.keyF)),
       );
       expect(
         controller.getPrimaryBinding(StudioAction.blackout),
@@ -188,6 +188,74 @@ void main() {
       );
       expect(restoredController.isCustomized(StudioAction.globalSearch), isTrue);
       expect(restoredController.isCustomized(StudioAction.blackout), isFalse);
+    });
+
+    test('reassignBinding removes conflicting key from prior owner atomically', () {
+      final controller = ShortcutController();
+      const bKey = ShortcutBinding.single(LogicalKeyboardKey.keyB);
+
+      expect(controller.findConflict(bKey), equals(StudioAction.blackout));
+      controller.reassignBinding(StudioAction.freeze, bKey);
+
+      expect(controller.getBindings(StudioAction.freeze), equals([bKey]));
+      expect(controller.getBindings(StudioAction.blackout), isEmpty);
+      expect(controller.findConflict(bKey), equals(StudioAction.freeze));
+    });
+
+    test('swapBindings exchanges primary bindings cleanly between two actions', () {
+      final controller = ShortcutController();
+      controller.swapBindings(StudioAction.blackout, StudioAction.freeze);
+
+      expect(
+        controller.getPrimaryBinding(StudioAction.blackout),
+        equals(const ShortcutBinding.single(LogicalKeyboardKey.keyF)),
+      );
+      expect(
+        controller.getPrimaryBinding(StudioAction.freeze),
+        equals(const ShortcutBinding.single(LogicalKeyboardKey.keyB)),
+      );
+    });
+
+    test('clearBindings unassigns an action and applyPreset switches profiles', () {
+      final controller = ShortcutController();
+      controller.clearBindings(StudioAction.logo);
+      expect(controller.getBindings(StudioAction.logo), isEmpty);
+      expect(controller.getShortcutHint(StudioAction.logo), isEmpty);
+
+      controller.applyPreset(ShortcutPreset.proPresenterStyle);
+      expect(
+        controller.getPrimaryBinding(StudioAction.blackout),
+        equals(const ShortcutBinding.single(LogicalKeyboardKey.f1)),
+      );
+      expect(
+        controller.getPrimaryBinding(StudioAction.clearText),
+        equals(const ShortcutBinding.single(LogicalKeyboardKey.f2)),
+      );
+
+      controller.applyPreset(ShortcutPreset.worshipMinimal);
+      expect(controller.getBindings(StudioAction.pastorSpotlight), isEmpty);
+      expect(controller.getBindings(StudioAction.nextSlide), isNotEmpty);
+    });
+
+    test('FocusSafeStudioAction respects isSuppressed callback', () {
+      var invoked = false;
+      var suppressed = true;
+      final action = FocusSafeStudioAction(
+        onInvokeAction: (_) => invoked = true,
+        isSuppressed: () => suppressed,
+      );
+
+      expect(
+        action.isEnabled(const StudioActionIntent(StudioAction.blackout)),
+        isFalse,
+      );
+      suppressed = false;
+      expect(
+        action.isEnabled(const StudioActionIntent(StudioAction.blackout)),
+        isTrue,
+      );
+      action.invoke(const StudioActionIntent(StudioAction.blackout));
+      expect(invoked, isTrue);
     });
   });
 }

@@ -25,18 +25,24 @@ class KeyboardShortcutTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.studioColors;
-    String display = shortcut ?? '';
-
     if (action != null && controller != null) {
-      final hint = controller!.getShortcutHint(action!);
-      if (hint.isNotEmpty) {
-        display = hint;
-      }
+      return ListenableBuilder(
+        listenable: controller!,
+        builder: (context, _) {
+          final hint = controller!.getShortcutHint(action!);
+          if (hint.isEmpty) return const SizedBox.shrink();
+          return _buildKeycap(context, hint);
+        },
+      );
     }
 
+    final display = shortcut ?? '';
     if (display.isEmpty) return const SizedBox.shrink();
+    return _buildKeycap(context, display);
+  }
 
+  Widget _buildKeycap(BuildContext context, String display) {
+    final colors = context.studioColors;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
       decoration: BoxDecoration(
