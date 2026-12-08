@@ -81,6 +81,15 @@ class ShortcutBinding {
     );
   }
 
+  /// True when this binding has no Ctrl/Meta/Alt/Primary modifiers.
+  bool get isSingleUnmodifiedKey =>
+      !control && !meta && !alt && !isPrimaryModifier;
+
+  /// True when the trigger key is a function key (F1..F12).
+  bool get isFunctionKey =>
+      trigger.keyId >= LogicalKeyboardKey.f1.keyId &&
+      trigger.keyId <= LogicalKeyboardKey.f12.keyId;
+
   /// Compares the keys pressed, resolving the platform's primary modifier.
   bool hasSameKeystroke(ShortcutBinding other) {
     if (trigger != other.trigger || shift != other.shift || alt != other.alt) {
@@ -153,6 +162,13 @@ class ShortcutBinding {
     if (key == LogicalKeyboardKey.tab) return 'Tab';
     if (key == LogicalKeyboardKey.delete) return 'Del';
     if (key == LogicalKeyboardKey.backspace) return 'Backspace';
+    if (key == LogicalKeyboardKey.slash) return '/';
+    if (key == LogicalKeyboardKey.comma) return ',';
+    if (key == LogicalKeyboardKey.period) return '.';
+    if (key == LogicalKeyboardKey.minus) return '-';
+    if (key == LogicalKeyboardKey.equal) return '=';
+    if (key == LogicalKeyboardKey.bracketLeft) return '[';
+    if (key == LogicalKeyboardKey.bracketRight) return ']';
 
     // Letters & Digits: use clean upper-case label
     final label = key.keyLabel;

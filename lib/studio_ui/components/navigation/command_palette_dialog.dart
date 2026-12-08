@@ -2,13 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/theme/studio_theme.dart';
+import '../common/keyboard_shortcut_tag.dart';
 import '../common/studio_primitives.dart';
 
 class StudioCommand {
-  const StudioCommand(this.title, this.group, this.run);
+  const StudioCommand(
+    this.title,
+    this.group,
+    this.run, {
+    this.shortcutHint,
+  });
   final String title;
   final String group;
   final VoidCallback run;
+  final String? shortcutHint;
 }
 
 class CommandPaletteDialog extends StatefulWidget {
@@ -110,6 +117,11 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
                             overflow: TextOverflow.ellipsis,
                           ),
                           subtitle: Text(command.group),
+                          trailing:
+                              command.shortcutHint != null &&
+                                  command.shortcutHint!.isNotEmpty
+                              ? KeyboardShortcutTag(command.shortcutHint!)
+                              : null,
                           onTap: () => _execute(command),
                         );
                       },

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../core/shortcuts/shortcut_binding.dart';
 import '../../core/shortcuts/shortcut_controller.dart';
 import '../../core/shortcuts/studio_action.dart';
@@ -224,16 +225,26 @@ class _ShortcutsSettingsTabState extends State<ShortcutsSettingsTab> {
   }
 
   Future<void> _openKeyRecorderDialog(BuildContext context, StudioAction action) async {
-    final recordedBinding = await KeyBindingRecorderDialog.show(
+    final result = await KeyBindingRecorderDialog.showResult(
       context: context,
       action: action,
       controller: widget.shortcutController,
     );
 
-    if (recordedBinding != null && mounted) {
+    if (result != null && mounted) {
       setState(() {
-        widget.shortcutController.setBindings(action, [recordedBinding]);
-        widget.onShortcutsSaved(widget.shortcutController.toRawJson());
+        if (result.cleared) {
+          widget.shortcutController.clearBindings(action);
+        } else if (result.swapWith != null) {
+          widget.shortcutController.swapBindings(action, result.swapWith!);
+        } else if (result.binding != null) {
+          widget.shortcutController.reassignBinding(action, result.binding!);
+        }
+        widget.onShortcutsSaved(
+          widget.shortcutController.isAnyCustomized
+              ? widget.shortcutController.toRawJson()
+              : null,
+        );
       });
     }
   }
@@ -477,6 +488,19 @@ class _ActionBindingCard extends StatelessWidget {
   }
 }
 
+/// Result returned by [KeyBindingRecorderDialog.showResult].
+class KeyBindingRecorderResult {
+  final ShortcutBinding? binding;
+  final bool cleared;
+  final StudioAction? swapWith;
+
+  const KeyBindingRecorderResult({
+    this.binding,
+    this.cleared = false,
+    this.swapWith,
+  });
+}
+
 /// Interactive Key Recording Dialog capturing `HardwareKeyboard` key events.
 class KeyBindingRecorderDialog extends StatefulWidget {
   final StudioAction action;
@@ -492,8 +516,21 @@ class KeyBindingRecorderDialog extends StatefulWidget {
     required BuildContext context,
     required StudioAction action,
     required ShortcutController controller,
+  }) async {
+    final res = await showResult(
+      context: context,
+      action: action,
+      controller: controller,
+    );
+    return res?.binding;
+  }
+
+  static Future<KeyBindingRecorderResult?> showResult({
+    required BuildContext context,
+    required StudioAction action,
+    required ShortcutController controller,
   }) {
-    return showDialog<ShortcutBinding>(
+    return showDialog<KeyBindingRecorderResult>(
       context: context,
       barrierDismissible: true,
       builder: (ctx) => KeyBindingRecorderDialog(
@@ -527,6 +564,11 @@ class _KeyBindingRecorderDialogState extends State<KeyBindingRecorderDialog> {
   }
 
   void _handleKeyEvent(KeyEvent event) {
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.escape) {
+      Navigator.of(context).pop(null);
+      return;
+    }
     final binding = ShortcutBinding.capture(event);
     if (binding != null) setState(() => _capturedBinding = binding);
   }
@@ -534,7 +576,8 @@ class _KeyBindingRecorderDialogState extends State<KeyBindingRecorderDialog> {
   @override
   Widget build(BuildContext context) {
     final colors = context.studioColors;
-    final conflict = _capturedBinding != null
+    final isReserved = _capturedBinding?.isReservedForQuickJump ?? false;
+    final conflict = (!isReserved && _capturedBinding != null)
         ? widget.controller.findConflict(
             _capturedBinding!,
             excludingAction: widget.action,
@@ -580,7 +623,7 @@ class _KeyBindingRecorderDialogState extends State<KeyBindingRecorderDialog> {
               ),
               const SizedBox(height: 6),
               Text(
-                'Press the desired key combination on your keyboard (e.g. Ctrl+Shift+N, Space, or F5).',
+                'Press the desired key combination on your keyboard (e.g. Ctrl+Shift+N, Space, or F5). Press Esc to cancel.',
                 style: TextStyle(fontSize: 11.5, color: colors.textSecondary),
               ),
 
@@ -593,7 +636,7 @@ class _KeyBindingRecorderDialogState extends State<KeyBindingRecorderDialog> {
                   color: colors.subPanel,
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                    color: conflict != null
+                    color: (isReserved || conflict != null)
                         ? colors.accentAmber
                         : (_capturedBinding != null ? colors.lime : colors.borderLight),
                     width: 1.5,
@@ -636,7 +679,33 @@ class _KeyBindingRecorderDialogState extends State<KeyBindingRecorderDialog> {
                       ),
               ),
 
-              if (conflict != null) ...[
+              if (isReserved) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: colors.accentAmber.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: colors.accentAmber.withValues(alpha: 0.4)),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.lock_outline_rounded, size: 16, color: colors.accentAmber),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '${_capturedBinding!.displayLabel()} is reserved for Quick Jump. Choose another key.',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: colors.accentAmber,
+                            height: 1.3,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ] else if (conflict != null) ...[
                 const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -651,7 +720,7 @@ class _KeyBindingRecorderDialogState extends State<KeyBindingRecorderDialog> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Warning: This shortcut is currently used by "${conflict.label}". Saving will assign it to "${widget.action.label}".',
+                          'Warning: This shortcut is currently used by "${conflict.label}". Saving will reassign it to "${widget.action.label}".',
                           style: TextStyle(
                             fontSize: 11,
                             color: colors.accentAmber,
@@ -668,8 +737,17 @@ class _KeyBindingRecorderDialogState extends State<KeyBindingRecorderDialog> {
 
               // Actions Footer
               Row(
-                mainAxisAlignment: MainAxisAlignment.end,
                 children: [
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(
+                      const KeyBindingRecorderResult(cleared: true),
+                    ),
+                    child: Text(
+                      'Clear / Unassign',
+                      style: TextStyle(color: colors.emergencyRed, fontSize: 12),
+                    ),
+                  ),
+                  const Spacer(),
                   TextButton(
                     onPressed: () => Navigator.of(context).pop(null),
                     child: Text(
@@ -677,10 +755,21 @@ class _KeyBindingRecorderDialogState extends State<KeyBindingRecorderDialog> {
                       style: TextStyle(color: colors.textSecondary),
                     ),
                   ),
+                  if (conflict != null) ...[
+                    const SizedBox(width: 6),
+                    OutlinedButton(
+                      onPressed: () => Navigator.of(context).pop(
+                        KeyBindingRecorderResult(swapWith: conflict),
+                      ),
+                      child: const Text('Swap Keys'),
+                    ),
+                  ],
                   const SizedBox(width: 8),
                   ElevatedButton(
-                    onPressed: _capturedBinding != null
-                        ? () => Navigator.of(context).pop(_capturedBinding)
+                    onPressed: (_capturedBinding != null && !isReserved)
+                        ? () => Navigator.of(context).pop(
+                            KeyBindingRecorderResult(binding: _capturedBinding),
+                          )
                         : null,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: colors.lime,
