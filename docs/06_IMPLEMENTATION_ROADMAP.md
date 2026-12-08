@@ -157,47 +157,47 @@
 ## Milestone 10 - Built-In Slide & Sermon Notes Studio
 
 ### Deliverables
-[] Structured Slide & Sermon Note Domain Models
-- [] Create branch `milestone/10-slide-and-sermon-studio` off `dev` per repository workflow rules
-- [] Research and compare open-source presentation/block-editor patterns in Flutter before implementation per repository rules
-- [] Extend `ProjectionSlide` and `PlaylistItem` to support multi-slide **Sermon / Presentation Decks**, per-slide layout templates (`Title + Subtitle`, `Heading + Bullet List`, `Scripture Callout`, `Two-Column Comparison`, `Key Quote / Point`), and optional private **Speaker / Sermon Notes** (visible on Stage Monitor and Operator Console, hidden on Audience Output)
-- [] Add a dedicated `presentations` / `sermon_decks` persistence table in `AppDatabase` so created slide decks can be saved in the Library for reuse across future services
+- [x] Structured Slide & Sermon Note Domain Models
+  - [x] Create branch `milestone/10-slide-and-sermon-studio` off `dev` per repository workflow rules
+  - [x] Research and compare open-source presentation/block-editor patterns in Flutter before implementation per repository rules
+  - [x] Extend `ProjectionSlide` and `PlaylistItem` to support multi-slide **Sermon / Presentation Decks**, per-slide layout templates (`Title + Subtitle`, `Heading + Bullet List`, `Scripture Callout`, `Two-Column Comparison`, `Key Quote / Point`), and optional private **Speaker / Sermon Notes** (visible on Stage Monitor and Operator Console, hidden on Audience Output)
+  - [x] Add a dedicated `presentations` / `sermon_decks` persistence table in `AppDatabase` so created slide decks can be saved in the Library for reuse across future services
 
-[] Comprehensive Slide & Sermon Notes Builder UI
-- [] Replace the basic `CustomSlideDialog` with a full **Slide & Sermon Notes Studio** (`lib/studio_ui/components/slide_studio/slide_studio_modal.dart`) featuring a left slide-thumbnail strip (add, duplicate, reorder, delete slides), a center 16:9 WYSIWYG slide canvas, and a right inspector panel
-- [] Implement rich content layout & text formatting controls in the studio: template presets, bulleted/numbered lists, inline emphasis (bold, italic, underline, strikethrough, text color, marker highlight), per-element alignment, and auto-fit vs. manual font sizing
-- [] Implement per-slide and deck-wide background customization (built-in and custom GLSL shaders, solid/gradient colors, or custom image backgrounds with dimming/blur tint)
-- [] Add a **Sermon Notes / Smart Paste** editor tab that converts structured sermon outlines (headings, bullet points, and inline scripture references like `John 3:16`) into auto-paginated slides with one click, automatically fetching verse text from `BibleService`
-- [] Add unit and widget tests for the Slide & Sermon Notes Studio, smart sermon outline pagination, and library/playlist integration (`flutter analyze` + `flutter test`)
+- [x] Comprehensive Slide & Sermon Notes Builder UI
+  - [x] Replace the basic `CustomSlideDialog` with a full **Slide & Sermon Notes Studio** (`lib/studio_ui/components/slide_studio/slide_studio_modal.dart`) featuring a left slide-thumbnail strip (add, duplicate, reorder, delete slides), a center 16:9 WYSIWYG slide canvas, and a right inspector panel
+  - [x] Implement rich content layout & text formatting controls in the studio: template presets, bulleted/numbered lists, inline emphasis (bold, italic, underline, strikethrough, text color, marker highlight), per-element alignment, and auto-fit vs. manual font sizing
+  - [x] Implement per-slide and deck-wide background customization (built-in and custom GLSL shaders, solid/gradient colors, or custom image backgrounds with dimming/blur tint)
+  - [x] Add a **Sermon Notes / Smart Paste** editor tab that converts structured sermon outlines (headings, bullet points, and inline scripture references like `John 3:16`) into auto-paginated slides with one click, automatically fetching verse text from `BibleService`
+  - [x] Add unit and widget tests for the Slide & Sermon Notes Studio, smart sermon outline pagination, and library/playlist integration (`flutter analyze` + `flutter test`)
 
-[] Inline Scripture Auto-Expansion in Sermon Notes
-- [] Detect scripture references typed inside the Sermon Notes / Slide Builder (e.g., `/verse Rom 8:28` or "Insert Scripture Slide" action)
-- [] Automatically fetch verse text from the active translation in `BibleService` and insert a formatted Scripture slide into the sermon deck
+- [x] Inline Scripture Auto-Expansion in Sermon Notes
+  - [x] Detect scripture references typed inside the Sermon Notes / Slide Builder (e.g., `/verse Rom 8:28` or "Insert Scripture Slide" action)
+  - [x] Automatically fetch verse text from the active translation in `BibleService` and insert a formatted Scripture slide into the sermon deck
 
-[] Per-Slide Progressive Bullet Reveal / Step Build
-- [] Support progressive bullet-point reveal on sermon slides so pressing `Next Slide` reveals one point at a time (with optional dimming of previous points) without duplicating slides manually
+- [x] Per-Slide Progressive Bullet Reveal / Step Build
+  - [x] Support progressive bullet-point reveal on sermon slides so pressing `Next Slide` reveals one point at a time (with optional dimming of previous points) without duplicating slides manually
 
 ---
 
 ## Milestone 11 - Dynamic Keyboard Shortcuts & Action Binding System
 
 ### Deliverables
-[] Centralized Shortcut Registry & Action Dispatcher
-- [] Create branch `milestone/11-dynamic-keyboard-shortcuts` off `dev` per repository workflow rules
-- [] Define a strongly-typed `StudioAction` enum and `ShortcutBinding` model in `lib/core/shortcuts/` covering all studio operations: Slide Navigation (`Next Slide`, `Previous Slide`, `Next Item`, `Previous Item`), Panic Controls (`Blackout`, `Clear Text`, `Freeze`, `Logo`), Formatting (`Bold`, `Italic`, `Underline`, `Highlight Colors 1–4`, `Pastor Spotlight`), Output Toggles (`Projector Live`, `NDI Stream`, `Lower-Third Mode`), and Workspace Actions (`Global Search`, `New Slide / Sermon Deck`, `Save Service Plan`, `Open Settings`)
-- [] Implement `ShortcutController` (`ChangeNotifier`) managing active bindings, default presets, platform-aware modifier normalization (`Ctrl` on Windows/Linux, `Cmd` on macOS), and JSON persistence in `AppSettings`
-- [] Ensure focus-safe shortcut dispatching in `StudioShell` so single-key shortcuts (like `B`, `C`, `F`, `L`, `Space`) automatically yield when an operator is typing inside a `TextField` or the Slide Studio editor
+- [x] Centralized Shortcut Registry & Action Dispatcher
+  - [x] Create branch `milestone/11-dynamic-keyboard-shortcuts` off `dev` per repository workflow rules
+  - [x] Define a strongly-typed `StudioAction` enum and `ShortcutBinding` model in `lib/core/shortcuts/` covering all studio operations: Slide Navigation (`Next Slide`, `Previous Slide`, `Next Item`, `Previous Item`), Panic Controls (`Blackout`, `Clear Text`, `Freeze`, `Logo`), Formatting (`Bold`, `Italic`, `Underline`, `Highlight Colors 1–4`, `Pastor Spotlight`), Output Toggles (`Projector Live`, `NDI Stream`, `Lower-Third Mode`), and Workspace Actions (`Global Search`, `New Slide / Sermon Deck`, `Save Service Plan`, `Open Settings`)
+  - [x] Implement `ShortcutController` (`ChangeNotifier`) managing active bindings, default presets, platform-aware modifier normalization (`Ctrl` on Windows/Linux, `Cmd` on macOS), and JSON persistence in `AppSettings`
+  - [x] Ensure focus-safe shortcut dispatching in `StudioShell` so single-key shortcuts (like `B`, `C`, `F`, `L`, `Space`) automatically yield when an operator is typing inside a `TextField` or the Slide Studio editor
 
-[] Interactive Keybinding Customization UI & Live Keycap Sync
-- [] Add a dedicated **Keyboard Shortcuts** tab in `SettingsDialog` (`lib/settings/ui/settings_dialog.dart`) displaying categorized actions, a search/filter bar, a "Press keys to bind..." key-capture recorder, conflict detection warnings, and per-action / global **Reset to Default** buttons
-- [] Connect `KeyboardShortcutTag` badges across `TopHeaderBar`, `SearchInputField`, `PlaybackControlBar`, and `SlideFormattingToolbar` to `ShortcutController` so customized shortcuts dynamically update their displayed keycap hints throughout the UI
-- [] Add unit and widget tests for custom keybinding capture, conflict resolution, text-input focus guard, and action invocation (`flutter analyze` + `flutter test`)
+- [x] Interactive Keybinding Customization UI & Live Keycap Sync
+  - [x] Add a dedicated **Keyboard Shortcuts** tab in `SettingsDialog` (`lib/settings/ui/settings_dialog.dart`) displaying categorized actions, a search/filter bar, a "Press keys to bind..." key-capture recorder, conflict detection warnings, and per-action / global **Reset to Default** buttons
+  - [x] Connect `KeyboardShortcutTag` badges across `TopHeaderBar`, `SearchInputField`, `PlaybackControlBar`, and `SlideFormattingToolbar` to `ShortcutController` so customized shortcuts dynamically update their displayed keycap hints throughout the UI
+  - [x] Add unit and widget tests for custom keybinding capture, conflict resolution, text-input focus guard, and action invocation (`flutter analyze` + `flutter test`)
 
 ---
 
 # Suggested Features (Pending Review)
 
-[] Stage Confidence Monitor Sermon Notes & Countdown Timer (Target: Milestone 10)
-- [] Stream private Speaker / Sermon Notes for the active slide to `/stage` (`http://localhost:7777/stage`) so speakers can view notes alongside current/next slides
-- [] Add a configurable Sermon / Segment Countdown Timer in the studio console that syncs live to the Stage Confidence Monitor
+- [x] Stage Confidence Monitor Sermon Notes & Countdown Timer (Target: Milestone 10)
+  - [x] Stream private Speaker / Sermon Notes for the active slide to `/stage` (`http://localhost:7777/stage`) so speakers can view notes alongside current/next slides
+  - [x] Add a configurable Sermon / Segment Countdown Timer in the studio console that syncs live to the Stage Confidence Monitor
 

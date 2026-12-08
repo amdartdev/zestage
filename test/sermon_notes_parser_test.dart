@@ -464,5 +464,81 @@ Speaker Note: Welcome all first-time visitors warmly
       expect(slides[0].header, isNotEmpty);
       expect(slides[0].bullets.length, equals(2));
     });
+
+    test('pairs # H1 title with an immediate subtitle line without turning into bullets', () async {
+      const outline = '''
+# Living in Grace
+Walking in unmerited favor
+''';
+      final slides = await SermonNotesParser.parseOutline(
+        rawText: outline,
+        bibleService: bibleService,
+      );
+      expect(slides.length, equals(1));
+      expect(slides[0].template, equals(SlideTemplate.titleSubtitle));
+      expect(slides[0].header, equals('Living in Grace'));
+      expect(slides[0].subHeader, equals('Walking in unmerited favor'));
+      expect(slides[0].bullets, isEmpty);
+    });
+
+    test('does not false-positive ordinary prose containing " vs " into twoColumn', () async {
+      const outline = '''
+## Understanding Grace
+This long sermon sentence compares living in quiet humility vs trying to earn approval through endless striving every single day
+''';
+      final slides = await SermonNotesParser.parseOutline(
+        rawText: outline,
+        bibleService: bibleService,
+      );
+      expect(slides.length, equals(1));
+      expect(slides[0].template, isNot(equals(SlideTemplate.twoColumn)));
+    });
+
+    test('attaches trailing speaker note after a quote to the quote slide', () async {
+      const outline = '''
+> "Grace is free, but not cheap." - Dietrich Bonhoeffer
+[Note: Pause for reflection]
+''';
+      final slides = await SermonNotesParser.parseOutline(
+        rawText: outline,
+        bibleService: bibleService,
+      );
+      expect(slides.length, equals(1));
+      expect(slides[0].template, equals(SlideTemplate.keyQuote));
+      expect(slides[0].speakerNotes, contains('Pause for reflection'));
+    });
+
+    test('extracts multi-word book references and optionally expands inline verses', () async {
+      final refs = SermonNotesParser.extractScriptureReferences(
+        'Read Song of Solomon 2:1 and Rom 8:28 today.',
+      );
+      expect(refs, equals(['Song of Solomon 2:1', 'Rom 8:28']));
+
+      const outline = '''
+## Promises
+- God works all things together (Rom 8:28)
+''';
+      final slides = await SermonNotesParser.parseOutline(
+        rawText: outline,
+        bibleService: bibleService,
+        expandInlineScriptures: true,
+      );
+      expect(slides.length, equals(2));
+      expect(slides[0].template, equals(SlideTemplate.headingBullets));
+      expect(slides[1].template, equals(SlideTemplate.scriptureCallout));
+      expect(slides[1].header, contains('Romans 8:28'));
+    });
+
+    test('paginates multi-verse scripture passages when maxVersesPerScriptureSlide is set', () async {
+      final slides = await SermonNotesParser.createScriptureSlides(
+        reference: 'John 3:16-17',
+        bibleService: bibleService,
+        defaultBackground: BackgroundSpec.shaderAurora,
+        maxVersesPerSlide: 1,
+      );
+      expect(slides.length, equals(2));
+      expect(slides[0].header, contains('John 3:16'));
+      expect(slides[1].header, contains('John 3:17'));
+    });
   });
 }

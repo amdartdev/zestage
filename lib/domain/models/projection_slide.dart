@@ -217,6 +217,11 @@ class ProjectionSlide {
   final int visibleStep;
   final int totalSteps;
   final bool isProgressiveReveal;
+  final bool numberedBullets;
+  final bool dimPreviousBullets;
+  final TextAlign? textAlignOverride;
+  final double fontScaleOverride;
+  final double backgroundDimOpacity;
   final int? verseNumber;
   final String? stanzaTag;
   final bool showChords;
@@ -238,6 +243,11 @@ class ProjectionSlide {
     this.visibleStep = 0,
     this.totalSteps = 0,
     this.isProgressiveReveal = false,
+    this.numberedBullets = false,
+    this.dimPreviousBullets = true,
+    this.textAlignOverride,
+    this.fontScaleOverride = 1.0,
+    this.backgroundDimOpacity = 0.0,
     this.verseNumber,
     this.stanzaTag,
     this.showChords = false,
@@ -266,6 +276,12 @@ class ProjectionSlide {
     int? visibleStep,
     int? totalSteps,
     bool? isProgressiveReveal,
+    bool? numberedBullets,
+    bool? dimPreviousBullets,
+    TextAlign? textAlignOverride,
+    bool clearTextAlignOverride = false,
+    double? fontScaleOverride,
+    double? backgroundDimOpacity,
     int? verseNumber,
     String? stanzaTag,
     bool? showChords,
@@ -287,6 +303,17 @@ class ProjectionSlide {
       visibleStep: visibleStep ?? this.visibleStep,
       totalSteps: totalSteps ?? bullets?.length ?? this.totalSteps,
       isProgressiveReveal: isProgressiveReveal ?? this.isProgressiveReveal,
+      numberedBullets: numberedBullets ?? this.numberedBullets,
+      dimPreviousBullets: dimPreviousBullets ?? this.dimPreviousBullets,
+      textAlignOverride: clearTextAlignOverride
+          ? null
+          : (textAlignOverride ?? this.textAlignOverride),
+      fontScaleOverride: (fontScaleOverride ?? this.fontScaleOverride)
+          .clamp(0.7, 1.4)
+          .toDouble(),
+      backgroundDimOpacity: (backgroundDimOpacity ?? this.backgroundDimOpacity)
+          .clamp(0.0, 0.75)
+          .toDouble(),
       verseNumber: verseNumber ?? this.verseNumber,
       stanzaTag: stanzaTag ?? this.stanzaTag,
       showChords: showChords ?? this.showChords,
@@ -312,6 +339,12 @@ class ProjectionSlide {
     'visibleStep': visibleStep,
     'totalSteps': totalSteps,
     'isProgressiveReveal': isProgressiveReveal,
+    if (numberedBullets) 'numberedBullets': numberedBullets,
+    if (!dimPreviousBullets) 'dimPreviousBullets': dimPreviousBullets,
+    if (textAlignOverride != null) 'textAlignOverride': textAlignOverride!.name,
+    if (fontScaleOverride != 1.0) 'fontScaleOverride': fontScaleOverride,
+    if (backgroundDimOpacity > 0.0)
+      'backgroundDimOpacity': backgroundDimOpacity,
     if (verseNumber != null) 'verseNumber': verseNumber,
     if (stanzaTag != null) 'stanzaTag': stanzaTag,
     'showChords': showChords,
@@ -339,6 +372,13 @@ class ProjectionSlide {
         (bulletsRaw.isNotEmpty ? 1 : 0);
     final isProgressive =
         (json['isProgressiveReveal'] as bool?) ?? (bulletsRaw.length > 1);
+    final alignRaw = json['textAlignOverride'] as String?;
+    final parsedAlign = alignRaw == null
+        ? null
+        : TextAlign.values.cast<TextAlign?>().firstWhere(
+            (a) => a?.name == alignRaw,
+            orElse: () => null,
+          );
 
     return ProjectionSlide(
       id: json['id'] as String,
@@ -357,6 +397,16 @@ class ProjectionSlide {
       visibleStep: visibleStep,
       totalSteps: totalSteps,
       isProgressiveReveal: isProgressive,
+      numberedBullets: json['numberedBullets'] as bool? ?? false,
+      dimPreviousBullets: json['dimPreviousBullets'] as bool? ?? true,
+      textAlignOverride: parsedAlign,
+      fontScaleOverride: ((json['fontScaleOverride'] as num?)?.toDouble() ?? 1.0)
+          .clamp(0.7, 1.4)
+          .toDouble(),
+      backgroundDimOpacity:
+          ((json['backgroundDimOpacity'] as num?)?.toDouble() ?? 0.0)
+              .clamp(0.0, 0.75)
+              .toDouble(),
       verseNumber: json['verseNumber'] as int?,
       stanzaTag: json['stanzaTag'] as String?,
       showChords: json['showChords'] as bool? ?? false,

@@ -31,8 +31,26 @@ class SermonNotesParser {
   );
 
   static final RegExp _inlineScriptureRegex = RegExp(
-    r'\b((?:[1-3]\s+)?[A-Za-z]+)\s+(\d+):(\d+(?:-\d+)?)\b',
+    r'\b((?:(?:[1-3](?:st|nd|rd)?)\s+)?(?:Song\s+of\s+(?:Solomon|Songs)|[A-Za-z]+))\s+(\d+):(\d+(?:-\d+)?)\b',
+    caseSensitive: false,
   );
+
+  /// Extracts all scripture references found in [text] (deduplicated, preserving order).
+  static List<String> extractScriptureReferences(String text) {
+    final seen = <String>{};
+    final refs = <String>[];
+    for (final match in _inlineScriptureRegex.allMatches(text)) {
+      final raw = match.group(0)?.trim();
+      if (raw != null && raw.isNotEmpty) {
+        final normalized = raw.replaceAll(RegExp(r'\s+'), ' ');
+        final key = normalized.toLowerCase();
+        if (seen.add(key)) {
+          refs.add(normalized);
+        }
+      }
+    }
+    return refs;
+  }
 
   /// Parses [rawText] outline into a list of [ProjectionSlide] objects.
   static Future<List<ProjectionSlide>> parseOutline({
@@ -40,12 +58,17 @@ class SermonNotesParser {
     required BibleService bibleService,
     BackgroundSpec defaultBackground = BackgroundSpec.shaderAurora,
     String? translationAbbr,
+    bool expandInlineScriptures = false,
+    int maxVersesPerScriptureSlide = 0,
   }) async {
     final lines = rawText.split('\n');
     final slides = <ProjectionSlide>[];
 
     String currentHeader = '';
+    String? currentSubHeader;
+    bool currentIsH1 = false;
     final currentBullets = <String>[];
+    final pendingInlineRefs = <String>[];
     String currentSpeakerNotes = '';
     SlideTemplate? forcedTemplate;
     String? secondaryBody;
@@ -133,6 +156,7 @@ class SermonNotesParser {
                 ? SlideTemplate.headingBullets
                 : SlideTemplate.titleSubtitle,
             header: headerText,
+            subHeader: isBullets ? null : currentSubHeader,
             body: currentBullets.join('\n'),
             bullets: List.unmodifiable(currentBullets),
             totalSteps: currentBullets.isNotEmpty ? currentBullets.length : 1,
@@ -145,11 +169,29 @@ class SermonNotesParser {
         );
       }
 
+      final refsToExpand = expandInlineScriptures
+          ? List<String>.from(pendingInlineRefs)
+          : const <String>[];
+
       currentHeader = '';
+      currentSubHeader = null;
+      currentIsH1 = false;
       currentBullets.clear();
+      pendingInlineRefs.clear();
       currentSpeakerNotes = '';
       forcedTemplate = null;
       secondaryBody = null;
+
+      for (final ref in refsToExpand) {
+        final expanded = await createScriptureSlides(
+          reference: ref,
+          bibleService: bibleService,
+          defaultBackground: defaultBackground,
+          translationAbbr: translationAbbr,
+          maxVersesPerSlide: maxVersesPerScriptureSlide,
+        );
+        slides.addAll(expanded);
+      }
     }
 
     for (var i = 0; i < lines.length; i++) {
@@ -167,13 +209,14 @@ class SermonNotesParser {
       if (verseCmdMatch != null) {
         await flushCurrentSlide();
         final ref = verseCmdMatch.group(1)!.trim();
-        final scriptureSlide = await _createScriptureSlide(
+        final scriptureSlides = await createScriptureSlides(
           reference: ref,
           bibleService: bibleService,
           defaultBackground: defaultBackground,
           translationAbbr: translationAbbr,
+          maxVersesPerSlide: maxVersesPerScriptureSlide,
         );
-        slides.add(scriptureSlide);
+        slides.addAll(scriptureSlides);
         continue;
       }
 
@@ -186,7 +229,17 @@ class SermonNotesParser {
                     noteMatch.group(3) ??
                     '')
                 .trim();
-        if (currentSpeakerNotes.isNotEmpty) {
+        if (currentHeader.isEmpty &&
+            currentBullets.isEmpty &&
+            slides.isNotEmpty) {
+          // Attach trailing speaker notes (e.g. right after a quote or two-column slide)
+          // to the immediately preceding slide rather than spawning an orphan slide.
+          final prev = slides.last;
+          final mergedNotes = prev.speakerNotes.isNotEmpty
+              ? '${prev.speakerNotes}\n$noteText'
+              : noteText;
+          slides[slides.length - 1] = prev.copyWith(speakerNotes: mergedNotes);
+        } else if (currentSpeakerNotes.isNotEmpty) {
           currentSpeakerNotes += '\n$noteText';
         } else {
           currentSpeakerNotes = noteText;
@@ -194,12 +247,17 @@ class SermonNotesParser {
         continue;
       }
 
-      // 4. Two-Column syntax: "Left Column || Right Column"
-      if (line.contains('||') || line.contains(' vs ')) {
-        final parts = line.contains('||')
-            ? line.split('||')
-            : line.split(' vs ');
-        if (parts.length >= 2) {
+      // 4. Two-Column syntax: "Left Column || Right Column" (or concise "Left vs Right")
+      final hasPipeSeparator = line.contains('||');
+      final hasVsSeparator = !hasPipeSeparator && line.contains(' vs ');
+      if (hasPipeSeparator || hasVsSeparator) {
+        final parts = hasPipeSeparator ? line.split('||') : line.split(' vs ');
+        final isConciseVs =
+            hasPipeSeparator ||
+            (parts.length == 2 &&
+                parts[0].trim().split(RegExp(r'\s+')).length <= 6 &&
+                parts[1].trim().split(RegExp(r'\s+')).length <= 6);
+        if (parts.length >= 2 && isConciseVs) {
           if (currentBullets.isNotEmpty || forcedTemplate != null) {
             await flushCurrentSlide();
           }
@@ -235,6 +293,7 @@ class SermonNotesParser {
       if (headerMatch != null) {
         await flushCurrentSlide();
         currentHeader = headerMatch.group(1)!.trim();
+        currentIsH1 = line.startsWith('# ') && !line.startsWith('##');
         continue;
       }
 
@@ -247,7 +306,9 @@ class SermonNotesParser {
         // Check if the bullet line contains an inline scripture reference like "(Rom 8:28)"
         final inlineRef = _extractFirstScriptureReference(bulletText);
         if (inlineRef != null) {
-          // Record note referencing scripture or we can expand it
+          if (!pendingInlineRefs.contains(inlineRef)) {
+            pendingInlineRefs.add(inlineRef);
+          }
           if (currentSpeakerNotes.isEmpty) {
             currentSpeakerNotes = 'Scripture reference: $inlineRef';
           }
@@ -259,19 +320,24 @@ class SermonNotesParser {
       final standaloneRef = _extractStandaloneScriptureReference(line);
       if (standaloneRef != null) {
         await flushCurrentSlide();
-        final scriptureSlide = await _createScriptureSlide(
+        final scriptureSlides = await createScriptureSlides(
           reference: standaloneRef,
           bibleService: bibleService,
           defaultBackground: defaultBackground,
           translationAbbr: translationAbbr,
+          maxVersesPerSlide: maxVersesPerScriptureSlide,
         );
-        slides.add(scriptureSlide);
+        slides.addAll(scriptureSlides);
         continue;
       }
 
       // 9. Unformatted plain line
       if (currentHeader.isEmpty) {
         currentHeader = line;
+      } else if (currentIsH1 &&
+          currentSubHeader == null &&
+          currentBullets.isEmpty) {
+        currentSubHeader = line;
       } else {
         currentBullets.add(line);
       }
@@ -300,14 +366,18 @@ class SermonNotesParser {
     return match?.group(0)?.trim();
   }
 
-  /// Queries [BibleService] and constructs a formatted [ProjectionSlide] with [SlideTemplate.scriptureCallout].
-  static Future<ProjectionSlide> _createScriptureSlide({
+  /// Queries [BibleService] and constructs one or more formatted [ProjectionSlide]s
+  /// with [SlideTemplate.scriptureCallout]. When [maxVersesPerSlide] > 0 and the
+  /// passage exceeds that count, it is paginated cleanly across multiple slides.
+  static Future<List<ProjectionSlide>> createScriptureSlides({
     required String reference,
     required BibleService bibleService,
     required BackgroundSpec defaultBackground,
     String? translationAbbr,
+    int maxVersesPerSlide = 0,
   }) async {
     final now = DateTime.now();
+    final safeRef = reference.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_');
     try {
       final verses = await bibleService.queryReference(
         reference,
@@ -315,40 +385,62 @@ class SermonNotesParser {
       );
 
       if (verses.isNotEmpty) {
-        final first = verses.first;
-        final verseBody = verses.map((v) => v.text).join(' ');
-        final headerText = verses.length == 1
-            ? '${first.bookName} ${first.chapter}:${first.verse}'
-            : '${first.bookName} ${first.chapter}:${verses.first.verse}-${verses.last.verse}';
-        final translationLabel = first.translationAbbrev.isNotEmpty
-            ? first.translationAbbrev
-            : (translationAbbr ?? 'KJV');
+        final chunks = <List<dynamic>>[];
+        if (maxVersesPerSlide > 0 && verses.length > maxVersesPerSlide) {
+          for (var i = 0; i < verses.length; i += maxVersesPerSlide) {
+            final end = (i + maxVersesPerSlide < verses.length)
+                ? i + maxVersesPerSlide
+                : verses.length;
+            chunks.add(verses.sublist(i, end));
+          }
+        } else {
+          chunks.add(verses);
+        }
 
-        return ProjectionSlide(
-          id: 'slide_scripture_${now.microsecondsSinceEpoch}_${reference.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_')}',
-          category: SlideCategory.bible,
-          template: SlideTemplate.scriptureCallout,
-          header: '$headerText ($translationLabel)',
-          subHeader: headerText,
-          body: verseBody,
-          footer: translationLabel,
-          speakerNotes: 'Reading: $headerText',
-          background: defaultBackground,
-        );
+        final result = <ProjectionSlide>[];
+        for (var idx = 0; idx < chunks.length; idx++) {
+          final chunk = chunks[idx];
+          final first = chunk.first;
+          final last = chunk.last;
+          final verseBody = chunk.map((v) => v.text).join(' ');
+          final headerText = chunk.length == 1
+              ? '${first.bookName} ${first.chapter}:${first.verse}'
+              : '${first.bookName} ${first.chapter}:${first.verse}-${last.verse}';
+          final translationLabel = first.translationAbbrev.isNotEmpty
+              ? first.translationAbbrev
+              : (translationAbbr ?? 'KJV');
+
+          result.add(
+            ProjectionSlide(
+              id: 'slide_scripture_${now.microsecondsSinceEpoch}_${safeRef}_$idx',
+              category: SlideCategory.bible,
+              template: SlideTemplate.scriptureCallout,
+              header: '$headerText ($translationLabel)',
+              subHeader: headerText,
+              body: verseBody,
+              footer: translationLabel,
+              speakerNotes: 'Reading: $headerText',
+              background: defaultBackground,
+            ),
+          );
+        }
+        return result;
       }
     } catch (_) {}
 
     // Fallback if Bible verse lookup is offline or uninstalled
-    return ProjectionSlide(
-      id: 'slide_scripture_${now.microsecondsSinceEpoch}_${reference.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_')}',
-      category: SlideCategory.bible,
-      template: SlideTemplate.scriptureCallout,
-      header: reference,
-      subHeader: reference,
-      body: 'Scripture text for $reference',
-      footer: translationAbbr ?? 'Bible',
-      speakerNotes: 'Reference: $reference',
-      background: defaultBackground,
-    );
+    return [
+      ProjectionSlide(
+        id: 'slide_scripture_${now.microsecondsSinceEpoch}_$safeRef',
+        category: SlideCategory.bible,
+        template: SlideTemplate.scriptureCallout,
+        header: reference,
+        subHeader: reference,
+        body: 'Scripture text for $reference',
+        footer: translationAbbr ?? 'Bible',
+        speakerNotes: 'Reference: $reference',
+        background: defaultBackground,
+      ),
+    ];
   }
 }

@@ -289,8 +289,11 @@ void main() {
         await tester.tap(smartPasteTab);
         await tester.pumpAndSettle();
 
-        // Verify outline editor and cheat sheet are visible
+        // Verify outline editor and live preview are visible, and syntax guide toggles
         expect(find.text('Sermon Outline / Markdown Editor'), findsOneWidget);
+        expect(find.textContaining('LIVE SLIDE PREVIEW'), findsOneWidget);
+        await tester.tap(find.text('Syntax Guide'));
+        await tester.pumpAndSettle();
         expect(find.text('SMART PASTE CHEAT SHEET'), findsOneWidget);
 
         final generateButton = find.widgetWithText(
@@ -427,5 +430,108 @@ void main() {
         expect(returnedItem!.slides, isNotEmpty);
       },
     );
+  });
+
+  group('Milestone 10 Polish: Templates, Undo/Redo, Background & Embedded Mode', () {
+    testWidgets(
+      'editing Key Quote preserves template without stray 5656 and supports footer attribution',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1400, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final quoteDeck = PresentationDeck.create(title: 'Quotes').copyWith(
+          slides: const [
+            ProjectionSlide(
+              id: 'q1',
+              category: SlideCategory.custom,
+              template: SlideTemplate.keyQuote,
+              header: 'Key Quote',
+              body: 'Grace changes everything.',
+              footer: 'C.S. Lewis',
+            ),
+          ],
+        );
+
+        await tester.pumpWidget(
+          _buildModalHarness(
+            repository: repository,
+            bibleService: bibleService,
+            initialDeck: quoteDeck,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('5656'), findsNothing);
+        expect(find.text('Author / Attribution'), findsOneWidget);
+
+        // Edit body text — should remain Key Quote (not turn into bullets)
+        final bodyField = find.widgetWithText(
+          TextField,
+          'Grace changes everything.',
+        );
+        await tester.enterText(bodyField, 'Faith moves mountains.');
+        await tester.pumpAndSettle();
+
+        expect(find.text('“Faith moves mountains.”'), findsWidgets);
+        expect(find.textContaining('5656'), findsNothing);
+      },
+    );
+
+    testWidgets('Undo and Redo restore added slides and Apply to All updates deck', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(1400, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        _buildModalHarness(
+          repository: repository,
+          bibleService: bibleService,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('SLIDES (2)'), findsOneWidget);
+      await tester.tap(find.text('Add Slide'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('SLIDES (3)'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.undo_rounded));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('SLIDES (2)'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.redo_rounded));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('SLIDES (3)'), findsOneWidget);
+    });
+
+    testWidgets('embedded mode hides modal close icon and shows Cue Slide Live', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(1400, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: SlideStudioModal(
+              embedded: true,
+              repository: repository,
+              bibleService: bibleService,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(Icons.close_rounded), findsNothing);
+      expect(find.text('Cue Slide Live'), findsOneWidget);
+      expect(find.text('Import .zdeck'), findsOneWidget);
+    });
   });
 }

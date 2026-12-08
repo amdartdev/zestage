@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zestage/studio_ui/components/slide_studio/slide_studio_history.dart';
 import 'package:zestage/data/database/app_database.dart';
 import 'package:zestage/data/services/presentation_bundle_service.dart';
 import 'package:zestage/domain/models/presentation_deck.dart';
@@ -231,6 +233,76 @@ void main() {
       expect(restored.totalSteps, equals(2));
       expect(restored.visibleStep, equals(1));
       expect(restored.isProgressiveReveal, isTrue);
+    });
+
+    test('round-trips M10 polish styling fields with safe legacy defaults', () {
+      const styled = ProjectionSlide(
+        id: 'styled_1',
+        category: SlideCategory.custom,
+        template: SlideTemplate.headingBullets,
+        header: 'Styled Slide',
+        body: 'One\nTwo',
+        bullets: ['One', 'Two'],
+        footer: 'Notes',
+        numberedBullets: true,
+        dimPreviousBullets: false,
+        textAlignOverride: TextAlign.left,
+        fontScaleOverride: 1.25,
+        backgroundDimOpacity: 0.4,
+      );
+
+      final restored = ProjectionSlide.fromJson(styled.toJson());
+      expect(restored.numberedBullets, isTrue);
+      expect(restored.dimPreviousBullets, isFalse);
+      expect(restored.textAlignOverride, equals(TextAlign.left));
+      expect(restored.fontScaleOverride, closeTo(1.25, 0.001));
+      expect(restored.backgroundDimOpacity, closeTo(0.4, 0.001));
+
+      final legacy = ProjectionSlide.fromJson({
+        'id': 'legacy_2',
+        'category': 'custom',
+        'header': 'Legacy',
+        'body': 'Body',
+        'footer': '',
+      });
+      expect(legacy.numberedBullets, isFalse);
+      expect(legacy.dimPreviousBullets, isTrue);
+      expect(legacy.textAlignOverride, isNull);
+      expect(legacy.fontScaleOverride, equals(1.0));
+      expect(legacy.backgroundDimOpacity, equals(0.0));
+    });
+  });
+
+  group('SlideStudioHistory Undo/Redo', () {
+    test('records snapshots, supports undo/redo, and coalesces rapid typing', () {
+      final history = SlideStudioHistory(
+        coalesceWindow: const Duration(seconds: 5),
+      );
+      final deckA = PresentationDeck.create(title: 'Deck A');
+      final deckB = deckA.copyWith(title: 'Deck B');
+      final deckC = deckA.copyWith(title: 'Deck C');
+
+      history.recordBeforeChange(
+        SlideStudioSnapshot(deck: deckA, activeSlideIndex: 0),
+        typingKey: 'title',
+      );
+      // Coalesced within window
+      history.recordBeforeChange(
+        SlideStudioSnapshot(deck: deckB, activeSlideIndex: 0),
+        typingKey: 'title',
+      );
+      expect(history.undoCount, equals(1));
+
+      final undone = history.undo(
+        SlideStudioSnapshot(deck: deckC, activeSlideIndex: 0),
+      );
+      expect(undone, isNotNull);
+      expect(undone!.deck.title, equals('Deck A'));
+      expect(history.canRedo, isTrue);
+
+      final redone = history.redo(undone);
+      expect(redone, isNotNull);
+      expect(redone!.deck.title, equals('Deck C'));
     });
   });
 
