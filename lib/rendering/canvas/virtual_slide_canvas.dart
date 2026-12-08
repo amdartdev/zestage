@@ -101,8 +101,13 @@ class VirtualSlideCanvas extends StatelessWidget {
           ];
           // 1. Build Body Spans
           final bodySpec = effectiveLayout.bodySpec;
+          final effectiveBodyAlign =
+              slide?.textAlignOverride ?? bodySpec.alignment;
           final baseBodyFontSize =
-              typography.fontSize * bodySpec.fontSizeScale * scaleFactor;
+              typography.fontSize *
+              bodySpec.fontSizeScale *
+              (slide?.fontScaleOverride ?? 1.0) *
+              scaleFactor;
 
           final List<TextSpan> textSpans = segments.map((seg) {
             final adaptedHighlight =
@@ -245,27 +250,121 @@ class VirtualSlideCanvas extends StatelessWidget {
                 if (slide?.template == SlideTemplate.blankCanvas) break;
 
                 Widget bodyContent;
-                if (slide != null && slide!.hasBullets) {
+                final template = slide?.template;
+                if (slide != null &&
+                    template == SlideTemplate.twoColumn &&
+                    slide!.secondaryBody != null &&
+                    slide!.secondaryBody!.isNotEmpty) {
+                  bodyContent = Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          cleanText,
+                          textAlign: slide!.textAlignOverride ?? TextAlign.left,
+                          style: TextStyle(
+                            fontFamily: typography.fontFamily,
+                            fontSize: baseBodyFontSize * 0.9,
+                            color: Colors.white,
+                            height: 1.25,
+                          ),
+                        ),
+                      ),
+                      SizedBox(width: 20 * scaleFactor),
+                      Container(
+                        width: 1.5 * scaleFactor,
+                        height: 80 * scaleFactor,
+                        color: Colors.white24,
+                      ),
+                      SizedBox(width: 20 * scaleFactor),
+                      Flexible(
+                        child: Text(
+                          slide!.secondaryBody!,
+                          textAlign: slide!.textAlignOverride ?? TextAlign.left,
+                          style: TextStyle(
+                            fontFamily: typography.fontFamily,
+                            fontSize: baseBodyFontSize * 0.9,
+                            color: Colors.white70,
+                            height: 1.25,
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                } else if (slide != null &&
+                    template == SlideTemplate.keyQuote) {
+                  bodyContent = Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '“$cleanText”',
+                        textAlign:
+                            slide!.textAlignOverride ?? TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: typography.fontFamily,
+                          fontSize: baseBodyFontSize * 1.15,
+                          fontStyle: FontStyle.italic,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                          height: 1.3,
+                        ),
+                      ),
+                    ],
+                  );
+                } else if (slide != null &&
+                    template == SlideTemplate.scriptureCallout) {
+                  bodyContent = Container(
+                    decoration: BoxDecoration(
+                      border: Border(
+                        left: BorderSide(
+                          color: colors.lime,
+                          width: 3.5 * scaleFactor,
+                        ),
+                      ),
+                    ),
+                    padding: EdgeInsets.only(left: 14 * scaleFactor),
+                    child: Text(
+                      '“$cleanText”',
+                      textAlign: slide!.textAlignOverride ?? TextAlign.left,
+                      style: TextStyle(
+                        fontFamily: typography.fontFamily,
+                        fontSize: baseBodyFontSize * 1.05,
+                        fontStyle: FontStyle.italic,
+                        color: Colors.white.withValues(alpha: 0.95),
+                        height: 1.3,
+                      ),
+                    ),
+                  );
+                } else if (slide != null && slide!.hasBullets) {
                   final bullets = slide!.bullets;
                   final isProgressive =
                       slide!.isProgressiveReveal && slide!.visibleStep > 0;
                   final visibleCount = isProgressive
                       ? slide!.visibleStep.clamp(1, bullets.length)
                       : bullets.length;
+                  final bulletAnimDuration = isEcoMode || holdMotion
+                      ? Duration.zero
+                      : const Duration(milliseconds: 220);
 
                   bodyContent = Column(
                     mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: _crossAxisFromAlign(spec.alignment),
+                    crossAxisAlignment: _crossAxisFromAlign(effectiveBodyAlign),
                     children: [
                       for (var idx = 0; idx < visibleCount; idx++) ...[
                         Builder(
                           builder: (context) {
                             final isCurrent =
                                 isProgressive && (idx == visibleCount - 1);
-                            final opacity = isProgressive
+                            final opacity =
+                                isProgressive && slide!.dimPreviousBullets
                                 ? (isCurrent ? 1.0 : 0.35)
                                 : 1.0;
-                            return Opacity(
+                            final marker = slide!.numberedBullets
+                                ? '${idx + 1}. '
+                                : '• ';
+                            return AnimatedOpacity(
+                              duration: bulletAnimDuration,
                               opacity: opacity,
                               child: Padding(
                                 padding: EdgeInsets.symmetric(
@@ -276,7 +375,7 @@ class VirtualSlideCanvas extends StatelessWidget {
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Text(
-                                      '• ',
+                                      marker,
                                       style: TextStyle(
                                         fontFamily: typography.fontFamily,
                                         fontSize: baseBodyFontSize,
@@ -289,6 +388,7 @@ class VirtualSlideCanvas extends StatelessWidget {
                                     Flexible(
                                       child: Text(
                                         bullets[idx],
+                                        textAlign: effectiveBodyAlign,
                                         style: TextStyle(
                                           fontFamily: typography.fontFamily,
                                           fontSize: baseBodyFontSize,
@@ -309,95 +409,11 @@ class VirtualSlideCanvas extends StatelessWidget {
                       ],
                     ],
                   );
-                } else if (slide != null &&
-                    slide!.template == SlideTemplate.twoColumn &&
-                    slide!.secondaryBody != null &&
-                    slide!.secondaryBody!.isNotEmpty) {
-                  bodyContent = Row(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          cleanText,
-                          textAlign: TextAlign.left,
-                          style: TextStyle(
-                            fontFamily: typography.fontFamily,
-                            fontSize: baseBodyFontSize * 0.9,
-                            color: Colors.white,
-                            height: 1.25,
-                          ),
-                        ),
-                      ),
-                      SizedBox(width: 20 * scaleFactor),
-                      Container(
-                        width: 1.5 * scaleFactor,
-                        height: 80 * scaleFactor,
-                        color: Colors.white24,
-                      ),
-                      SizedBox(width: 20 * scaleFactor),
-                      Flexible(
-                        child: Text(
-                          slide!.secondaryBody!,
-                          textAlign: TextAlign.left,
-                          style: TextStyle(
-                            fontFamily: typography.fontFamily,
-                            fontSize: baseBodyFontSize * 0.9,
-                            color: Colors.white70,
-                            height: 1.25,
-                          ),
-                        ),
-                      ),
-                    ],
-                  );
-                } else if (slide != null &&
-                    slide!.template == SlideTemplate.keyQuote) {
-                  bodyContent = Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '“$cleanText” 5656',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontFamily: typography.fontFamily,
-                          fontSize: baseBodyFontSize * 1.15,
-                          fontStyle: FontStyle.italic,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white,
-                          height: 1.3,
-                        ),
-                      ),
-                    ],
-                  );
-                } else if (slide != null &&
-                    slide!.template == SlideTemplate.scriptureCallout) {
-                  bodyContent = Container(
-                    decoration: BoxDecoration(
-                      border: Border(
-                        left: BorderSide(
-                          color: colors.lime,
-                          width: 3.5 * scaleFactor,
-                        ),
-                      ),
-                    ),
-                    padding: EdgeInsets.only(left: 14 * scaleFactor),
-                    child: Text(
-                      '“$cleanText”',
-                      textAlign: TextAlign.left,
-                      style: TextStyle(
-                        fontFamily: typography.fontFamily,
-                        fontSize: baseBodyFontSize * 1.05,
-                        fontStyle: FontStyle.italic,
-                        color: Colors.white.withValues(alpha: 0.95),
-                        height: 1.3,
-                      ),
-                    ),
-                  );
                 } else {
                   if (cleanText.isEmpty) break;
                   bodyContent = Text.rich(
                     TextSpan(children: textSpans),
-                    textAlign: spec.alignment,
+                    textAlign: effectiveBodyAlign,
                   );
                 }
 
@@ -599,6 +615,15 @@ class VirtualSlideCanvas extends StatelessWidget {
                     ),
                   ),
                 ),
+
+                // Layer 0.5: Optional per-slide scrim tint for text contrast over bright backgrounds
+                if ((slide?.backgroundDimOpacity ?? 0.0) > 0.0 &&
+                    style.templateMode != OutputTemplateMode.lowerThirdOverlay)
+                  ColoredBox(
+                    color: Colors.black.withValues(
+                      alpha: slide!.backgroundDimOpacity,
+                    ),
+                  ),
 
                 // Remove this layer on the first cleared frame, including its card.
                 if (displayState != ScreenDisplayState.textCleared)
