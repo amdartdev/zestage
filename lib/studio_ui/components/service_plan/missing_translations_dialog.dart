@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/studio_theme.dart';
 import '../../../data/database/bible_service.dart';
 import '../../../data/services/service_plan_asset_verifier.dart';
+import '../common/studio_primitives.dart';
 
 /// Resolution outcome when prompting the user regarding missing Bible translations.
 enum MissingTranslationResolution {
@@ -70,11 +71,9 @@ class _MissingTranslationsDialogState extends State<MissingTranslationsDialog> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Download failed: $e. Loading plan with warnings.'),
-            backgroundColor: const Color(0xFFDC2626),
-          ),
+        StudioToastOverlay.show(
+          context,
+          'Download failed: $e. Loading plan with warnings.',
         );
         Navigator.of(context).pop(MissingTranslationResolution.loadAnyway);
       }
@@ -84,7 +83,7 @@ class _MissingTranslationsDialogState extends State<MissingTranslationsDialog> {
   @override
   Widget build(BuildContext context) {
     final colors = context.studioColors;
-    const warningAmber = Color(0xFFF59E0B);
+    final warningAmber = colors.accent;
 
     return Dialog(
       backgroundColor: colors.card,
@@ -115,7 +114,7 @@ class _MissingTranslationsDialogState extends State<MissingTranslationsDialog> {
                         color: warningAmber.withValues(alpha: 0.4),
                       ),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.warning_amber_rounded,
                       color: warningAmber,
                       size: 22,
@@ -240,7 +239,7 @@ class _MissingTranslationsDialogState extends State<MissingTranslationsDialog> {
                               color: warningAmber.withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(4),
                             ),
-                            child: const Text(
+                            child: Text(
                               'Not Downloaded',
                               style: TextStyle(
                                 fontSize: 10,

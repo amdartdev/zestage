@@ -75,46 +75,38 @@ class StudioProgramPreview extends StatelessWidget {
         : null;
     return MonitorFrame16x9(
       tally: tally,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          VirtualSlideCanvas(
-            slide: hub.projectedSlide,
-            displayState: mode,
-            holdBackground: hub.frozenSlide != null,
-            typography: hub.projectedTypography,
-            layout: hub.projectedBroadcastLayout,
-            isEcoMode: hub.lowSpecEcoMode,
+      statusBadge: DecoratedBox(
+        decoration: BoxDecoration(
+          color: tally == palette.live ? palette.liveControl : palette.subPanel,
+          borderRadius: BorderRadius.circular(StudioRadii.xs),
+          border: Border.all(
+            color: tally == palette.live ? palette.liveBorder : palette.border,
           ),
-          if (mode == ScreenDisplayState.blackScreen)
-            const Center(
-              child: Text(
-                'PROJECTOR BLACKOUT',
-                style: StudioTypography.telemetry,
-              ),
-            ),
-          Positioned(
-            top: StudioSpacing.sm,
-            right: StudioSpacing.sm,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: tally == palette.live
-                    ? palette.liveControl
-                    : palette.subPanel,
-                borderRadius: BorderRadius.circular(StudioRadii.sm),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(StudioSpacing.xs),
-                child: Text(
-                  badge,
-                  style: StudioTypography.telemetry.copyWith(
-                    color: palette.textPrimary,
-                  ),
-                ),
-              ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+          child: Text(
+            badge,
+            style: StudioTypography.telemetry.copyWith(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: tally == palette.live
+                  ? palette.onLive
+                  : palette.textPrimary,
             ),
           ),
-        ],
+        ),
+      ),
+      child: PanicOverlayLayer(
+        displayState: mode,
+        child: VirtualSlideCanvas(
+          slide: hub.projectedSlide,
+          displayState: mode,
+          holdBackground: hub.frozenSlide != null,
+          typography: hub.projectedTypography,
+          layout: hub.projectedBroadcastLayout,
+          isEcoMode: hub.lowSpecEcoMode,
+        ),
       ),
     );
   }
@@ -264,11 +256,16 @@ class _StageMonitorWorkspaceState extends State<StageMonitorWorkspace> {
             ),
             const SizedBox(height: StudioSpacing.md),
             if (hub.stageAlert.isNotEmpty)
-              _StageCard(
-                title: 'BOOTH ALERT: ${hub.stageAlert}',
-                child: StudioButton(
-                  label: 'Dismiss',
-                  onPressed: () => hub.broadcastStageAlert(''),
+              Padding(
+                padding: const EdgeInsets.only(bottom: StudioSpacing.bayGap),
+                child: StudioAlertBanner(
+                  label: 'BOOTH ALERT',
+                  message: hub.stageAlert,
+                  action: StudioButton(
+                    label: 'Dismiss',
+                    dense: true,
+                    onPressed: () => hub.broadcastStageAlert(''),
+                  ),
                 ),
               ),
             LayoutBuilder(
@@ -278,6 +275,7 @@ class _StageMonitorWorkspaceState extends State<StageMonitorWorkspace> {
                   children: [
                     _StageCard(
                       title: 'CURRENT SLIDE · ${hub.liveSlide.header}',
+                      tone: StudioCardTone.live,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -389,26 +387,28 @@ class _StageMonitorWorkspaceState extends State<StageMonitorWorkspace> {
 }
 
 class _StageCard extends StatelessWidget {
-  const _StageCard({required this.title, required this.child});
+  const _StageCard({
+    required this.title,
+    required this.child,
+    this.tone = StudioCardTone.normal,
+  });
   final String title;
   final Widget child;
+  final StudioCardTone tone;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: StudioSpacing.bayGap),
-    child: Card(
-      margin: EdgeInsets.zero,
-      color: StudioStageColors.card,
-      child: Padding(
-        padding: const EdgeInsets.all(StudioSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: StudioSpacing.sm),
-            child,
-          ],
-        ),
+    child: StudioCard(
+      tone: tone,
+      padding: const EdgeInsets.all(StudioSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: StudioSpacing.sm),
+          child,
+        ],
       ),
     ),
   );

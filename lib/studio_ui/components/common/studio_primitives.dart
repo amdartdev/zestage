@@ -1,20 +1,40 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:sizer/sizer.dart';
 
 import '../../../core/theme/studio_theme.dart';
+import 'studio_surfaces.dart';
+
+export 'studio_surfaces.dart';
+
+T studioSizer<T>(T Function() compute, T fallback) {
+  try {
+    if (Device.width > 0 && Device.height > 0) return compute();
+  } on Error {
+    // Device.width / Device.height are late fields in package:sizer when an
+    // isolated legacy widget test does not wrap its root in Sizer(...).
+  }
+  return fallback;
+}
+
+enum StudioBayTone { bg, panel2, stageGround }
 
 class FloatingBayContainer extends StatelessWidget {
   const FloatingBayContainer({
     super.key,
     this.title,
     this.actions,
+    this.tone = StudioBayTone.bg,
+    this.showHeaderDivider = true,
     this.padding = const EdgeInsets.all(StudioSpacing.md),
     required this.child,
   });
 
   final String? title;
   final Widget? actions;
+  final StudioBayTone tone;
+  final bool showHeaderDivider;
   final EdgeInsetsGeometry padding;
   final Widget child;
 
@@ -22,8 +42,13 @@ class FloatingBayContainer extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.studioPalette;
     final radius = BorderRadius.circular(StudioRadii.dock);
+    final background = switch (tone) {
+      StudioBayTone.bg => palette.panel,
+      StudioBayTone.panel2 => palette.subPanel,
+      StudioBayTone.stageGround => StudioStageColors.ground,
+    };
     return Material(
-      color: palette.panel,
+      color: background,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: radius,
@@ -51,7 +76,7 @@ class FloatingBayContainer extends StatelessWidget {
                     ],
                   ),
                 ),
-                Divider(height: 1, color: palette.border),
+                if (showHeaderDivider) Divider(height: 1, color: palette.border),
                 Expanded(
                   child: Padding(padding: padding, child: child),
                 ),
@@ -90,11 +115,13 @@ class MonitorFrame16x9 extends StatelessWidget {
     required this.child,
     this.tally,
     this.alpha = false,
+    this.statusBadge,
   });
 
   final Widget child;
   final Color? tally;
   final bool alpha;
+  final Widget? statusBadge;
 
   @override
   Widget build(BuildContext context) {
@@ -109,14 +136,37 @@ class MonitorFrame16x9 extends StatelessWidget {
             width: tally == null ? 1 : 2,
           ),
           borderRadius: BorderRadius.circular(StudioRadii.md),
+          boxShadow: tally == null
+              ? null
+              : [
+                  BoxShadow(
+                    color: tally!.withValues(alpha: 0.22),
+                    blurRadius: 12,
+                    spreadRadius: 0,
+                  ),
+                ],
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(StudioRadii.md),
-          child: CustomPaint(
-            painter: alpha
-                ? AlphaCheckerboardPainter(palette.checkerA, palette.checkerB)
-                : null,
-            child: child,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              CustomPaint(
+                painter: alpha
+                    ? AlphaCheckerboardPainter(
+                        palette.checkerA,
+                        palette.checkerB,
+                      )
+                    : null,
+                child: child,
+              ),
+              if (statusBadge != null)
+                Positioned(
+                  top: StudioSpacing.sm,
+                  right: StudioSpacing.sm,
+                  child: statusBadge!,
+                ),
+            ],
           ),
         ),
       ),
@@ -162,24 +212,19 @@ class StudioSegmentedControl<T> extends StatelessWidget {
   final T value;
   final ValueChanged<T> onChanged;
 
+  double _responsiveLabelSize() =>
+      studioSizer(() => 11.sp.clamp(11.0, 12.0).toDouble(), 11.5);
+
   @override
   Widget build(BuildContext context) {
     final palette = context.studioPalette;
-    final viewport = MediaQuery.sizeOf(context);
-    final aspectRatio = viewport.height == 0 ? 1.0 : viewport.aspectRatio;
-    // Keep the previous responsive type scale local to this widget's viewport.
-    const baseLabelSize = 11.0;
-    final labelSize =
-        ((viewport.width + viewport.height) * baseLabelSize / 100 +
-            MediaQuery.devicePixelRatioOf(context) * aspectRatio) *
-        baseLabelSize /
-        208;
+    final labelSize = _responsiveLabelSize();
     return SegmentedButton<T>(
       showSelectedIcon: false,
       style: ButtonStyle(
         textStyle: WidgetStateProperty.resolveWith(
           (states) => Theme.of(context).textTheme.bodySmall!.copyWith(
-            fontSize: labelSize.clamp(11, 12),
+            fontSize: labelSize,
             overflow: TextOverflow.fade,
           ),
         ),
@@ -221,18 +266,28 @@ class StudioDialogFrame extends StatelessWidget {
     super.key,
     required this.title,
     required this.child,
+    this.footer,
     this.maxWidth = 620,
     this.maxHeight = 520,
   });
 
   final String title;
   final Widget child;
+  final Widget? footer;
   final double maxWidth;
   final double maxHeight;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.studioPalette;
+    final effectiveMaxWidth = studioSizer(
+      () => maxWidth.clamp(280.0, 92.w).toDouble(),
+      maxWidth,
+    );
+    final effectiveMaxHeight = studioSizer(
+      () => maxHeight.clamp(180.0, 88.h).toDouble(),
+      maxHeight,
+    );
     return Dialog(
       backgroundColor: palette.surface,
       shape: RoundedRectangleBorder(
@@ -240,7 +295,10 @@ class StudioDialogFrame extends StatelessWidget {
         side: BorderSide(color: palette.borderActive),
       ),
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: maxHeight),
+        constraints: BoxConstraints(
+          maxWidth: effectiveMaxWidth,
+          maxHeight: effectiveMaxHeight,
+        ),
         child: Padding(
           padding: const EdgeInsets.all(StudioSpacing.lg),
           child: Column(
@@ -262,6 +320,12 @@ class StudioDialogFrame extends StatelessWidget {
                 ],
               ),
               Expanded(child: child),
+              if (footer != null) ...[
+                const SizedBox(height: StudioSpacing.md),
+                Divider(height: 1, color: palette.border),
+                const SizedBox(height: StudioSpacing.md),
+                footer!,
+              ],
             ],
           ),
         ),
@@ -284,22 +348,20 @@ class StudioThemeSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DropdownButtonHideUnderline(
-      child: DropdownButton<String>(
-        value: const {'dark', 'light', 'system'}.contains(value)
-            ? value
-            : 'system',
-        isDense: true,
-        isExpanded: expanded,
-        items: const [
-          DropdownMenuItem(value: 'dark', child: Text('Dark')),
-          DropdownMenuItem(value: 'light', child: Text('Light')),
-          DropdownMenuItem(value: 'system', child: Text('System')),
-        ],
-        onChanged: (mode) {
-          if (mode != null) onChanged(mode);
-        },
-      ),
+    return StudioDropdown<String>(
+      value: const {'dark', 'light', 'system'}.contains(value)
+          ? value
+          : 'system',
+      isExpanded: expanded,
+      borderless: !expanded,
+      items: const [
+        DropdownMenuItem(value: 'dark', child: Text('Dark')),
+        DropdownMenuItem(value: 'light', child: Text('Light')),
+        DropdownMenuItem(value: 'system', child: Text('System')),
+      ],
+      onChanged: (mode) {
+        if (mode != null) onChanged(mode);
+      },
     );
   }
 }
@@ -349,43 +411,139 @@ class StudioSliderField extends StatelessWidget {
   }
 }
 
+/// Custom vector brand mark: rounded monitor frame in `live` red, upper amber
+/// highlight bar, lower primary ink bar, muted stand.
 class ZestageBrandMark extends StatelessWidget {
-  const ZestageBrandMark({super.key});
+  const ZestageBrandMark({super.key, this.size = 24});
+
+  final double size;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.studioPalette;
     return SizedBox.square(
-      dimension: 24,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Icon(Icons.monitor_outlined, size: 24, color: palette.live),
-          Positioned(
-            top: 8,
-            child: Container(width: 11, height: 2, color: palette.accent),
-          ),
-        ],
+      dimension: size,
+      child: CustomPaint(
+        painter: _ZestageBrandMarkPainter(
+          frameColor: palette.live,
+          highlightColor: palette.accent,
+          inkColor: palette.textPrimary,
+          standColor: palette.textMuted,
+        ),
       ),
     );
   }
 }
 
-class StudioToastController extends ValueNotifier<String?> {
-  StudioToastController() : super(null);
-  Timer? _timer;
+class _ZestageBrandMarkPainter extends CustomPainter {
+  const _ZestageBrandMarkPainter({
+    required this.frameColor,
+    required this.highlightColor,
+    required this.inkColor,
+    required this.standColor,
+  });
 
-  void show(String message) {
-    _timer?.cancel();
-    value = message;
-    _timer = Timer(const Duration(milliseconds: 2200), () => value = null);
+  final Color frameColor;
+  final Color highlightColor;
+  final Color inkColor;
+  final Color standColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width / 24.0;
+    final framePaint = Paint()
+      ..color = frameColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0 * s;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(2 * s, 3 * s, 20 * s, 14 * s),
+        Radius.circular(3.5 * s),
+      ),
+      framePaint,
+    );
+
+    final highlightPaint = Paint()..color = highlightColor;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(5.5 * s, 7 * s, 13 * s, 2.6 * s),
+        Radius.circular(1.3 * s),
+      ),
+      highlightPaint,
+    );
+
+    final inkPaint = Paint()..color = inkColor;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(5.5 * s, 11.4 * s, 9.5 * s, 2.2 * s),
+        Radius.circular(1.1 * s),
+      ),
+      inkPaint,
+    );
+
+    final standPaint = Paint()
+      ..color = standColor
+      ..strokeWidth = 1.8 * s
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(Offset(12 * s, 17.5 * s), Offset(12 * s, 20.5 * s), standPaint);
+    canvas.drawLine(Offset(8 * s, 21 * s), Offset(16 * s, 21 * s), standPaint);
+  }
+
+  @override
+  bool shouldRepaint(_ZestageBrandMarkPainter old) =>
+      old.frameColor != frameColor ||
+      old.highlightColor != highlightColor ||
+      old.inkColor != inkColor ||
+      old.standColor != standColor;
+}
+
+class _ToastEntry {
+  _ToastEntry(this.id, this.message, this.timer);
+  final int id;
+  final String message;
+  final Timer timer;
+}
+
+class StudioToastController extends ValueNotifier<List<String>> {
+  StudioToastController() : super(const []);
+  final List<_ToastEntry> _entries = [];
+  int _nextId = 0;
+
+  void show(String message, {Duration duration = const Duration(milliseconds: 2200)}) {
+    final id = _nextId++;
+    final timer = Timer(duration, () => _remove(id));
+    _entries.add(_ToastEntry(id, message, timer));
+    if (_entries.length > 4) {
+      final oldest = _entries.removeAt(0);
+      oldest.timer.cancel();
+    }
+    value = List.unmodifiable(_entries.map((e) => e.message));
+  }
+
+  void _remove(int id) {
+    final index = _entries.indexWhere((e) => e.id == id);
+    if (index == -1) return;
+    _entries.removeAt(index).timer.cancel();
+    value = List.unmodifiable(_entries.map((e) => e.message));
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    for (final entry in _entries) {
+      entry.timer.cancel();
+    }
+    _entries.clear();
     super.dispose();
   }
+}
+
+class _StudioToastScope extends InheritedWidget {
+  const _StudioToastScope({required this.controller, required super.child});
+  final StudioToastController controller;
+
+  @override
+  bool updateShouldNotify(_StudioToastScope oldWidget) =>
+      oldWidget.controller != controller;
 }
 
 class StudioToastOverlay extends StatelessWidget {
@@ -397,40 +555,84 @@ class StudioToastOverlay extends StatelessWidget {
   final StudioToastController controller;
   final Widget child;
 
+  /// Shows a toast via the nearest [StudioToastOverlay], falling back to
+  /// [ScaffoldMessenger] only when rendered inside an isolated widget test
+  /// without a [StudioToastOverlay] ancestor.
+  static void show(
+    BuildContext context,
+    String message, {
+    Duration duration = const Duration(milliseconds: 2200),
+  }) {
+    final scope = context.getInheritedWidgetOfExactType<_StudioToastScope>();
+    if (scope != null) {
+      scope.controller.show(message, duration: duration);
+      return;
+    }
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.showSnackBar(
+      SnackBar(content: Text(message), duration: duration),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = context.studioPalette;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        child,
-        Positioned(
-          right: 18,
-          bottom: 40,
-          child: IgnorePointer(
-            child: ValueListenableBuilder<String?>(
-              valueListenable: controller,
-              builder: (context, message, _) {
-                if (message == null) return const SizedBox.shrink();
-                return Semantics(
-                  liveRegion: true,
-                  child: Material(
-                    color: palette.elevated,
-                    shape: RoundedRectangleBorder(
-                      side: BorderSide(color: palette.accentBorder),
-                      borderRadius: BorderRadius.circular(StudioRadii.sm),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(StudioSpacing.md),
-                      child: Text(message),
-                    ),
-                  ),
-                );
-              },
+    return _StudioToastScope(
+      controller: controller,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          child,
+          Positioned(
+            right: 18,
+            bottom: 40,
+            child: IgnorePointer(
+              child: ValueListenableBuilder<List<String>>(
+                valueListenable: controller,
+                builder: (context, messages, _) {
+                  if (messages.isEmpty) return const SizedBox.shrink();
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      for (final message in messages)
+                        Padding(
+                          padding: const EdgeInsets.only(top: StudioSpacing.xs),
+                          child: Semantics(
+                            liveRegion: true,
+                            child: Material(
+                              color: palette.elevated,
+                              shape: RoundedRectangleBorder(
+                                side: BorderSide(color: palette.accentBorder),
+                                borderRadius: BorderRadius.circular(
+                                  StudioRadii.sm,
+                                ),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: StudioSpacing.md,
+                                  vertical: StudioSpacing.sm,
+                                ),
+                                child: Text(
+                                  message,
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        color: palette.textPrimary,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

@@ -40,17 +40,16 @@ class KeyboardShortcutTag extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
       decoration: BoxDecoration(
-        color: colors.elevated,
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: colors.borderLight, width: 1),
+        color: colors.subPanel,
+        borderRadius: BorderRadius.circular(StudioRadii.xs),
+        border: Border.all(color: colors.borderActive, width: 1),
       ),
       child: Text(
         display,
-        style: TextStyle(
-          fontFamily: 'monospace',
+        style: StudioTypography.telemetry.copyWith(
           fontSize: 10,
           fontWeight: FontWeight.w600,
-          color: colors.textSecondary,
+          color: colors.textMuted,
           letterSpacing: 0.2,
         ),
       ),

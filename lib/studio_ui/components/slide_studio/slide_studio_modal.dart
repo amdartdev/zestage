@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:sizer/sizer.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../../core/theme/studio_theme.dart';
@@ -244,10 +245,9 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
 
   void _deleteSlide(int index) {
     if (_deck.slides.length <= 1) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('A presentation must have at least one slide.'),
-        ),
+      StudioToastOverlay.show(
+        context,
+        'A presentation must have at least one slide.',
       );
       return;
     }
@@ -307,13 +307,9 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
         });
         _syncInspectorWithActiveSlide();
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Successfully generated ${parsedSlides.length} slides from outline!',
-              ),
-              backgroundColor: context.studioColors.deepGreen,
-            ),
+          StudioToastOverlay.show(
+            context,
+            'Successfully generated ${parsedSlides.length} slides from outline!',
           );
         }
       } else {
@@ -416,13 +412,7 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
       updatedAt: DateTime.now(),
     );
     widget.repository.savePresentation(_deck);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Saved "${_deck.title}" to Library'),
-        backgroundColor: context.studioColors.deepGreen,
-        duration: const Duration(seconds: 2),
-      ),
-    );
+    StudioToastOverlay.show(context, 'Saved "${_deck.title}" to Library');
   }
 
   Future<void> _handleExportZdeck() async {
@@ -442,21 +432,14 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
         targetPath: targetPath,
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Successfully exported .zdeck to $targetPath'),
-            backgroundColor: context.studioColors.deepGreen,
-          ),
+        StudioToastOverlay.show(
+          context,
+          'Successfully exported .zdeck to $targetPath',
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Export failed: $e'),
-            backgroundColor: Colors.redAccent,
-          ),
-        );
+        StudioToastOverlay.show(context, 'Export failed: $e');
       }
     }
   }
@@ -482,7 +465,6 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
   @override
   Widget build(BuildContext context) {
     final colors = context.studioColors;
-    final size = MediaQuery.of(context).size;
 
     final editor = Container(
       decoration: BoxDecoration(
@@ -528,9 +510,9 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
                     },
                   ),
                   if (widget.repository.listPresentations().isNotEmpty)
-                    DropdownButton<String>(
+                    StudioDropdown<String>(
+                      value: null,
                       hint: const Text('Open Deck'),
-                      isDense: true,
                       items: [
                         for (final deck
                             in widget.repository.listPresentations())
@@ -578,15 +560,24 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
     );
     if (widget.embedded) return Material(color: colors.panel, child: editor);
 
+    final maxDialogHeight = studioSizer(() => 92.h, 720.0);
+    final maxDialogWidth = studioSizer(
+      () => 1320.0.clamp(320.0, 96.w).toDouble(),
+      1320.0,
+    );
+    final minDialogWidth = studioSizer(
+      () => 960.0.clamp(320.0, 96.w).toDouble(),
+      960.0,
+    );
     return Dialog(
       backgroundColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: 1320,
-          maxHeight: size.height * 0.92,
-          minWidth: 960,
-          minHeight: (size.height * 0.92).clamp(0, 580),
+          maxWidth: maxDialogWidth,
+          maxHeight: maxDialogHeight,
+          minWidth: minDialogWidth,
+          minHeight: maxDialogHeight.clamp(0.0, 580.0),
         ),
         child: Material(color: colors.panel, child: editor),
       ),
