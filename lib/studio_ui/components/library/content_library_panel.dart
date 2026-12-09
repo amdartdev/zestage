@@ -42,6 +42,7 @@ class ContentLibraryPanel extends StatefulWidget {
   final ValueChanged<PlaylistItem> onAddItemToService;
   final ValueChanged<PlaylistItem>? onPreviewItem;
   final VoidCallback onImportPressed;
+  final VoidCallback? onOpenSongbookCatalog;
   final VoidCallback? onOpenShaderLab;
   final ValueChanged<BackgroundSpec>? onSelectBackground;
   final List<String> pinnedBibleVersions;
@@ -66,6 +67,7 @@ class ContentLibraryPanel extends StatefulWidget {
     required this.onAddItemToService,
     this.onPreviewItem,
     required this.onImportPressed,
+    this.onOpenSongbookCatalog,
     this.onOpenShaderLab,
     this.onSelectBackground,
     this.pinnedBibleVersions = const [],
@@ -357,17 +359,27 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
                         label: '+ New Song',
                         dense: true,
                         variant: StudioButtonVariant.primary,
+                        tooltip: 'Create a new song',
                         onPressed: () => _handleOpenSongEditor(),
                       ),
                       StudioButton(
                         label: 'Import',
                         dense: true,
+                        tooltip: 'Import songs or songbooks from files',
                         onPressed: widget.onImportPressed,
                       ),
+                      if (widget.onOpenSongbookCatalog != null)
+                        StudioButton(
+                          label: 'Catalog',
+                          dense: true,
+                          tooltip: 'Browse Songbook Catalog & Custom Feeds',
+                          onPressed: widget.onOpenSongbookCatalog,
+                        ),
                       if (songs.isNotEmpty)
                         StudioButton(
                           label: 'Export',
                           dense: true,
+                          tooltip: 'Export visible songs as .zsongs',
                           onPressed: () => _handleExportCollection(songs),
                         ),
                     ],
@@ -376,6 +388,7 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
                     const SizedBox(height: 6),
                     StudioDropdown<String?>(
                       value: _selectedSongbookId,
+                      isExpanded: true,
                       hint: Text('All Collections ($totalSongCount)'),
                       items: [
                         DropdownMenuItem<String?>(
@@ -604,8 +617,8 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
                     _handleDeleteSong(song);
                   }
                 },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(
+                itemBuilder: (_) => [
+                  const PopupMenuItem(
                     value: 'edit',
                     child: Row(
                       children: [
@@ -622,14 +635,14 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
                         Icon(
                           Icons.delete_outline_rounded,
                           size: 15,
-                          color: Colors.redAccent,
+                          color: colors.emergencyRed,
                         ),
-                        SizedBox(width: 8),
+                        const SizedBox(width: 8),
                         Text(
                           'Delete Song',
                           style: TextStyle(
                             fontSize: 12,
-                            color: Colors.redAccent,
+                            color: colors.emergencyRed,
                           ),
                         ),
                       ],

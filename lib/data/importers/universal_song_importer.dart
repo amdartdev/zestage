@@ -6,6 +6,7 @@ import 'package:archive/archive.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 
+import '../../core/utils/file_name_sanitizer.dart';
 import '../../domain/models/song_models.dart';
 import '../database/app_database.dart';
 import '../database/bible_service.dart';
@@ -171,6 +172,9 @@ abstract final class UniversalSongImporter {
     required BibleService bibleService,
     String? targetSongbookId,
     String? newSongbookTitle,
+    String? songbookAbbreviation,
+    String? songbookDescription,
+    String? songbookCopyright,
     DuplicateSongPolicy duplicatePolicy = DuplicateSongPolicy.update,
   }) async {
     if (files.isEmpty) {
@@ -208,48 +212,47 @@ abstract final class UniversalSongImporter {
         return UniversalSongImportResult.failure(detail);
       }
 
+      final hasExplicitTarget =
+          targetSongbookId != null && targetSongbookId.trim().isNotEmpty;
+      final hasExplicitMetadata =
+          (newSongbookTitle != null && newSongbookTitle.trim().isNotEmpty) ||
+          (songbookAbbreviation != null &&
+              songbookAbbreviation.trim().isNotEmpty);
+
       final sbTitle = (newSongbookTitle != null &&
               newSongbookTitle.trim().isNotEmpty)
           ? newSongbookTitle.trim()
           : (batch.suggestedCollectionTitle.isNotEmpty
                 ? batch.suggestedCollectionTitle
                 : 'Imported Songs');
-      final sbId =
-          (targetSongbookId != null && targetSongbookId.trim().isNotEmpty)
+      final sbId = hasExplicitTarget
           ? targetSongbookId.trim()
           : _slugId(sbTitle);
+      final sbAbbrev = (songbookAbbreviation != null &&
+              songbookAbbreviation.trim().isNotEmpty)
+          ? songbookAbbreviation.trim()
+          : _abbrev(sbTitle);
 
-      if (targetSongbookId == null || targetSongbookId.trim().isEmpty) {
-        database.upsertSongBook(
-          id: sbId,
-          abbreviation: _abbrev(sbTitle),
-          title: sbTitle,
-          sourceFile: files.first.path,
-        );
-      }
-
-      int imported = 0;
-      int skipped = 0;
-      for (final song in batch.songs) {
-        final rowId = database.upsertSong(
-          songbookId: sbId,
-          song: song,
-          duplicatePolicy: duplicatePolicy,
-        );
-        if (rowId == -1) {
-          skipped++;
-        } else {
-          imported++;
-        }
-      }
+      final batchResult = database.upsertSongsBatch(
+        songbookId: sbId,
+        abbreviation: sbAbbrev,
+        title: sbTitle,
+        description: songbookDescription,
+        copyright: songbookCopyright,
+        sourceFile: files.first.path,
+        songs: batch.songs,
+        duplicatePolicy: duplicatePolicy,
+        updateExistingSongbookMetadata:
+            !hasExplicitTarget || hasExplicitMetadata,
+      );
 
       return UniversalSongImportResult(
         success: true,
         format: batch.format,
         songbookId: sbId,
         songbookTitle: sbTitle,
-        importedCount: imported,
-        skippedCount: skipped,
+        importedCount: batchResult.importedCount,
+        skippedCount: batchResult.skippedCount,
         warnings: batch.warnings,
       );
     } catch (e) {
@@ -355,7 +358,7 @@ abstract final class UniversalSongImporter {
     final baseName = p.basenameWithoutExtension(filePath);
 
     // ZIP-based bundles (.zsongs, .zip)
-    if (_isZip(rawBytes) && (ext == 'zsongs' || ext == 'zip')) {
+    if (isZipBytes(rawBytes) && (ext == 'zsongs' || ext == 'zip')) {
       if (_isZipEncrypted(rawBytes)) {
         return ParsedSongBatch(
           format: DetectedSongFormat.zipCollection,
@@ -559,7 +562,9 @@ abstract final class UniversalSongImporter {
     }
   }
 
-  static bool _isZip(List<int> bytes) =>
+  /// Returns `true` if [bytes] begins with the standard ZIP local-file magic
+  /// header (`PK\x03\x04`).
+  static bool isZipBytes(List<int> bytes) =>
       bytes.length >= 4 &&
       bytes[0] == 0x50 &&
       bytes[1] == 0x4B &&
@@ -570,10 +575,7 @@ abstract final class UniversalSongImporter {
       bytes.length >= 8 && (bytes[6] & 0x01) != 0;
 
   static String _slugId(String title) {
-    final slug = title
-        .toLowerCase()
-        .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
-        .replaceAll(RegExp(r'^_+|_+$'), '');
+    final slug = FileNameSanitizer.sanitize(title, fallback: '');
     return 'sb_${slug.isEmpty ? DateTime.now().microsecondsSinceEpoch : slug}';
   }
 

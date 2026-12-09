@@ -42,6 +42,9 @@ flutter:
 
   assets:
     - assets/bible/manifest.json
+    - assets/songs/manifest.json
+    - assets/songs/classic_hymns_en.json
+    - assets/songs/christmas_carols_en.json
 
   shaders:
     - assets/shaders/aurora.frag

@@ -1,0 +1,166 @@
+{
+  "format": "zestage.songbook.v1",
+  "id": "pd_classic_hymns_en",
+  "abbreviation": "CPDH",
+  "title": "Classic Public Domain Hymns",
+  "author": "Various Traditional Authors",
+  "copyright": "Public Domain",
+  "songs": [
+    {
+      "id": "pd_hymn_1",
+      "number": 1,
+      "title": "Amazing Grace",
+      "author": "John Newton",
+      "copyright": "Public Domain",
+      "musicalKey": "G",
+      "verses": [
+        {
+          "id": "v1",
+          "tag": "V1",
+          "label": "Verse 1",
+          "rawLyrics": "[G]Amazing grace, how [C]sweet the [G]sound\nThat saved a wretch like [D]me\nI [G]once was lost, but [C]now am [G]found\nWas blind, but [D]now I [G]see"
+        },
+        {
+          "id": "v2",
+          "tag": "V2",
+          "label": "Verse 2",
+          "rawLyrics": "[G]'Twas grace that taught my [C]heart to [G]fear\nAnd grace my fears re[D]lieved\nHow [G]precious did that [C]grace ap[G]pear\nThe hour I [D]first be[G]lieved"
+        },
+        {
+          "id": "v3",
+          "tag": "V3",
+          "label": "Verse 3",
+          "rawLyrics": "[G]Through many dangers, [C]toils and [G]snares\nI have already [D]come\n'Tis [G]grace hath brought me [C]safe thus [G]far\nAnd grace will [D]lead me [G]home"
+        },
+        {
+          "id": "v4",
+          "tag": "V4",
+          "label": "Verse 4",
+          "rawLyrics": "[G]When we've been there ten [C]thousand [G]years\nBright shining as the [D]sun\nWe've [G]no less days to [C]sing God's [G]praise\nThan when we'd [D]first be[G]gun"
+        }
+      ]
+    },
+    {
+      "id": "pd_hymn_2",
+      "number": 2,
+      "title": "Be Thou My Vision",
+      "author": "Dallán Forgaill / Eleanor Hull",
+      "copyright": "Public Domain",
+      "musicalKey": "D",
+      "verses": [
+        {
+          "id": "v1",
+          "tag": "V1",
+          "label": "Verse 1",
+          "rawLyrics": "[D]Be Thou my Vision, O [G]Lord of my [D]heart\n[A]Naught be all else to me, [G]save that Thou [A]art\n[G]Thou my best [D]Thought, by [Bm]day or by [G]night\n[D]Waking or [Bm]sleeping, Thy [G]presence my [D]light"
+        },
+        {
+          "id": "v2",
+          "tag": "V2",
+          "label": "Verse 2",
+          "rawLyrics": "[D]Be Thou my Wisdom, and [G]Thou my true [D]Word\n[A]I ever with Thee and [G]Thou with me, [A]Lord\n[G]Thou my great [D]Father, I [Bm]Thy true [G]son\n[D]Thou in me [Bm]dwelling, and [G]I with Thee [D]one"
+        },
+        {
+          "id": "v3",
+          "tag": "V3",
+          "label": "Verse 3",
+          "rawLyrics": "[D]High King of Heaven, my [G]victory [D]won\n[A]May I reach Heaven's joys, [G]O bright Heaven's [A]Sun\n[G]Heart of my [D]own heart, what[Bm]ever be[G]fall\n[D]Still be my [Bm]Vision, O [G]Ruler of [D]all"
+        }
+      ]
+    },
+    {
+      "id": "pd_hymn_3",
+      "number": 3,
+      "title": "It Is Well With My Soul",
+      "author": "Horatio G. Spafford",
+      "copyright": "Public Domain",
+      "musicalKey": "C",
+      "verses": [
+        {
+          "id": "v1",
+          "tag": "V1",
+          "label": "Verse 1",
+          "rawLyrics": "[C]When peace like a river at[G]tendeth my [C]way\nWhen [Am]sorrows like [D]sea billows [G]roll\nWhat[C]ever my [F]lot, Thou hast [D]taught me to [G]say\nIt is [C]well, it is [F]well [G]with my [C]soul"
+        },
+        {
+          "id": "c1",
+          "tag": "C",
+          "label": "Chorus",
+          "rawLyrics": "It is [C]well [G]with my [C]soul\nIt is [F]well, it is [G]well with my [C]soul"
+        },
+        {
+          "id": "v2",
+          "tag": "V2",
+          "label": "Verse 2",
+          "rawLyrics": "[C]My sin, oh, the bliss of this [G]glorious [C]thought\nMy [Am]sin, not in [D]part but the [G]whole\nIs [C]nailed to the [F]cross, and I [D]bear it no [G]more\nPraise the [C]Lord, praise the [F]Lord, [G]O my [C]soul"
+        }
+      ]
+    },
+    {
+      "id": "pd_hymn_4",
+      "number": 4,
+      "title": "Holy, Holy, Holy",
+      "author": "Reginald Heber",
+      "copyright": "Public Domain",
+      "musicalKey": "D",
+      "verses": [
+        {
+          "id": "v1",
+          "tag": "V1",
+          "label": "Verse 1",
+          "rawLyrics": "[D]Holy, [Bm]holy, [A]holy! [D]Lord [G]God Al[D]mighty\n[A]Early in the [D]morning our [A]song shall rise to [A7]Thee\n[D]Holy, [Bm]holy, [A]holy! [D]Merciful and [G]migh[D]ty\n[Bm]God in three [D]Persons, [G]blessed [A]Trini[D]ty"
+        },
+        {
+          "id": "v2",
+          "tag": "V2",
+          "label": "Verse 2",
+          "rawLyrics": "[D]Holy, [Bm]holy, [A]holy! [D]All the [G]saints a[D]dore Thee\n[A]Casting down their [D]golden crowns a[A]round the glassy [A7]sea\n[D]Cherubim and [Bm]seraphim [A]falling [D]down be[G]fore [D]Thee\n[Bm]Which wert, and [D]art, and [G]ever[A]more shalt [D]be"
+        }
+      ]
+    },
+    {
+      "id": "pd_hymn_5",
+      "number": 5,
+      "title": "Come, Thou Fount of Every Blessing",
+      "author": "Robert Robinson",
+      "copyright": "Public Domain",
+      "musicalKey": "D",
+      "verses": [
+        {
+          "id": "v1",
+          "tag": "V1",
+          "label": "Verse 1",
+          "rawLyrics": "[D]Come, Thou Fount of [A]every blessing\n[G]Tune my [A]heart to sing Thy [D]grace\nStreams of mercy, [A]never ceasing\n[G]Call for [A]songs of loudest [D]praise"
+        },
+        {
+          "id": "v2",
+          "tag": "V2",
+          "label": "Verse 2",
+          "rawLyrics": "[D]O to grace how [A]great a debtor\n[G]Daily [A]I'm constrained to [D]be\nLet Thy goodness, [A]like a fetter\n[G]Bind my [A]wandering heart to [D]Thee"
+        }
+      ]
+    },
+    {
+      "id": "pd_hymn_6",
+      "number": 6,
+      "title": "Blessed Assurance",
+      "author": "Fanny J. Crosby",
+      "copyright": "Public Domain",
+      "musicalKey": "D",
+      "verses": [
+        {
+          "id": "v1",
+          "tag": "V1",
+          "label": "Verse 1",
+          "rawLyrics": "[D]Blessed assurance, [G]Jesus is [D]mine\nOh, what a [Bm]foretaste of [E7]glory di[A]vine\n[D]Heir of salvation, [G]purchase of [D]God\nBorn of His [G]Spirit, [A]washed in His [D]blood"
+        },
+        {
+          "id": "c1",
+          "tag": "C",
+          "label": "Chorus",
+          "rawLyrics": "[D]This is my story, [G]this is my [D]song\nPraising my [G]Savior [D]all the day [A]long\n[D]This is my story, [G]this is my [D]song\nPraising my [G]Savior [A]all the day [D]long"
+        }
+      ]
+    }
+  ]
+}

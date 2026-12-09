@@ -6,6 +6,10 @@
 
 Use **Settings → Broadcast → Markdown text output** to export the live Bible or song overlay to a tagged `.md` file. See the [Markdown text output guide](./docs/MARKDOWN_TEXT_OUTPUT.md) for operator setup, OBS integration, and the file format.
 
+## Songbook Catalog & Custom Feeds
+
+Use **Songs → Catalog** to install public-domain starter hymnals offline, subscribe to custom church/denomination `manifest.json` feeds, or publish your own `.zsongs` feed bundle. See the [Songbook Catalog & Custom Feeds guide](./docs/SONGBOOK_CATALOG_AND_FEEDS.md) for schemas, hosting instructions, and developer APIs.
+
 ---
 
 ## Documentation Index

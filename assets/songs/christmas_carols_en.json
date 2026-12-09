@@ -1,0 +1,98 @@
+{
+  "format": "zestage.songbook.v1",
+  "id": "pd_christmas_carols_en",
+  "abbreviation": "XMAS",
+  "title": "Classic Christmas Carols",
+  "author": "Various Traditional Authors",
+  "copyright": "Public Domain",
+  "songs": [
+    {
+      "id": "pd_xmas_1",
+      "number": 1,
+      "title": "Silent Night",
+      "author": "Joseph Mohr / Franz Xaver Gruber",
+      "copyright": "Public Domain",
+      "musicalKey": "C",
+      "verses": [
+        {
+          "id": "v1",
+          "tag": "V1",
+          "label": "Verse 1",
+          "rawLyrics": "[C]Silent night, holy night\n[G]All is calm, [C]all is bright\n[F]Round yon Virgin, [C]Mother and Child\n[F]Holy Infant so [C]tender and mild\n[G]Sleep in heavenly [C]peace\nSleep in [G]heavenly [C]peace"
+        },
+        {
+          "id": "v2",
+          "tag": "V2",
+          "label": "Verse 2",
+          "rawLyrics": "[C]Silent night, holy night\n[G]Shepherds quake [C]at the sight\n[F]Glories stream from [C]heaven afar\n[F]Heavenly hosts sing [C]Alleluia\n[G]Christ the Savior is [C]born\nChrist the [G]Savior is [C]born"
+        }
+      ]
+    },
+    {
+      "id": "pd_xmas_2",
+      "number": 2,
+      "title": "Joy to the World",
+      "author": "Isaac Watts",
+      "copyright": "Public Domain",
+      "musicalKey": "D",
+      "verses": [
+        {
+          "id": "v1",
+          "tag": "V1",
+          "label": "Verse 1",
+          "rawLyrics": "[D]Joy to the world, the [A]Lord is [D]come\nLet [G]earth re[A]ceive her [D]King\nLet every heart prepare Him room\nAnd heaven and nature sing\nAnd [A]heaven and nature sing\nAnd [D]heaven, and [G]heaven, and [A]nature [D]sing"
+        },
+        {
+          "id": "v2",
+          "tag": "V2",
+          "label": "Verse 2",
+          "rawLyrics": "[D]He rules the world with [A]truth and [D]grace\nAnd [G]makes the [A]nations [D]prove\nThe glories of His righteousness\nAnd wonders of His love\nAnd [A]wonders of His love\nAnd [D]wonders, [G]wonders [A]of His [D]love"
+        }
+      ]
+    },
+    {
+      "id": "pd_xmas_3",
+      "number": 3,
+      "title": "O Come, All Ye Faithful",
+      "author": "John Francis Wade",
+      "copyright": "Public Domain",
+      "musicalKey": "G",
+      "verses": [
+        {
+          "id": "v1",
+          "tag": "V1",
+          "label": "Verse 1",
+          "rawLyrics": "[G]O come, all ye [D]faithful, [G]joyful and tri[D]umphant\n[Em]O come ye, O [D]come ye to [A]Bethle[D]hem\n[G]Come and be[C]hold Him, [G]born the King of [D]angels"
+        },
+        {
+          "id": "c1",
+          "tag": "C",
+          "label": "Chorus",
+          "rawLyrics": "[G]O come, let us adore Him\nO come, let us a[D]dore Him\n[G]O come, let us a[C]dore [D]Him\nChrist the [G]Lord"
+        }
+      ]
+    },
+    {
+      "id": "pd_xmas_4",
+      "number": 4,
+      "title": "Hark! The Herald Angels Sing",
+      "author": "Charles Wesley",
+      "copyright": "Public Domain",
+      "musicalKey": "G",
+      "verses": [
+        {
+          "id": "v1",
+          "tag": "V1",
+          "label": "Verse 1",
+          "rawLyrics": "[G]Hark! The herald [D]angels sing\n[G]Glory to the [D]newborn King\n[G]Peace on earth, and [Em]mercy mild\n[A]God and sinners [D]reconciled"
+        },
+        {
+          "id": "c1",
+          "tag": "C",
+          "label": "Chorus",
+          "rawLyrics": "[C]Hark! The herald [G]angels sing\n[C]Glory to the [D]newborn [G]King"
+        }
+      ]
+    }
+  ]
+}
