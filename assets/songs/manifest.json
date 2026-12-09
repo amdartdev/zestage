@@ -1,0 +1,33 @@
+{
+  "format": "zestage.catalog.v1",
+  "catalogName": "Zestage Starter Catalog",
+  "updatedAt": "2026-12-09T00:00:00Z",
+  "songbooks": [
+    {
+      "id": "pd_classic_hymns_en",
+      "title": "Classic Public Domain Hymns",
+      "abbreviation": "CPDH",
+      "language": "en",
+      "description": "Timeless congregational hymns in the public domain with inline stage chords.",
+      "songCount": 6,
+      "license": "Public Domain",
+      "version": "1.0.0",
+      "sizeBytes": 6404,
+      "sha256": "ac418c4ca3d14aba037d1261d9cae11e18b8655d8ae5dce7e4d01422d3ccb1a2",
+      "downloadUrl": "asset://assets/songs/classic_hymns_en.json"
+    },
+    {
+      "id": "pd_christmas_carols_en",
+      "title": "Classic Christmas Carols",
+      "abbreviation": "XMAS",
+      "language": "en",
+      "description": "Public-domain Christmas carols formatted for congregation and stage view.",
+      "songCount": 4,
+      "license": "Public Domain",
+      "version": "1.0.0",
+      "sizeBytes": 3419,
+      "sha256": "ec9ee17a83f893ed9ae5af3c1648c971dabe8efc0ea098bc82b6955fc165c7cc",
+      "downloadUrl": "asset://assets/songs/christmas_carols_en.json"
+    }
+  ]
+}

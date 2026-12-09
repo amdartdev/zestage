@@ -42,6 +42,7 @@ import 'components/common/import_archive_dialog.dart';
 import 'components/library/bible_translations_dialog.dart';
 import 'components/library/content_library_panel.dart';
 import 'components/library/scripture_passage.dart';
+import 'components/library/songbook_catalog_dialog.dart';
 import 'components/media/media_manager_view.dart';
 import 'components/sequence/empty_workspace_state.dart';
 import 'components/sequence/slide_sequence_list.dart';
@@ -1115,6 +1116,16 @@ class _StudioShellState extends State<StudioShell> {
     }
   }
 
+  void _showSongbookCatalogDialog() {
+    SongbookCatalogDialog.show(
+      context: context,
+      repository: widget.repository,
+      bibleService: _bibleService,
+      settingsController: _settingsController,
+      onLibraryChanged: () => setState(() {}),
+    );
+  }
+
   void _showImportDialog() {
     ImportArchiveDialog.show(
       context: context,
@@ -1369,6 +1380,11 @@ class _StudioShellState extends State<StudioShell> {
         'Rename Service Plan',
         'Service Plans',
         _handleRenameServicePlan,
+      ),
+      StudioCommand(
+        'Songbook Catalog & Feeds',
+        'Library',
+        _showSongbookCatalogDialog,
       ),
       StudioCommand(
         'Projector Preview',
@@ -1714,6 +1730,7 @@ class _StudioShellState extends State<StudioShell> {
         onPreviewItem: _previewLibraryItem,
         onAddItemToService: _addItemToPlan,
         onImportPressed: _showImportDialog,
+        onOpenSongbookCatalog: _showSongbookCatalogDialog,
         onManageBiblesPressed: _showManageBiblesDialog,
         onOpenSlideStudio: _showCreateCustomSlideDialog,
         onOpenShaderLab: () => _openWorkspace(StudioWorkspace.shaders),

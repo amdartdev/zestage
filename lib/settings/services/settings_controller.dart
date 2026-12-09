@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../broadcast/display_manager.dart';
 import '../../domain/models/output_layout_config.dart';
+import '../../domain/models/songbook_catalog.dart';
 import '../models/app_settings.dart';
 
 /// Reactive coordinator for persistent user preferences and engine fine-tuning.
@@ -229,6 +230,62 @@ class SettingsController extends ChangeNotifier {
         customShortcutsJson: shortcutsJson,
         clearCustomShortcuts: shortcutsJson == null,
       ),
+    );
+  }
+
+  /// Adds a custom Songbook catalog feed source.
+  Future<void> addCustomSongbookFeed(SongbookFeedSource feed) async {
+    final next = [
+      ..._settings.customSongbookFeeds.where((f) => f.id != feed.id),
+      feed,
+    ];
+    await updateSettings(_settings.copyWith(customSongbookFeeds: next));
+  }
+
+  /// Removes a custom Songbook catalog feed source by [feedId].
+  Future<void> removeCustomSongbookFeed(String feedId) async {
+    final next = _settings.customSongbookFeeds
+        .where((f) => f.id != feedId)
+        .toList();
+    await updateSettings(_settings.copyWith(customSongbookFeeds: next));
+  }
+
+  /// Enables or disables a custom Songbook catalog feed source.
+  Future<void> toggleCustomSongbookFeed(String feedId, bool enabled) async {
+    final next = _settings.customSongbookFeeds
+        .map((f) => f.id == feedId ? f.copyWith(enabled: enabled) : f)
+        .toList();
+    await updateSettings(_settings.copyWith(customSongbookFeeds: next));
+  }
+
+  /// Records the installed catalog version for [songbookId].
+  Future<void> recordInstalledSongbookVersion(
+    String songbookId,
+    String version,
+  ) async {
+    await recordInstalledSongbookVersions({songbookId: version});
+  }
+
+  /// Batch-records installed catalog versions in a single disk write and notification.
+  Future<void> recordInstalledSongbookVersions(
+    Map<String, String> versions,
+  ) async {
+    if (versions.isEmpty) return;
+    final next = Map<String, String>.from(
+      _settings.installedSongbookCatalogVersions,
+    )..addAll(versions);
+    await updateSettings(
+      _settings.copyWith(installedSongbookCatalogVersions: next),
+    );
+  }
+
+  /// Removes the installed catalog version tracking for [songbookId].
+  Future<void> removeInstalledSongbookVersion(String songbookId) async {
+    final next = Map<String, String>.from(
+      _settings.installedSongbookCatalogVersions,
+    )..remove(songbookId);
+    await updateSettings(
+      _settings.copyWith(installedSongbookCatalogVersions: next),
     );
   }
 

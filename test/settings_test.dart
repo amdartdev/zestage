@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zestage/broadcast/display_manager.dart';
+import 'package:zestage/domain/models/songbook_catalog.dart';
 import 'package:zestage/settings/models/app_settings.dart';
 import 'package:zestage/settings/services/settings_controller.dart';
 import 'package:zestage/settings/ui/settings_dialog.dart';
@@ -52,6 +53,47 @@ void main() {
       expect(reloaded.isLightMode, isTrue);
       expect(reloaded.isDarkMode, isFalse);
     });
+
+    test(
+      'round-trips customSongbookFeeds and installedSongbookCatalogVersions via JSON',
+      () {
+        expect(AppSettings.defaults.customSongbookFeeds, isEmpty);
+        expect(AppSettings.defaults.installedSongbookCatalogVersions, isEmpty);
+
+        const original = AppSettings(
+          customSongbookFeeds: [
+            SongbookFeedSource(
+              id: 'feed_grace',
+              name: 'Grace Church',
+              manifestUrl: 'https://grace.example/manifest.json',
+              enabled: true,
+            ),
+            SongbookFeedSource(
+              id: 'feed_lan',
+              name: 'Sanctuary LAN',
+              manifestUrl: 'file:///Z:/Songs/manifest.json',
+              enabled: false,
+            ),
+          ],
+          installedSongbookCatalogVersions: {
+            'pd_classic_hymns_en': '1.0.0',
+            'grace_sunday': '2.1.0',
+          },
+        );
+
+        final reloaded = AppSettings.fromRawJson(original.toRawJson());
+        expect(reloaded.customSongbookFeeds.length, equals(2));
+        expect(reloaded.customSongbookFeeds.first, equals(original.customSongbookFeeds.first));
+        expect(reloaded.customSongbookFeeds[1].enabled, isFalse);
+        expect(
+          reloaded.installedSongbookCatalogVersions,
+          equals({
+            'pd_classic_hymns_en': '1.0.0',
+            'grace_sunday': '2.1.0',
+          }),
+        );
+      },
+    );
   });
 
   group('SettingsController Service Tests', () {
@@ -152,6 +194,64 @@ void main() {
       await controller.setThemeMode('system');
       expect(controller.flutterThemeMode, equals(ThemeMode.system));
     });
+
+    test(
+      'manages custom songbook feeds and batch-records installed catalog versions',
+      () async {
+        final controller = SettingsController();
+        await controller.initialize(customDirectory: tempDir);
+
+        const feed = SongbookFeedSource(
+          id: 'feed_1',
+          name: 'Grace Church',
+          manifestUrl: 'https://grace.example/manifest.json',
+        );
+        await controller.addCustomSongbookFeed(feed);
+        expect(controller.settings.customSongbookFeeds, equals([feed]));
+
+        // Toggle disabled
+        await controller.toggleCustomSongbookFeed('feed_1', false);
+        expect(controller.settings.customSongbookFeeds.first.enabled, isFalse);
+
+        // Single version record & removal
+        await controller.recordInstalledSongbookVersion('sb_a', '1.0.0');
+        expect(
+          controller.settings.installedSongbookCatalogVersions['sb_a'],
+          equals('1.0.0'),
+        );
+        await controller.removeInstalledSongbookVersion('sb_a');
+        expect(
+          controller.settings.installedSongbookCatalogVersions.containsKey('sb_a'),
+          isFalse,
+        );
+
+        // Batch record notifies listeners once and persists all entries
+        int notifyCount = 0;
+        controller.addListener(() => notifyCount++);
+        await controller.recordInstalledSongbookVersions({
+          'sb_1': '1.0.0',
+          'sb_2': '2.3.1',
+        });
+        expect(notifyCount, equals(1));
+        expect(
+          controller.settings.installedSongbookCatalogVersions,
+          equals({'sb_1': '1.0.0', 'sb_2': '2.3.1'}),
+        );
+
+        // Remove feed
+        await controller.removeCustomSongbookFeed('feed_1');
+        expect(controller.settings.customSongbookFeeds, isEmpty);
+
+        // Reload from disk to verify persistence
+        final reloaded = SettingsController();
+        await reloaded.initialize(customDirectory: tempDir);
+        expect(reloaded.settings.customSongbookFeeds, isEmpty);
+        expect(
+          reloaded.settings.installedSongbookCatalogVersions,
+          equals({'sb_1': '1.0.0', 'sb_2': '2.3.1'}),
+        );
+      },
+    );
   });
 
   group('SettingsDialog Widget Tests', () {

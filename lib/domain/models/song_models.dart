@@ -261,6 +261,11 @@ class SongItem {
         verses.add(SongVerseItem.fromJson(item, index: i));
       }
     }
+    final rawAuthors = json['authors'] ?? json['Authors'];
+    final authorStr = (json['author'] ?? json['Author'])?.toString() ??
+        (rawAuthors is List && rawAuthors.isNotEmpty
+            ? rawAuthors.map((a) => a.toString()).join(', ')
+            : 'Unknown');
     return SongItem(
       id: (json['id'] ?? 'song_$index').toString(),
       songbookId: json['songbookId'] as String?,
@@ -268,7 +273,7 @@ class SongItem {
           ? (json['number'] ?? json['Number']) as int
           : int.tryParse((json['number'] ?? '').toString()),
       title: (json['title'] ?? json['Title'] ?? 'Untitled Song').toString(),
-      author: (json['author'] ?? json['Author'] ?? 'Unknown').toString(),
+      author: authorStr,
       copyright:
           (json['copyright'] ?? json['Copyright'] ?? 'Public Domain')
               .toString(),

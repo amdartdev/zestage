@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../broadcast/display_manager.dart';
 import '../../domain/models/output_layout_config.dart';
+import '../../domain/models/songbook_catalog.dart';
 
 /// Comprehensive persistent settings for Zestage Studio.
 @immutable
@@ -61,6 +62,10 @@ class AppSettings {
   final List<String> pinnedBibleVersions;
   final String? stageDisplayId;
 
+  // Songbook Catalog & Custom Feeds
+  final List<SongbookFeedSource> customSongbookFeeds;
+  final Map<String, String> installedSongbookCatalogVersions;
+
   const AppSettings({
     this.churchName = 'Grace Sanctuary',
     this.operatorName = 'Media Team',
@@ -97,6 +102,8 @@ class AppSettings {
     this.customShortcutsJson,
     this.pinnedBibleVersions = const [],
     this.stageDisplayId,
+    this.customSongbookFeeds = const [],
+    this.installedSongbookCatalogVersions = const {},
   });
 
   static const AppSettings defaults = AppSettings();
@@ -152,6 +159,8 @@ class AppSettings {
     String? stageDisplayId,
     bool clearStageDisplayId = false,
     bool clearCustomShortcuts = false,
+    List<SongbookFeedSource>? customSongbookFeeds,
+    Map<String, String>? installedSongbookCatalogVersions,
   }) {
     return AppSettings(
       churchName: churchName ?? this.churchName,
@@ -205,6 +214,12 @@ class AppSettings {
       customShortcutsJson: clearCustomShortcuts
           ? null
           : (customShortcutsJson ?? this.customShortcutsJson),
+      customSongbookFeeds: customSongbookFeeds != null
+          ? List.unmodifiable(customSongbookFeeds)
+          : this.customSongbookFeeds,
+      installedSongbookCatalogVersions: installedSongbookCatalogVersions != null
+          ? Map.unmodifiable(installedSongbookCatalogVersions)
+          : this.installedSongbookCatalogVersions,
     );
   }
 
@@ -246,6 +261,8 @@ class AppSettings {
       'pinnedBibleVersions': pinnedBibleVersions,
       'stageDisplayId': stageDisplayId,
       'customShortcutsJson': customShortcutsJson,
+      'customSongbookFeeds': customSongbookFeeds.map((f) => f.toJson()).toList(),
+      'installedSongbookCatalogVersions': installedSongbookCatalogVersions,
     };
   }
 
@@ -304,6 +321,16 @@ class AppSettings {
       ),
       stageDisplayId: json['stageDisplayId'] as String?,
       customShortcutsJson: json['customShortcutsJson'] as String?,
+      customSongbookFeeds: List.unmodifiable(
+        (json['customSongbookFeeds'] as List<dynamic>? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(SongbookFeedSource.fromJson),
+      ),
+      installedSongbookCatalogVersions: Map.unmodifiable(
+        (json['installedSongbookCatalogVersions'] as Map<String, dynamic>? ??
+                const {})
+            .map((k, v) => MapEntry(k, v.toString())),
+      ),
     );
   }
 

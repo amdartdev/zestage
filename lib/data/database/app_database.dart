@@ -778,6 +778,193 @@ class AppDatabase {
     }
   }
 
+  /// Atomically creates/updates a SongBook metadata row and upserts all [songs]
+  /// (and their verses) inside a single SQLite `BEGIN IMMEDIATE ... COMMIT`
+  /// transaction.
+  SongBatchUpsertResult upsertSongsBatch({
+    required String songbookId,
+    required String abbreviation,
+    required String title,
+    String? description,
+    String? author,
+    String? copyright,
+    String? sourceFile,
+    required List<SongItem> songs,
+    DuplicateSongPolicy duplicatePolicy = DuplicateSongPolicy.update,
+    bool updateExistingSongbookMetadata = true,
+  }) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    int imported = 0;
+    int skipped = 0;
+
+    _db.execute('BEGIN IMMEDIATE;');
+    PreparedStatement? findDupStmt;
+    PreparedStatement? updateSongStmt;
+    PreparedStatement? deleteVersesStmt;
+    PreparedStatement? insertSongStmt;
+    PreparedStatement? insertVerseStmt;
+    try {
+      final sbExists = _db.select(
+        'SELECT id FROM songbooks WHERE id = ? LIMIT 1;',
+        [songbookId],
+      );
+      if (sbExists.isEmpty) {
+        _db.execute(
+          '''
+          INSERT INTO songbooks (id, abbreviation, title, description, author, copyright, source_file, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+          ''',
+          [
+            songbookId,
+            abbreviation,
+            title,
+            description,
+            author,
+            copyright,
+            sourceFile,
+            now,
+          ],
+        );
+      } else if (updateExistingSongbookMetadata) {
+        _db.execute(
+          '''
+          UPDATE songbooks
+          SET abbreviation = ?, title = ?, description = COALESCE(?, description),
+              author = COALESCE(?, author), copyright = COALESCE(?, copyright),
+              source_file = COALESCE(?, source_file), updated_at = ?
+          WHERE id = ?;
+          ''',
+          [
+            abbreviation,
+            title,
+            description,
+            author,
+            copyright,
+            sourceFile,
+            now,
+            songbookId,
+          ],
+        );
+      } else {
+        _db.execute(
+          'UPDATE songbooks SET updated_at = ? WHERE id = ?;',
+          [now, songbookId],
+        );
+      }
+
+      findDupStmt = _db.prepare(
+        'SELECT id FROM songs WHERE songbook_id = ? AND LOWER(title) = LOWER(?) LIMIT 1;',
+      );
+      updateSongStmt = _db.prepare(
+        '''
+        UPDATE songs
+        SET songbook_id = ?, song_number = ?, title = ?, author = ?,
+            copyright = ?, ccli_number = ?, tonality = ?, search_lyrics_flat = ?
+        WHERE id = ?;
+        ''',
+      );
+      deleteVersesStmt = _db.prepare(
+        'DELETE FROM song_verses WHERE song_id = ?;',
+      );
+      insertSongStmt = _db.prepare(
+        '''
+        INSERT INTO songs (
+          songbook_id, song_number, title, alias, author, composer, copyright, ccli_number,
+          tonality, capo, transposition, tempo, time_signature, verse_order, search_lyrics_flat
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+        ''',
+      );
+      insertVerseStmt = _db.prepare(
+        '''
+        INSERT INTO song_verses (
+          song_id, sequence_index, tag_type, tag_number, raw_lyrics, custom_header, custom_footer
+        ) VALUES (?, ?, ?, ?, ?, ?, ?);
+        ''',
+      );
+
+      for (final song in songs) {
+        final flatLyrics = song.verses.map((v) => v.cleanLyrics).join('\n\n');
+        int? targetDbId = song.dbId;
+        if (targetDbId == null &&
+            duplicatePolicy != DuplicateSongPolicy.keepBoth) {
+          final dup = findDupStmt.select([songbookId, song.title.trim()]);
+          if (dup.isNotEmpty) {
+            if (duplicatePolicy == DuplicateSongPolicy.skip) {
+              skipped++;
+              continue;
+            }
+            targetDbId = dup.first['id'] as int;
+          }
+        }
+
+        late final int songId;
+        if (targetDbId != null) {
+          updateSongStmt.execute([
+            songbookId,
+            song.number,
+            song.title.trim(),
+            song.author,
+            song.copyright,
+            song.ccliNumber,
+            song.musicalKey,
+            flatLyrics,
+            targetDbId,
+          ]);
+          deleteVersesStmt.execute([targetDbId]);
+          songId = targetDbId;
+        } else {
+          insertSongStmt.execute([
+            songbookId,
+            song.number,
+            song.title.trim(),
+            null,
+            song.author,
+            null,
+            song.copyright,
+            song.ccliNumber,
+            song.musicalKey,
+            0,
+            0,
+            null,
+            null,
+            null,
+            flatLyrics,
+          ]);
+          songId = _db.lastInsertRowId;
+        }
+
+        for (var i = 0; i < song.verses.length; i++) {
+          final v = song.verses[i];
+          insertVerseStmt.execute([
+            songId,
+            i,
+            v.tag,
+            i + 1,
+            v.rawLyrics,
+            null,
+            null,
+          ]);
+        }
+        imported++;
+      }
+
+      _db.execute('COMMIT;');
+      return SongBatchUpsertResult(
+        importedCount: imported,
+        skippedCount: skipped,
+      );
+    } catch (e) {
+      _db.execute('ROLLBACK;');
+      rethrow;
+    } finally {
+      findDupStmt?.close();
+      updateSongStmt?.close();
+      deleteVersesStmt?.close();
+      insertSongStmt?.close();
+      insertVerseStmt?.close();
+    }
+  }
+
   /// Deletes a single song by its SQLite row id (FTS5 + song_verses cascade).
   bool deleteSong(int songDbId) {
     _db.execute('DELETE FROM songs WHERE id = ?;', [songDbId]);
@@ -1453,6 +1640,17 @@ class AppDatabase {
   }
 }
 
+/// Result of a single-transaction batch song upsert.
+class SongBatchUpsertResult {
+  final int importedCount;
+  final int skippedCount;
+
+  const SongBatchUpsertResult({
+    required this.importedCount,
+    required this.skippedCount,
+  });
+}
+
 /// Summary row for saved Presentation Decks in the Library.
 class PresentationSummary {
   final String id;
@@ -1524,6 +1722,30 @@ class LibraryRepository {
     author: author,
     copyright: copyright,
     sourceFile: sourceFile,
+  );
+
+  SongBatchUpsertResult upsertSongsBatch({
+    required String songbookId,
+    required String abbreviation,
+    required String title,
+    String? description,
+    String? author,
+    String? copyright,
+    String? sourceFile,
+    required List<SongItem> songs,
+    DuplicateSongPolicy duplicatePolicy = DuplicateSongPolicy.update,
+    bool updateExistingSongbookMetadata = true,
+  }) => database.upsertSongsBatch(
+    songbookId: songbookId,
+    abbreviation: abbreviation,
+    title: title,
+    description: description,
+    author: author,
+    copyright: copyright,
+    sourceFile: sourceFile,
+    songs: songs,
+    duplicatePolicy: duplicatePolicy,
+    updateExistingSongbookMetadata: updateExistingSongbookMetadata,
   );
 
   int saveSong({
