@@ -314,6 +314,23 @@ class BroadcastHub extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Updates private speaker notes on the currently live slide and syncs
+  /// exclusively to Stage Confidence Monitors (`/ws/stage`) without
+  /// broadcasting to audience projectors, OBS overlays, or markdown output.
+  void updateLiveSpeakerNotes(String speakerNotes) {
+    if (_liveSlide.speakerNotes == speakerNotes) return;
+    _liveSlide = _liveSlide.copyWith(speakerNotes: speakerNotes);
+    if (_server.isRunning) {
+      _server.broadcastStageSlideOnly(
+        _liveSlide,
+        nextSlide: _nextSlide,
+        typography: projectedTypography,
+        timer: _timerState,
+      );
+    }
+    notifyListeners();
+  }
+
   /// Synchronizes the shared typography/formatting configuration across Preview, Projector, and NDI.
   void setTypography(BroadcastTypographySpec typography) {
     if (_typography == typography) return;
@@ -549,18 +566,57 @@ class BroadcastHub extends ChangeNotifier {
   /// Current synchronized state of the segment countdown timer.
   StageTimerState get timerState => _timerState;
 
-  /// Starts or resumes the segment countdown timer with 1-second periodic updates.
+  /// Starts or resumes the segment timer with 1-second periodic updates.
+  /// Supports Countdown, Count-Up (Stopwatch), and Count-to-Time modes.
   void startTimer() {
     if (_timerState.isRunning) return;
     _timerState = _timerState.copyWith(isRunning: true);
     _countdownTimer?.cancel();
-    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (t) {
-      _timerState = _timerState.copyWith(
-        remainingSeconds: _timerState.remainingSeconds - 1,
-      );
-      _broadcastTimer();
-      notifyListeners();
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      _tickTimer();
     });
+    _broadcastTimer();
+    notifyListeners();
+  }
+
+  void _tickTimer() {
+    if (_timerState.isCountToTime) {
+      final target = DateTime.tryParse(_timerState.targetTimeIso!);
+      if (target != null) {
+        final diff = target.difference(DateTime.now()).inSeconds;
+        if (!_timerState.allowOvertime && diff <= 0) {
+          _countdownTimer?.cancel();
+          _countdownTimer = null;
+          _timerState = _timerState.copyWith(
+            remainingSeconds: 0,
+            isRunning: false,
+          );
+        } else {
+          _timerState = _timerState.copyWith(remainingSeconds: diff);
+        }
+        _broadcastTimer();
+        notifyListeners();
+        return;
+      }
+    }
+
+    if (_timerState.countUp) {
+      _timerState = _timerState.copyWith(
+        remainingSeconds: _timerState.remainingSeconds + 1,
+      );
+    } else {
+      final next = _timerState.remainingSeconds - 1;
+      if (!_timerState.allowOvertime && next <= 0) {
+        _countdownTimer?.cancel();
+        _countdownTimer = null;
+        _timerState = _timerState.copyWith(
+          remainingSeconds: 0,
+          isRunning: false,
+        );
+      } else {
+        _timerState = _timerState.copyWith(remainingSeconds: next);
+      }
+    }
     _broadcastTimer();
     notifyListeners();
   }
@@ -575,30 +631,112 @@ class BroadcastHub extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Resets the countdown timer back to its total duration or an optional [seconds] target.
+  /// Resets the timer back to its total duration (or 0 in stopwatch mode).
   void resetTimer({int? seconds}) {
     _countdownTimer?.cancel();
     _countdownTimer = null;
-    final target = seconds ?? _timerState.totalSeconds;
-    _timerState = _timerState.copyWith(
-      totalSeconds: target,
-      remainingSeconds: target,
+    if (_timerState.countUp) {
+      _timerState = _timerState.copyWith(
+        remainingSeconds: seconds ?? 0,
+        isRunning: false,
+        clearTargetTime: true,
+      );
+    } else {
+      final target = seconds ?? _timerState.totalSeconds;
+      _timerState = _timerState.copyWith(
+        totalSeconds: target,
+        remainingSeconds: target,
+        isRunning: false,
+        clearTargetTime: true,
+      );
+    }
+    _broadcastTimer();
+    notifyListeners();
+  }
+
+  /// Sets one of the standard segment timer presets (e.g. 5m, 15m, 30m, 45m).
+  void setTimerPreset(int minutes, {String? label}) {
+    _countdownTimer?.cancel();
+    _countdownTimer = null;
+    final totalSec = (minutes.clamp(1, 360)) * 60;
+    _timerState = StageTimerState(
+      label: label ?? _timerState.label,
+      totalSeconds: totalSec,
+      remainingSeconds: totalSec,
       isRunning: false,
+      warningThresholdSeconds: _timerState.warningThresholdSeconds,
+      criticalThresholdSeconds: _timerState.criticalThresholdSeconds,
+      countUp: false,
+      allowOvertime: _timerState.allowOvertime,
     );
     _broadcastTimer();
     notifyListeners();
   }
 
-  /// Sets one of the standard segment timer presets (e.g. 15m, 20m, 30m, 45m).
-  void setTimerPreset(int minutes, {String label = 'Sermon'}) {
+  /// Switches between Countdown and Count-Up (Stopwatch) timer modes.
+  void setTimerMode({required bool countUp, String? label}) {
     _countdownTimer?.cancel();
     _countdownTimer = null;
-    final totalSec = minutes * 60;
-    _timerState = StageTimerState(
-      label: label,
-      totalSeconds: totalSec,
-      remainingSeconds: totalSec,
+    final nextLabel = label ?? _timerState.label;
+    _timerState = _timerState.copyWith(
+      label: nextLabel,
+      countUp: countUp,
+      remainingSeconds: countUp ? 0 : _timerState.totalSeconds,
       isRunning: false,
+      clearTargetTime: true,
+    );
+    _broadcastTimer();
+    notifyListeners();
+  }
+
+  /// Configures a "Count to Clock Time" timer targeting [targetTime] (e.g. 11:30 AM).
+  void setCountToTime(
+    DateTime targetTime, {
+    String? label,
+    bool autoStart = true,
+  }) {
+    _countdownTimer?.cancel();
+    _countdownTimer = null;
+    final remaining = targetTime.difference(DateTime.now()).inSeconds;
+    final total = remaining > 0 ? remaining : 60;
+    _timerState = StageTimerState(
+      label: label ?? _timerState.label,
+      totalSeconds: total,
+      remainingSeconds: remaining,
+      isRunning: false,
+      warningThresholdSeconds: _timerState.warningThresholdSeconds,
+      criticalThresholdSeconds: _timerState.criticalThresholdSeconds,
+      countUp: false,
+      allowOvertime: _timerState.allowOvertime,
+      targetTimeIso: targetTime.toIso8601String(),
+    );
+    if (autoStart) {
+      startTimer();
+    } else {
+      _broadcastTimer();
+      notifyListeners();
+    }
+  }
+
+  /// Updates the timer label (e.g. "Sermon", "Worship", "Offering").
+  void setTimerLabel(String label) {
+    final trimmed = label.trim();
+    if (trimmed.isEmpty || trimmed == _timerState.label) return;
+    _timerState = _timerState.copyWith(label: trimmed);
+    _broadcastTimer();
+    notifyListeners();
+  }
+
+  /// Updates warning/critical thresholds and overtime policy.
+  void setTimerConfig({
+    int? warningThresholdSeconds,
+    int? criticalThresholdSeconds,
+    bool? allowOvertime,
+  }) {
+    _timerState = _timerState.copyWith(
+      warningThresholdSeconds: warningThresholdSeconds,
+      criticalThresholdSeconds: criticalThresholdSeconds,
+      allowOvertime: allowOvertime,
     );
     _broadcastTimer();
     notifyListeners();
@@ -606,8 +744,18 @@ class BroadcastHub extends ChangeNotifier {
 
   /// Increments or decrements remaining timer seconds by [deltaSeconds].
   void adjustTimer(int deltaSeconds) {
+    var nextRemaining = _timerState.remainingSeconds + deltaSeconds;
+    if (_timerState.countUp && nextRemaining < 0) {
+      nextRemaining = 0;
+    }
+    var nextTotal = _timerState.totalSeconds;
+    if (!_timerState.countUp && nextRemaining > nextTotal) {
+      nextTotal = nextRemaining;
+    }
     _timerState = _timerState.copyWith(
-      remainingSeconds: _timerState.remainingSeconds + deltaSeconds,
+      totalSeconds: nextTotal,
+      remainingSeconds: nextRemaining,
+      clearTargetTime: true,
     );
     _broadcastTimer();
     notifyListeners();

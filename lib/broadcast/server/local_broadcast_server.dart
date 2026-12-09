@@ -32,7 +32,9 @@ class LocalBroadcastServer {
   bool get isRunning => _server != null;
   int get port => _server?.port ?? _port;
   int get clientCount => _clients.length + _stageClients.length;
+  int get stageClientCount => _stageClients.length;
   LiveBroadcastPacket? get lastPacket => _lastPacket;
+  LiveBroadcastPacket? get lastStageSlide => _lastStageSlide;
 
   /// Starts the embedded broadcast server on the specified [port] and [address].
   Future<bool> start({int port = 7777, InternetAddress? address}) async {
@@ -186,6 +188,27 @@ class LocalBroadcastServer {
     );
     _lastStageSlide = stagePacket;
     if (timer != null) _lastStageTimer = null;
+    _sendToAll(stagePacket.toJsonString(), clients: _stageClients);
+  }
+
+  /// Broadcasts an updated slide exclusively to `/ws/stage` clients (e.g.
+  /// live private speaker note edits) without touching audience `/ws/live` feeds.
+  void broadcastStageSlideOnly(
+    ProjectionSlide stageSlide, {
+    ProjectionSlide? nextSlide,
+    BroadcastTypographySpec? typography,
+    StageTimerState? timer,
+  }) {
+    _sequence++;
+    final stagePacket = LiveBroadcastPacket.slideUpdate(
+      sequence: _sequence,
+      slide: stageSlide,
+      screenState: ScreenDisplayState.displayed,
+      nextSlide: nextSlide,
+      typography: typography,
+      timer: timer,
+    );
+    _lastStageSlide = stagePacket;
     _sendToAll(stagePacket.toJsonString(), clients: _stageClients);
   }
 

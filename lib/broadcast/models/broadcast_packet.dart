@@ -376,6 +376,8 @@ class StageTimerState {
   final int warningThresholdSeconds;
   final int criticalThresholdSeconds;
   final bool countUp;
+  final bool allowOvertime;
+  final String? targetTimeIso;
 
   const StageTimerState({
     this.label = 'Sermon',
@@ -385,14 +387,32 @@ class StageTimerState {
     this.warningThresholdSeconds = 300,
     this.criticalThresholdSeconds = 60,
     this.countUp = false,
+    this.allowOvertime = true,
+    this.targetTimeIso,
   });
 
+  bool get isCountToTime => targetTimeIso != null && targetTimeIso!.isNotEmpty;
+
   bool get isWarning =>
+      !countUp &&
       remainingSeconds <= warningThresholdSeconds &&
       remainingSeconds > criticalThresholdSeconds;
+
   bool get isCritical =>
-      remainingSeconds <= criticalThresholdSeconds && remainingSeconds > 0;
-  bool get isOvertime => remainingSeconds <= 0;
+      !countUp &&
+      remainingSeconds <= criticalThresholdSeconds &&
+      remainingSeconds > 0;
+
+  bool get isOvertime => !countUp && remainingSeconds <= 0;
+
+  /// Remaining fraction in `[0.0, 1.0]` for progress bar rendering.
+  double get remainingFraction {
+    if (totalSeconds <= 0) return 0.0;
+    if (countUp) {
+      return (remainingSeconds / totalSeconds).clamp(0.0, 1.0);
+    }
+    return (remainingSeconds / totalSeconds).clamp(0.0, 1.0);
+  }
 
   StageTimerState copyWith({
     String? label,
@@ -402,6 +422,9 @@ class StageTimerState {
     int? warningThresholdSeconds,
     int? criticalThresholdSeconds,
     bool? countUp,
+    bool? allowOvertime,
+    String? targetTimeIso,
+    bool clearTargetTime = false,
   }) {
     return StageTimerState(
       label: label ?? this.label,
@@ -413,6 +436,10 @@ class StageTimerState {
       criticalThresholdSeconds:
           criticalThresholdSeconds ?? this.criticalThresholdSeconds,
       countUp: countUp ?? this.countUp,
+      allowOvertime: allowOvertime ?? this.allowOvertime,
+      targetTimeIso: clearTargetTime
+          ? null
+          : (targetTimeIso ?? this.targetTimeIso),
     );
   }
 
@@ -425,6 +452,8 @@ class StageTimerState {
         'criticalThresholdSeconds': criticalThresholdSeconds,
         'isOvertime': isOvertime,
         'countUp': countUp,
+        'allowOvertime': allowOvertime,
+        if (targetTimeIso != null) 'targetTimeIso': targetTimeIso,
       };
 
   factory StageTimerState.fromJson(Map<String, dynamic> json) =>
@@ -438,5 +467,7 @@ class StageTimerState {
         criticalThresholdSeconds:
             (json['criticalThresholdSeconds'] as num?)?.toInt() ?? 60,
         countUp: json['countUp'] as bool? ?? false,
+        allowOvertime: json['allowOvertime'] as bool? ?? true,
+        targetTimeIso: json['targetTimeIso'] as String?,
       );
 }
