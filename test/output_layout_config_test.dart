@@ -496,6 +496,15 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        // Toggle Preview Content from Bible to Song while full 16:9 preview is visible
+        await tester.tap(find.text('Song'));
+        await tester.pumpAndSettle();
+
+        // Summon floating Templates & Defaults drawer
+        expect(find.text('Templates & Defaults'), findsOneWidget);
+        await tester.tap(find.text('Templates & Defaults'));
+        await tester.pumpAndSettle();
+
         // Honest empty state before any custom template is saved
         expect(
           find.text(
@@ -503,10 +512,6 @@ void main() {
           ),
           findsOneWidget,
         );
-
-        // Toggle Preview Content from Bible to Song
-        await tester.tap(find.text('Song'));
-        await tester.pumpAndSettle();
 
         // Toggle Song Footer Format to Song Name + Author
         await tester.ensureVisible(find.text('Song Name + Author'));
@@ -562,6 +567,74 @@ void main() {
 
         expect(settingsController.settings.savedLayoutTemplates, isEmpty);
         expect(settingsController.settings.songBroadcastLayoutId, isNull);
+      },
+    );
+
+    testWidgets(
+      'loads assigned template when switching Bible and Song preview tabs and tucks floating drawer cleanly',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1280, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final hub = BroadcastHub(
+          initialSlide: const ProjectionSlide(
+            id: 'init',
+            category: SlideCategory.bible,
+            header: 'John 3:16 (KJV)',
+            body: 'For God so loved the world...',
+            footer: 'KJV',
+          ),
+        );
+        addTearDown(hub.dispose);
+        final settingsController = SettingsController();
+        await settingsController.assignContentLayout(
+          category: SlideCategory.bible,
+          templateId: OutputLayoutConfig.scriptureClassic.id,
+          overlay: false,
+        );
+        await settingsController.assignContentLayout(
+          category: SlideCategory.song,
+          templateId: OutputLayoutConfig.lyricsCentered.id,
+          overlay: false,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData.dark(),
+            home: Scaffold(
+              body: OutputLayoutEditor(
+                hub: hub,
+                settings: settingsController,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Floating drawer starts dismissed (not mounted in tree)
+        expect(find.text('Templates & Content Defaults'), findsNothing);
+
+        // Bible tab loads Scripture Classic (Title/Header visible -> Header region outline present)
+        expect(find.textContaining('HEADER ('), findsOneWidget);
+
+        // Switching to Song tab loads Lyrics Centered (Title/Header hidden -> no Header outline)
+        await tester.tap(find.text('Song'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('HEADER ('), findsNothing);
+
+        // Switching back to Bible tab restores Scripture Classic
+        await tester.tap(find.text('Bible'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('HEADER ('), findsOneWidget);
+
+        // Summon floating drawer and close it via close button
+        await tester.tap(find.text('Templates & Defaults'));
+        await tester.pumpAndSettle();
+        expect(find.text('Templates & Content Defaults'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Hide panel (Esc)'));
+        await tester.pumpAndSettle();
+        expect(find.text('Templates & Content Defaults'), findsNothing);
       },
     );
   });

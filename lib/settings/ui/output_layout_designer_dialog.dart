@@ -10,6 +10,7 @@ import '../../domain/models/verse_annotation.dart';
 import '../../rendering/canvas/virtual_slide_canvas.dart';
 import '../../studio_ui/components/common/studio_button.dart';
 import '../../studio_ui/components/common/studio_primitives.dart';
+import '../../studio_ui/components/common/studio_status_badge.dart';
 import '../models/app_settings.dart';
 import '../services/settings_controller.dart';
 import 'layout_template_controls.dart';
@@ -118,16 +119,43 @@ class _OutputLayoutEditorState extends State<OutputLayoutEditor> {
   late OutputLayoutConfig _draft;
   SlideElement _selected = SlideElement.body;
   SlideCategory _previewCategory = SlideCategory.bible;
+  bool _templatesOpen = false;
 
   @override
   void initState() {
     super.initState();
-    _draft = _savedLayout.withRegionBounds();
+    _draft = widget.settings.settings
+        .resolveLayoutForCategory(_previewCategory, overlay: widget.overlay)
+        .withRegionBounds();
   }
 
-  OutputLayoutConfig get _savedLayout => widget.overlay
-      ? widget.settings.settings.overlayLayout
-      : widget.settings.settings.broadcastLayout;
+  void _switchPreviewCategory(SlideCategory category) {
+    final resolved = widget.settings.settings.resolveLayoutForCategory(
+      category,
+      overlay: widget.overlay,
+    );
+    setState(() {
+      _previewCategory = category;
+      _draft = resolved.withRegionBounds();
+    });
+  }
+
+  Future<void> _assignContentLayout(
+    SlideCategory category,
+    String? templateId,
+  ) async {
+    await widget.settings.assignContentLayout(
+      category: category,
+      templateId: templateId,
+      overlay: widget.overlay,
+    );
+    if (!mounted || category != _previewCategory) return;
+    final resolved = widget.settings.settings.resolveLayoutForCategory(
+      _previewCategory,
+      overlay: widget.overlay,
+    );
+    setState(() => _draft = resolved.withRegionBounds());
+  }
 
   bool _isCustomSavedTemplate(AppSettings settings) =>
       settings.customTemplatesFor(overlay: widget.overlay).any(
@@ -511,6 +539,39 @@ class _OutputLayoutEditorState extends State<OutputLayoutEditor> {
 
         return LayoutBuilder(
           builder: (context, constraints) {
+            final isTwoColumn = constraints.maxWidth >= 760;
+            final songAssigned = appSettings.findLayoutTemplateById(
+              widget.overlay
+                  ? appSettings.songOverlayLayoutId
+                  : appSettings.songBroadcastLayoutId,
+              overlay: widget.overlay,
+            );
+            final bibleAssigned = appSettings.findLayoutTemplateById(
+              widget.overlay
+                  ? appSettings.bibleOverlayLayoutId
+                  : appSettings.bibleBroadcastLayoutId,
+              overlay: widget.overlay,
+            );
+
+            final templateShelf = LayoutTemplateShelf(
+              activeLayout: _draft,
+              settings: appSettings,
+              overlay: widget.overlay,
+              onSelectTemplate: _change,
+              onSaveAsNewTemplate: _handleSaveAsNewTemplate,
+              onUpdateActiveTemplate: _handleUpdateActiveTemplate,
+              onDeleteTemplate: _handleDeleteTemplate,
+            );
+            final assignmentPanel = ContentLayoutAssignmentPanel(
+              settings: appSettings,
+              overlay: widget.overlay,
+              onAssignSongsLayout: (templateId) =>
+                  _assignContentLayout(SlideCategory.song, templateId),
+              onAssignBibleLayout: (templateId) =>
+                  _assignContentLayout(SlideCategory.bible, templateId),
+              onChangeSongFooterFormat: widget.settings.setSongFooterFormat,
+            );
+
             final previewBay = Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -521,71 +582,97 @@ class _OutputLayoutEditorState extends State<OutputLayoutEditor> {
                   spacing: StudioSpacing.sm,
                   runSpacing: StudioSpacing.xs,
                   children: [
-                    Text(
-                      'Preview Content',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: context.studioPalette.textSecondary,
-                        fontWeight: FontWeight.w600,
-                      ),
+                    Wrap(
+                      spacing: StudioSpacing.xs,
+                      runSpacing: StudioSpacing.xs,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        StudioButton(
+                          label: _templatesOpen
+                              ? 'Hide Templates'
+                              : 'Templates & Defaults',
+                          icon: _templatesOpen
+                              ? Icons.close
+                              : Icons.bookmarks_outlined,
+                          dense: true,
+                          variant: _templatesOpen
+                              ? StudioButtonVariant.secondary
+                              : StudioButtonVariant.primary,
+                          tooltip:
+                              'Open floating layout templates and Songs/Bible defaults',
+                          onPressed: () => setState(
+                            () => _templatesOpen = !_templatesOpen,
+                          ),
+                        ),
+                        if (songAssigned != null)
+                          StudioStatusBadge(
+                            label: 'SONGS: ${songAssigned.name}',
+                            status: StudioBadgeStatus.ok,
+                            mono: false,
+                          ),
+                        if (bibleAssigned != null)
+                          StudioStatusBadge(
+                            label: 'BIBLE: ${bibleAssigned.name}',
+                            status: StudioBadgeStatus.telemetry,
+                            mono: false,
+                          ),
+                      ],
                     ),
-                    StudioSegmentedControl<SlideCategory>(
-                      labels: const {
-                        SlideCategory.bible: 'Bible',
-                        SlideCategory.song: 'Song',
-                      },
-                      value: _previewCategory,
-                      onChanged: (category) =>
-                          setState(() => _previewCategory = category),
+                    Wrap(
+                      spacing: StudioSpacing.xs,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          'Preview Content',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: context.studioPalette.textSecondary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                        ),
+                        StudioSegmentedControl<SlideCategory>(
+                          labels: const {
+                            SlideCategory.bible: 'Bible',
+                            SlideCategory.song: 'Song',
+                          },
+                          value: _previewCategory,
+                          onChanged: _switchPreviewCategory,
+                        ),
+                      ],
                     ),
                   ],
                 ),
                 const SizedBox(height: StudioSpacing.sm),
                 preview,
-                const SizedBox(height: StudioSpacing.md),
-                LayoutTemplateShelf(
-                  activeLayout: _draft,
-                  settings: appSettings,
-                  overlay: widget.overlay,
-                  onSelectTemplate: _change,
-                  onSaveAsNewTemplate: _handleSaveAsNewTemplate,
-                  onUpdateActiveTemplate: _handleUpdateActiveTemplate,
-                  onDeleteTemplate: _handleDeleteTemplate,
-                ),
-                const SizedBox(height: StudioSpacing.md),
-                ContentLayoutAssignmentPanel(
-                  settings: appSettings,
-                  overlay: widget.overlay,
-                  onAssignSongsLayout: (templateId) =>
-                      widget.settings.assignContentLayout(
-                        category: SlideCategory.song,
-                        templateId: templateId,
-                        overlay: widget.overlay,
-                      ),
-                  onAssignBibleLayout: (templateId) =>
-                      widget.settings.assignContentLayout(
-                        category: SlideCategory.bible,
-                        templateId: templateId,
-                        overlay: widget.overlay,
-                      ),
-                  onChangeSongFooterFormat: widget.settings.setSongFooterFormat,
-                ),
               ],
             );
-            if (constraints.maxWidth < 760) {
-              return ListView(
-                children: [
-                  previewBay,
-                  const SizedBox(height: StudioSpacing.md),
-                  editor,
-                ],
-              );
-            }
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+
+            final workspaceBody = !isTwoColumn
+                ? ListView(
+                    children: [
+                      previewBay,
+                      const SizedBox(height: StudioSpacing.md),
+                      editor,
+                    ],
+                  )
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: ListView(children: [previewBay])),
+                      const SizedBox(width: StudioSpacing.bayGap),
+                      SizedBox(width: 330, child: ListView(children: [editor])),
+                    ],
+                  );
+
+            return Stack(
               children: [
-                Expanded(child: ListView(children: [previewBay])),
-                const SizedBox(width: StudioSpacing.bayGap),
-                SizedBox(width: 330, child: ListView(children: [editor])),
+                workspaceBody,
+                FloatingLayoutTemplatesDrawer(
+                  isOpen: _templatesOpen,
+                  onClose: () => setState(() => _templatesOpen = false),
+                  templateShelf: templateShelf,
+                  assignmentPanel: assignmentPanel,
+                ),
               ],
             );
           },
