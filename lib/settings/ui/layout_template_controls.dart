@@ -1,4 +1,7 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/theme/studio_theme.dart';
 import '../../domain/models/output_layout_config.dart';
@@ -519,6 +522,275 @@ class _SaveLayoutTemplateDialogState extends State<_SaveLayoutTemplateDialog> {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// Floating tuck-away slide-over panel that hosts [LayoutTemplateShelf] and
+/// [ContentLayoutAssignmentPanel] without shrinking the 16:9 layout preview.
+///
+/// Uses a choreographed entrance (soft backdrop blur, deceleration slide,
+/// subtle scale lift, and staggered section settle), costs zero paint work
+/// when dismissed, respects `MediaQuery.disableAnimations`, and dismisses
+/// cleanly on scrim tap, close button, or `Escape` key.
+class FloatingLayoutTemplatesDrawer extends StatefulWidget {
+  const FloatingLayoutTemplatesDrawer({
+    super.key,
+    required this.isOpen,
+    required this.onClose,
+    required this.templateShelf,
+    required this.assignmentPanel,
+  });
+
+  final bool isOpen;
+  final VoidCallback onClose;
+  final Widget templateShelf;
+  final Widget assignmentPanel;
+
+  @override
+  State<FloatingLayoutTemplatesDrawer> createState() =>
+      _FloatingLayoutTemplatesDrawerState();
+}
+
+class _FloatingLayoutTemplatesDrawerState
+    extends State<FloatingLayoutTemplatesDrawer>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _scrimFade;
+  late final Animation<Offset> _panelSlide;
+  late final Animation<double> _panelScale;
+  late final Animation<double> _panelFade;
+  late final Animation<double> _shelfReveal;
+  late final Animation<double> _assignReveal;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 280),
+      reverseDuration: const Duration(milliseconds: 200),
+      value: widget.isOpen ? 1.0 : 0.0,
+    );
+    _scrimFade = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeOut,
+      reverseCurve: Curves.easeIn,
+    );
+    _panelSlide = Tween<Offset>(
+      begin: const Offset(-0.14, 0),
+      end: Offset.zero,
+    ).animate(
+      CurvedAnimation(
+        parent: _controller,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      ),
+    );
+    _panelScale = Tween<double>(begin: 0.965, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _controller,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      ),
+    );
+    _panelFade = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.0, 0.72, curve: Curves.easeOut),
+      reverseCurve: Curves.easeIn,
+    );
+    _shelfReveal = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.15, 0.88, curve: Curves.easeOutCubic),
+      reverseCurve: Curves.easeIn,
+    );
+    _assignReveal = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.28, 1.0, curve: Curves.easeOutCubic),
+      reverseCurve: Curves.easeIn,
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant FloatingLayoutTemplatesDrawer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isOpen == oldWidget.isOpen) return;
+    final disableAnimations = MediaQuery.of(context).disableAnimations;
+    if (disableAnimations) {
+      _controller.value = widget.isOpen ? 1.0 : 0.0;
+    } else if (widget.isOpen) {
+      _controller.forward();
+    } else {
+      _controller.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.studioPalette;
+
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        if (_controller.isDismissed && !widget.isOpen) {
+          return const SizedBox.shrink();
+        }
+        final t = _scrimFade.value;
+        final blurSigma = 4.0 * t;
+
+        return IgnorePointer(
+          ignoring: !widget.isOpen,
+          child: CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.escape): widget.onClose,
+            },
+            child: Focus(
+              autofocus: widget.isOpen,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final panelWidth =
+                      (constraints.maxWidth - StudioSpacing.lg * 2).clamp(
+                        300.0,
+                        480.0,
+                      );
+                  return Stack(
+                    children: [
+                      Positioned.fill(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: widget.onClose,
+                          child: ClipRect(
+                            child: BackdropFilter(
+                              filter: ImageFilter.blur(
+                                sigmaX: blurSigma,
+                                sigmaY: blurSigma,
+                              ),
+                              child: ColoredBox(
+                                color: Colors.black.withValues(
+                                  alpha: 0.42 * t,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        top: StudioSpacing.sm,
+                        bottom: StudioSpacing.sm,
+                        left: StudioSpacing.sm,
+                        width: panelWidth,
+                        child: FadeTransition(
+                          opacity: _panelFade,
+                          child: SlideTransition(
+                            position: _panelSlide,
+                            child: ScaleTransition(
+                              scale: _panelScale,
+                              alignment: Alignment.centerLeft,
+                              child: Material(
+                                color: Colors.transparent,
+                                elevation: 12 * t,
+                                borderRadius: BorderRadius.circular(
+                                  StudioRadii.md,
+                                ),
+                                child: StudioCard(
+                                  radius: StudioRadii.md,
+                                  padding: const EdgeInsets.all(
+                                    StudioSpacing.md,
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Icon(
+                                            Icons.bookmarks_outlined,
+                                            size: 16,
+                                            color: palette.accent,
+                                          ),
+                                          const SizedBox(
+                                            width: StudioSpacing.xs,
+                                          ),
+                                          Expanded(
+                                            child: Semantics(
+                                              header: true,
+                                              child: Text(
+                                                'Templates & Content Defaults',
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .titleSmall
+                                                    ?.copyWith(
+                                                      color:
+                                                          palette.textPrimary,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                    ),
+                                              ),
+                                            ),
+                                          ),
+                                          IconButton(
+                                            tooltip: 'Hide panel (Esc)',
+                                            icon: const Icon(
+                                              Icons.close,
+                                              size: 18,
+                                            ),
+                                            onPressed: widget.onClose,
+                                          ),
+                                        ],
+                                      ),
+                                      Divider(color: palette.border),
+                                      Expanded(
+                                        child: ListView(
+                                          children: [
+                                            Opacity(
+                                              opacity: _shelfReveal.value,
+                                              child: Transform.translate(
+                                                offset: Offset(
+                                                  0,
+                                                  6 * (1 - _shelfReveal.value),
+                                                ),
+                                                child: widget.templateShelf,
+                                              ),
+                                            ),
+                                            const SizedBox(
+                                              height: StudioSpacing.md,
+                                            ),
+                                            Opacity(
+                                              opacity: _assignReveal.value,
+                                              child: Transform.translate(
+                                                offset: Offset(
+                                                  0,
+                                                  10 *
+                                                      (1 - _assignReveal.value),
+                                                ),
+                                                child: widget.assignmentPanel,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
