@@ -149,8 +149,36 @@ class SongVerseItem {
       'T' => 'Tag$suffix',
       'O' || 'E' => 'Outro$suffix',
       'I' => 'Intro$suffix',
+      'R' => 'Refrain$suffix',
       _ => trimmed,
     };
+  }
+
+  /// Resolves the lyric section label to display on a Cue Panel card for a song
+  /// slide (e.g. `Verse 1`, `Chorus`, `Bridge`) instead of repeating the song title.
+  ///
+  /// Handles:
+  /// 1. Explicit [stanzaTag] (expanding compact codes like `V1`, `C`, `B`, `PC`).
+  /// 2. Legacy saved song slides where [stanzaTag] is null and [header] follows
+  ///    the `Song Title - Verse 1` pattern.
+  /// 3. Fallback `Verse <slideIndex + 1>` when neither is available.
+  static String resolveCueLabel({
+    String? stanzaTag,
+    required String header,
+    required int slideIndex,
+  }) {
+    final tag = stanzaTag?.trim() ?? '';
+    if (tag.isNotEmpty) {
+      return labelForTag(tag);
+    }
+    final sepIndex = header.lastIndexOf(' - ');
+    if (sepIndex >= 0 && sepIndex + 3 < header.length) {
+      final trailing = header.substring(sepIndex + 3).trim();
+      if (trailing.isNotEmpty) {
+        return labelForTag(trailing);
+      }
+    }
+    return 'Verse ${slideIndex + 1}';
   }
 
   Map<String, dynamic> toJson() => {

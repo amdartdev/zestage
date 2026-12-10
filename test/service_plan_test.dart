@@ -8,7 +8,9 @@ import 'package:zestage/domain/models/bible_models.dart';
 import 'package:zestage/domain/models/projection_slide.dart';
 import 'package:zestage/domain/models/service_plan.dart';
 import 'package:zestage/domain/models/service_playlist.dart';
+import 'package:zestage/domain/models/song_models.dart';
 import 'package:zestage/domain/models/verse_annotation.dart';
+import 'package:zestage/settings/models/app_settings.dart';
 
 PlaylistItem _item(String id, String title) {
   return PlaylistItem(
@@ -661,5 +663,105 @@ void main() {
       expect(missing.abbreviation, 'CUSTOM99');
       expect(report.affectedItemIndices, {0});
     });
+  });
+
+  group('Song cue stanza labels (PlaylistItem.fromSong & resolveCueLabel)', () {
+    test(
+      'PlaylistItem.fromSong maps stanza label to header/stanzaTag and formats song footer',
+      () {
+        const song = SongItem(
+          id: 'song_ag',
+          title: 'Amazing Grace',
+          author: 'John Newton',
+          copyright: 'Public Domain',
+          verses: [
+            SongVerseItem(
+              id: 'v1',
+              tag: 'V1',
+              label: 'Verse 1',
+              rawLyrics: 'Amazing grace, how sweet the sound',
+            ),
+            SongVerseItem(
+              id: 'c1',
+              tag: 'C',
+              label: '',
+              rawLyrics: 'My chains are gone, I have been set free',
+            ),
+            SongVerseItem(
+              id: 'b1',
+              tag: 'B',
+              label: 'Bridge',
+              rawLyrics: 'The earth shall soon dissolve like snow',
+            ),
+          ],
+        );
+
+        final item = PlaylistItem.fromSong(song);
+        expect(item.title, 'Amazing Grace');
+        expect(item.slides.length, 3);
+        expect(item.slides[0].stanzaTag, 'Verse 1');
+        expect(item.slides[0].header, 'Verse 1');
+        expect(item.slides[0].footer, 'Amazing Grace');
+        expect(item.slides[1].stanzaTag, 'Chorus');
+        expect(item.slides[1].header, 'Chorus');
+        expect(item.slides[1].footer, 'Amazing Grace');
+        expect(item.slides[2].stanzaTag, 'Bridge');
+        expect(item.slides[2].header, 'Bridge');
+        expect(item.slides[2].footer, 'Amazing Grace');
+
+        final withAuthor = PlaylistItem.fromSong(
+          song,
+          songFooterFormat: AppSettings.songFooterTitleAndAuthor,
+        );
+        expect(withAuthor.slides[0].header, 'Verse 1');
+        expect(withAuthor.slides[0].footer, 'Amazing Grace · John Newton');
+      },
+    );
+
+    test(
+      'SongVerseItem.resolveCueLabel expands compact tags and extracts stanza from legacy song headers',
+      () {
+        expect(
+          SongVerseItem.resolveCueLabel(
+            stanzaTag: 'V2',
+            header: 'Amazing Grace - Verse 2',
+            slideIndex: 1,
+          ),
+          'Verse 2',
+        );
+        expect(
+          SongVerseItem.resolveCueLabel(
+            stanzaTag: 'C',
+            header: 'Amazing Grace - Chorus',
+            slideIndex: 1,
+          ),
+          'Chorus',
+        );
+        expect(
+          SongVerseItem.resolveCueLabel(
+            stanzaTag: 'PC',
+            header: 'Song - Pre-Chorus',
+            slideIndex: 1,
+          ),
+          'Pre-Chorus',
+        );
+        expect(
+          SongVerseItem.resolveCueLabel(
+            stanzaTag: null,
+            header: 'Amazing Grace - Bridge',
+            slideIndex: 2,
+          ),
+          'Bridge',
+        );
+        expect(
+          SongVerseItem.resolveCueLabel(
+            stanzaTag: null,
+            header: 'Amazing Grace',
+            slideIndex: 3,
+          ),
+          'Verse 4',
+        );
+      },
+    );
   });
 }
