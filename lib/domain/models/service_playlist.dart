@@ -3,6 +3,7 @@ import 'song_models.dart';
 
 import 'package:flutter/foundation.dart';
 
+import '../../settings/models/app_settings.dart';
 import 'presentation_deck.dart';
 import 'projection_slide.dart';
 
@@ -26,20 +27,36 @@ class PlaylistItem {
 
   static int _sectionDividerCounter = 0;
 
-  factory PlaylistItem.fromSong(SongItem song) => PlaylistItem(
+  factory PlaylistItem.fromSong(
+    SongItem song, {
+    String songFooterFormat = AppSettings.songFooterTitleOnly,
+  }) => PlaylistItem(
     id: 'song_${song.id}_${DateTime.now().microsecondsSinceEpoch}',
     category: SlideCategory.song,
     title: song.title,
     subtitle: song.author,
     slides: [
-      for (final verse in song.verses)
-        ProjectionSlide(
-          id: '${song.id}_${verse.id}',
-          category: SlideCategory.song,
-          header: '${song.title} - ${verse.label}',
-          body: verse.rawLyrics,
-          footer: song.author,
-        ),
+      for (var i = 0; i < song.verses.length; i++)
+        () {
+          final verse = song.verses[i];
+          final stanzaLabel = verse.label.trim().isNotEmpty
+              ? verse.label.trim()
+              : SongVerseItem.labelForTag(
+                  verse.tag.trim().isNotEmpty ? verse.tag : 'V${i + 1}',
+                );
+          return ProjectionSlide(
+            id: '${song.id}_${verse.id}',
+            category: SlideCategory.song,
+            header: stanzaLabel,
+            body: verse.rawLyrics,
+            footer: AppSettings.formatSongFooter(
+              song.title,
+              song.author,
+              songFooterFormat,
+            ),
+            stanzaTag: stanzaLabel,
+          );
+        }(),
     ],
   );
 

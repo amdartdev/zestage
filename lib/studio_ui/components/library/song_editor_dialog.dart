@@ -340,11 +340,10 @@ class _SongEditorDialogState extends State<SongEditorDialog> {
     final previewSlide = ProjectionSlide(
       id: 'song_preview',
       category: SlideCategory.song,
-      header: _titleController.text.trim().isNotEmpty
-          ? _titleController.text.trim()
-          : 'Song Preview',
+      header: _activeVerse.label,
       body: _activeVerse.rawLyrics,
-      footer: _activeVerse.label,
+      footer: _titleController.text.trim(),
+      stanzaTag: _activeVerse.label,
       showChords: false,
       background: BackgroundSpec.shaderAurora,
     );

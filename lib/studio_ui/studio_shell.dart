@@ -214,6 +214,7 @@ class _StudioShellState extends State<StudioShell> {
     widget.hub.setEcoMode(_settingsController.isEcoMode);
     widget.hub.setBroadcastLayout(_settingsController.settings.broadcastLayout);
     widget.hub.setOverlayLayout(_settingsController.settings.overlayLayout);
+    _syncContentLayoutsToHub();
     if (_formattingController.fontFamily !=
         _settingsController.settings.defaultFontFamily) {
       _formattingController.setFontFamily(
@@ -558,6 +559,7 @@ class _StudioShellState extends State<StudioShell> {
     widget.hub.setEcoMode(_settingsController.isEcoMode);
     widget.hub.setBroadcastLayout(s.broadcastLayout);
     widget.hub.setOverlayLayout(s.overlayLayout);
+    _syncContentLayoutsToHub();
     _syncMarkdownOutput();
     final rawShortcuts = s.customShortcutsJson;
     if (rawShortcuts != null && rawShortcuts.trim().isNotEmpty) {
@@ -567,6 +569,28 @@ class _StudioShellState extends State<StudioShell> {
     } else if (_shortcutController.isAnyCustomized) {
       _shortcutController.resetAllToDefaults();
     }
+  }
+
+  void _syncContentLayoutsToHub() {
+    final s = _settingsController.settings;
+    widget.hub.setContentLayouts(
+      songBroadcast: s.findLayoutTemplateById(
+        s.songBroadcastLayoutId,
+        overlay: false,
+      ),
+      bibleBroadcast: s.findLayoutTemplateById(
+        s.bibleBroadcastLayoutId,
+        overlay: false,
+      ),
+      songOverlay: s.findLayoutTemplateById(
+        s.songOverlayLayoutId,
+        overlay: true,
+      ),
+      bibleOverlay: s.findLayoutTemplateById(
+        s.bibleOverlayLayoutId,
+        overlay: true,
+      ),
+    );
   }
 
   void _syncMarkdownOutput() {
@@ -1457,7 +1481,12 @@ class _StudioShellState extends State<StudioShell> {
         StudioCommand(
           song.title,
           'Songs',
-          () => _cueCommandItem(PlaylistItem.fromSong(song)),
+          () => _cueCommandItem(
+            PlaylistItem.fromSong(
+              song,
+              songFooterFormat: _settingsController.settings.songFooterFormat,
+            ),
+          ),
         ),
       for (final deck
           in widget.repository.listPresentations(query: input).take(6))
@@ -1736,6 +1765,7 @@ class _StudioShellState extends State<StudioShell> {
         onOpenShaderLab: () => _openWorkspace(StudioWorkspace.shaders),
         onSelectBackground: _selectBroadcastBackground,
         pinnedBibleVersions: _settingsController.settings.pinnedBibleVersions,
+        songFooterFormat: _settingsController.settings.songFooterFormat,
       ),
     );
     final plan = FloatingBayContainer(

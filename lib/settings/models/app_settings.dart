@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../broadcast/display_manager.dart';
 import '../../domain/models/output_layout_config.dart';
+import '../../domain/models/projection_slide.dart';
 import '../../domain/models/songbook_catalog.dart';
 
 /// Comprehensive persistent settings for Zestage Studio.
@@ -53,6 +54,12 @@ class AppSettings {
   broadcastLayout; // Shared across Live View, Display Output, and NDI Output
   final OutputLayoutConfig
   overlayLayout; // Dedicated for OBS Lower-Third Overlay
+  final List<OutputLayoutConfig> savedLayoutTemplates;
+  final String? songBroadcastLayoutId;
+  final String? bibleBroadcastLayoutId;
+  final String? songOverlayLayoutId;
+  final String? bibleOverlayLayoutId;
+  final String songFooterFormat; // 'titleOnly' or 'titleAndAuthor'
 
   // Service Plan Management (Milestone 9)
   final String? lastActiveServicePlanId;
@@ -98,6 +105,12 @@ class AppSettings {
     this.themeMode = 'dark',
     this.broadcastLayout = OutputLayoutConfig.standard,
     this.overlayLayout = OutputLayoutConfig.defaultOverlay,
+    this.savedLayoutTemplates = const [],
+    this.songBroadcastLayoutId,
+    this.bibleBroadcastLayoutId,
+    this.songOverlayLayoutId,
+    this.bibleOverlayLayoutId,
+    this.songFooterFormat = songFooterTitleOnly,
     this.lastActiveServicePlanId,
     this.customShortcutsJson,
     this.pinnedBibleVersions = const [],
@@ -107,6 +120,75 @@ class AppSettings {
   });
 
   static const AppSettings defaults = AppSettings();
+
+  static const String songFooterTitleOnly = 'titleOnly';
+  static const String songFooterTitleAndAuthor = 'titleAndAuthor';
+
+  /// Built-in output layout presets available in the Output Layout Designer.
+  static const List<OutputLayoutConfig> builtInLayoutPresets = [
+    OutputLayoutConfig.standard,
+    OutputLayoutConfig.lyricsCentered,
+    OutputLayoutConfig.scriptureClassic,
+    OutputLayoutConfig.titleBottom,
+    OutputLayoutConfig.defaultOverlay,
+  ];
+
+  /// Formats the song slide footer according to [format] (`'titleOnly'` or
+  /// `'titleAndAuthor'`).
+  static String formatSongFooter(String title, String author, String format) {
+    final cleanTitle = title.trim();
+    final cleanAuthor = author.trim();
+    if (format == songFooterTitleOnly || cleanAuthor.isEmpty) {
+      return cleanTitle;
+    }
+    if (cleanTitle.isEmpty) return cleanAuthor;
+    return '$cleanTitle · $cleanAuthor';
+  }
+
+  /// Returns user-saved custom templates scoped to broadcast (`overlay: false`)
+  /// or lower-third overlay (`overlay: true`).
+  List<OutputLayoutConfig> customTemplatesFor({required bool overlay}) =>
+      savedLayoutTemplates.where((t) => t.isLowerThird == overlay).toList();
+
+  /// Returns built-in presets (adapted for [overlay]) followed by custom
+  /// user-saved templates for [overlay].
+  List<OutputLayoutConfig> allLayoutTemplates({required bool overlay}) => [
+    for (final preset in builtInLayoutPresets)
+      preset.copyWith(isLowerThird: overlay),
+    ...customTemplatesFor(overlay: overlay),
+  ];
+
+  /// Looks up a built-in preset or user-saved template by [id] for [overlay].
+  OutputLayoutConfig? findLayoutTemplateById(
+    String? id, {
+    required bool overlay,
+  }) {
+    if (id == null || id.trim().isEmpty) return null;
+    for (final custom in customTemplatesFor(overlay: overlay)) {
+      if (custom.id == id) return custom;
+    }
+    for (final preset in allLayoutTemplates(overlay: overlay)) {
+      if (preset.id == id) return preset;
+    }
+    return null;
+  }
+
+  /// Resolves the effective layout for [category], falling back to the active
+  /// broadcast or overlay layout when unassigned.
+  OutputLayoutConfig resolveLayoutForCategory(
+    SlideCategory category, {
+    required bool overlay,
+  }) {
+    final assignedId = switch (category) {
+      SlideCategory.song =>
+        overlay ? songOverlayLayoutId : songBroadcastLayoutId,
+      SlideCategory.bible =>
+        overlay ? bibleOverlayLayoutId : bibleBroadcastLayoutId,
+      _ => null,
+    };
+    return findLayoutTemplateById(assignedId, overlay: overlay) ??
+        (overlay ? overlayLayout : broadcastLayout);
+  }
 
   OverscanMargins get overscanMargins => OverscanMargins(
     left: overscanLeft,
@@ -152,6 +234,16 @@ class AppSettings {
     String? themeMode,
     OutputLayoutConfig? broadcastLayout,
     OutputLayoutConfig? overlayLayout,
+    List<OutputLayoutConfig>? savedLayoutTemplates,
+    String? songBroadcastLayoutId,
+    bool clearSongBroadcastLayoutId = false,
+    String? bibleBroadcastLayoutId,
+    bool clearBibleBroadcastLayoutId = false,
+    String? songOverlayLayoutId,
+    bool clearSongOverlayLayoutId = false,
+    String? bibleOverlayLayoutId,
+    bool clearBibleOverlayLayoutId = false,
+    String? songFooterFormat,
     String? lastActiveServicePlanId,
     bool clearLastActiveServicePlanId = false,
     String? customShortcutsJson,
@@ -202,6 +294,22 @@ class AppSettings {
       themeMode: themeMode ?? this.themeMode,
       broadcastLayout: broadcastLayout ?? this.broadcastLayout,
       overlayLayout: overlayLayout ?? this.overlayLayout,
+      savedLayoutTemplates: savedLayoutTemplates != null
+          ? List.unmodifiable(savedLayoutTemplates)
+          : this.savedLayoutTemplates,
+      songBroadcastLayoutId: clearSongBroadcastLayoutId
+          ? null
+          : (songBroadcastLayoutId ?? this.songBroadcastLayoutId),
+      bibleBroadcastLayoutId: clearBibleBroadcastLayoutId
+          ? null
+          : (bibleBroadcastLayoutId ?? this.bibleBroadcastLayoutId),
+      songOverlayLayoutId: clearSongOverlayLayoutId
+          ? null
+          : (songOverlayLayoutId ?? this.songOverlayLayoutId),
+      bibleOverlayLayoutId: clearBibleOverlayLayoutId
+          ? null
+          : (bibleOverlayLayoutId ?? this.bibleOverlayLayoutId),
+      songFooterFormat: songFooterFormat ?? this.songFooterFormat,
       lastActiveServicePlanId: clearLastActiveServicePlanId
           ? null
           : (lastActiveServicePlanId ?? this.lastActiveServicePlanId),
@@ -257,6 +365,14 @@ class AppSettings {
       'themeMode': themeMode,
       'broadcastLayout': broadcastLayout.toJson(),
       'overlayLayout': overlayLayout.toJson(),
+      'savedLayoutTemplates': savedLayoutTemplates
+          .map((t) => t.toJson())
+          .toList(),
+      'songBroadcastLayoutId': songBroadcastLayoutId,
+      'bibleBroadcastLayoutId': bibleBroadcastLayoutId,
+      'songOverlayLayoutId': songOverlayLayoutId,
+      'bibleOverlayLayoutId': bibleOverlayLayoutId,
+      'songFooterFormat': songFooterFormat,
       'lastActiveServicePlanId': lastActiveServicePlanId,
       'pinnedBibleVersions': pinnedBibleVersions,
       'stageDisplayId': stageDisplayId,
@@ -312,6 +428,19 @@ class AppSettings {
               json['overlayLayout'] as Map<String, dynamic>,
             )
           : OutputLayoutConfig.defaultOverlay,
+      savedLayoutTemplates: List.unmodifiable(
+        (json['savedLayoutTemplates'] as List<dynamic>? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(OutputLayoutConfig.fromJson),
+      ),
+      songBroadcastLayoutId: json['songBroadcastLayoutId'] as String?,
+      bibleBroadcastLayoutId: json['bibleBroadcastLayoutId'] as String?,
+      songOverlayLayoutId: json['songOverlayLayoutId'] as String?,
+      bibleOverlayLayoutId: json['bibleOverlayLayoutId'] as String?,
+      songFooterFormat:
+          (json['songFooterFormat'] as String?) == songFooterTitleAndAuthor
+          ? songFooterTitleAndAuthor
+          : songFooterTitleOnly,
       lastActiveServicePlanId: json['lastActiveServicePlanId'] as String?,
       pinnedBibleVersions: List.unmodifiable(
         (json['pinnedBibleVersions'] as List<dynamic>? ?? const [])

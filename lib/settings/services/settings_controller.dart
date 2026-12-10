@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../broadcast/display_manager.dart';
 import '../../domain/models/output_layout_config.dart';
+import '../../domain/models/projection_slide.dart';
 import '../../domain/models/songbook_catalog.dart';
 import '../models/app_settings.dart';
 
@@ -216,6 +217,82 @@ class SettingsController extends ChangeNotifier {
   /// Sets dedicated OBS Lower-Third overlay layout.
   Future<void> setOverlayLayout(OutputLayoutConfig layout) async {
     await updateSettings(_settings.copyWith(overlayLayout: layout));
+  }
+
+  /// Creates or updates a user-saved [OutputLayoutConfig] template by ID.
+  Future<void> saveLayoutTemplate(OutputLayoutConfig template) async {
+    final next = List<OutputLayoutConfig>.from(_settings.savedLayoutTemplates);
+    final idx = next.indexWhere((t) => t.id == template.id);
+    if (idx >= 0) {
+      next[idx] = template;
+    } else {
+      next.add(template);
+    }
+    await updateSettings(_settings.copyWith(savedLayoutTemplates: next));
+  }
+
+  /// Deletes a user-saved layout template by [templateId] and clears any
+  /// Song/Bible layout assignments referencing it.
+  Future<void> deleteLayoutTemplate(String templateId) async {
+    final next = _settings.savedLayoutTemplates
+        .where((t) => t.id != templateId)
+        .toList();
+    await updateSettings(
+      _settings.copyWith(
+        savedLayoutTemplates: next,
+        clearSongBroadcastLayoutId:
+            _settings.songBroadcastLayoutId == templateId,
+        clearBibleBroadcastLayoutId:
+            _settings.bibleBroadcastLayoutId == templateId,
+        clearSongOverlayLayoutId: _settings.songOverlayLayoutId == templateId,
+        clearBibleOverlayLayoutId: _settings.bibleOverlayLayoutId == templateId,
+      ),
+    );
+  }
+
+  /// Assigns (or clears when [templateId] is null) a layout template for
+  /// [SlideCategory.song] or [SlideCategory.bible].
+  Future<void> assignContentLayout({
+    required SlideCategory category,
+    required String? templateId,
+    bool overlay = false,
+  }) async {
+    final normalizedId = (templateId != null && templateId.trim().isNotEmpty)
+        ? templateId.trim()
+        : null;
+    if (category == SlideCategory.song) {
+      await updateSettings(
+        overlay
+            ? _settings.copyWith(
+                songOverlayLayoutId: normalizedId,
+                clearSongOverlayLayoutId: normalizedId == null,
+              )
+            : _settings.copyWith(
+                songBroadcastLayoutId: normalizedId,
+                clearSongBroadcastLayoutId: normalizedId == null,
+              ),
+      );
+    } else if (category == SlideCategory.bible) {
+      await updateSettings(
+        overlay
+            ? _settings.copyWith(
+                bibleOverlayLayoutId: normalizedId,
+                clearBibleOverlayLayoutId: normalizedId == null,
+              )
+            : _settings.copyWith(
+                bibleBroadcastLayoutId: normalizedId,
+                clearBibleBroadcastLayoutId: normalizedId == null,
+              ),
+      );
+    }
+  }
+
+  /// Sets the song slide footer format (`'titleOnly'` or `'titleAndAuthor'`).
+  Future<void> setSongFooterFormat(String format) async {
+    final normalized = format == AppSettings.songFooterTitleAndAuthor
+        ? AppSettings.songFooterTitleAndAuthor
+        : AppSettings.songFooterTitleOnly;
+    await updateSettings(_settings.copyWith(songFooterFormat: normalized));
   }
 
   /// Sets default typography font family.

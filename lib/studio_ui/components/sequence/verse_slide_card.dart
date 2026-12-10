@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/studio_theme.dart';
 import '../../../domain/models/projection_slide.dart';
+import '../../../domain/models/song_models.dart';
 import '../common/cue_content.dart';
 import '../../../domain/models/verse_annotation.dart';
 import '../../controllers/slide_formatting_controller.dart';
@@ -88,7 +89,13 @@ class VerseSlideCard extends StatelessWidget {
                           ),
                         ),
                         StudioStatusBadge(
-                          label: slide.stanzaTag ?? slide.header,
+                          label: slide.category == SlideCategory.song
+                              ? SongVerseItem.resolveCueLabel(
+                                  stanzaTag: slide.stanzaTag,
+                                  header: slide.header,
+                                  slideIndex: slideIndex,
+                                )
+                              : (slide.stanzaTag ?? slide.header),
                           status: isLiveOnAir
                               ? StudioBadgeStatus.live
                               : StudioBadgeStatus.neutral,

@@ -727,6 +727,81 @@ void main() {
       expect(find.text('VERSE 1'), findsOneWidget);
       expect(find.text('Amazing grace how sweet the sound'), findsOneWidget);
     });
+
+    testWidgets(
+      'VerseSlideCard shows lyric section type instead of song title for song slides',
+      (tester) async {
+        final controller = SlideFormattingController();
+        const song = SongItem(
+          id: 'song_grace',
+          title: 'Amazing Grace',
+          author: 'John Newton',
+          copyright: 'Public Domain',
+          verses: [
+            SongVerseItem(
+              id: 'v1',
+              tag: 'V1',
+              label: 'Verse 1',
+              rawLyrics: 'Amazing grace how sweet the sound',
+            ),
+            SongVerseItem(
+              id: 'c1',
+              tag: 'C',
+              label: 'Chorus',
+              rawLyrics: 'My chains are gone',
+            ),
+          ],
+        );
+        final item = PlaylistItem.fromSong(song);
+        // Also simulate a legacy saved slide without stanzaTag
+        const legacyBridge = ProjectionSlide(
+          id: 'legacy_bridge',
+          category: SlideCategory.song,
+          header: 'Amazing Grace - Bridge',
+          body: 'The earth shall soon dissolve',
+          footer: 'John Newton',
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: ListView(
+                children: [
+                  VerseSlideCard(
+                    slide: item.slides[0],
+                    slideIndex: 0,
+                    isSelectedInPreview: true,
+                    controller: controller,
+                    onCue: () {},
+                  ),
+                  VerseSlideCard(
+                    slide: item.slides[1],
+                    slideIndex: 1,
+                    isSelectedInPreview: false,
+                    controller: controller,
+                    onCue: () {},
+                  ),
+                  VerseSlideCard(
+                    slide: legacyBridge,
+                    slideIndex: 2,
+                    isSelectedInPreview: false,
+                    controller: controller,
+                    onCue: () {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+
+        expect(find.text('Verse 1'), findsOneWidget);
+        expect(find.text('Chorus'), findsOneWidget);
+        expect(find.text('Bridge'), findsOneWidget);
+        expect(find.text('Amazing Grace - Verse 1'), findsNothing);
+        expect(find.text('Amazing Grace - Chorus'), findsNothing);
+        expect(find.text('Amazing Grace - Bridge'), findsNothing);
+      },
+    );
   });
 
   group('Content Text Formatting Threading Feature', () {

@@ -14,6 +14,7 @@ import '../../../domain/models/service_playlist.dart';
 import '../../../domain/models/song_models.dart';
 import '../../../domain/models/bible_models.dart';
 import '../../../rendering/shaders/procedural_shader_manager.dart';
+import '../../../settings/models/app_settings.dart';
 import '../common/search_input_field.dart';
 import '../common/studio_primitives.dart';
 import '../common/studio_button.dart';
@@ -48,6 +49,7 @@ class ContentLibraryPanel extends StatefulWidget {
   final List<String> pinnedBibleVersions;
   final VoidCallback? onManageBiblesPressed;
   final void Function({String? presentationId})? onOpenSlideStudio;
+  final String songFooterFormat;
 
   const ContentLibraryPanel({
     super.key,
@@ -73,6 +75,7 @@ class ContentLibraryPanel extends StatefulWidget {
     this.pinnedBibleVersions = const [],
     this.onManageBiblesPressed,
     this.onOpenSlideStudio,
+    this.songFooterFormat = AppSettings.songFooterTitleOnly,
   });
 
   @override
@@ -427,6 +430,7 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
                     repository: widget.repository,
                     onSelect: widget.onPreviewItem ?? widget.onAddItemToService,
                     onAdd: widget.onAddItemToService,
+                    songFooterFormat: widget.songFooterFormat,
                   )
                 : widget.selectedTabIndex == 3
                 ? _buildBackdrops()
@@ -589,7 +593,10 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
                   subtitle: '${song.author} • ${song.verses.length} verses',
                   badgeText: song.number != null ? '#${song.number}' : 'S',
                   onTap: () {
-                    final playlistItem = PlaylistItem.fromSong(song);
+                    final playlistItem = PlaylistItem.fromSong(
+                      song,
+                      songFooterFormat: widget.songFooterFormat,
+                    );
                     if (widget.onPreviewItem != null) {
                       widget.onPreviewItem!(playlistItem);
                     } else {
@@ -597,7 +604,10 @@ class _ContentLibraryPanelState extends State<ContentLibraryPanel> {
                     }
                   },
                   onAddPressed: () {
-                    final playlistItem = PlaylistItem.fromSong(song);
+                    final playlistItem = PlaylistItem.fromSong(
+                      song,
+                      songFooterFormat: widget.songFooterFormat,
+                    );
                     widget.onAddItemToService(playlistItem);
                   },
                 ),
@@ -934,6 +944,7 @@ class _LibrarySearchResults extends StatelessWidget {
     required this.repository,
     required this.onSelect,
     required this.onAdd,
+    this.songFooterFormat = AppSettings.songFooterTitleOnly,
   });
 
   final List<BibleVerseItem> verses;
@@ -942,6 +953,7 @@ class _LibrarySearchResults extends StatelessWidget {
   final LibraryRepository repository;
   final ValueChanged<PlaylistItem> onSelect;
   final ValueChanged<PlaylistItem> onAdd;
+  final String songFooterFormat;
 
   @override
   Widget build(BuildContext context) {
@@ -954,7 +966,12 @@ class _LibrarySearchResults extends StatelessWidget {
           () => PlaylistItem.fromVerse(verse),
         ),
       for (final song in songs)
-        (song.title, song.author, 'Song', () => PlaylistItem.fromSong(song)),
+        (
+          song.title,
+          song.author,
+          'Song',
+          () => PlaylistItem.fromSong(song, songFooterFormat: songFooterFormat),
+        ),
       for (final deck in decks)
         (
           deck.title,

@@ -140,6 +140,10 @@ class BroadcastHub extends ChangeNotifier {
   BroadcastTypographySpec _typography;
   OutputLayoutConfig _broadcastLayout;
   OutputLayoutConfig _overlayLayout;
+  OutputLayoutConfig? _songBroadcastLayout;
+  OutputLayoutConfig? _bibleBroadcastLayout;
+  OutputLayoutConfig? _songOverlayLayout;
+  OutputLayoutConfig? _bibleOverlayLayout;
   final Set<ScreenDisplayState> _panicModes = {};
   bool _ndiOutputEnabled = false;
   bool _obsServerEnabled = true;
@@ -296,6 +300,9 @@ class BroadcastHub extends ChangeNotifier {
   }) {
     _liveSlide = slide.copyWith(background: _activeBackground);
     _liveFromDeck = fromDeck;
+    if (!fromDeck) {
+      _applyContentLayoutForCategory(slide.category);
+    }
     if (nextSlide != null) {
       _nextSlide = nextSlide;
     }
@@ -304,6 +311,56 @@ class BroadcastHub extends ChangeNotifier {
     _publishMarkdown();
     _broadcastCurrentSlide();
     notifyListeners();
+  }
+
+  /// Registers per-content-type output layout templates for Song and Bible
+  /// slides. If a non-deck Song or Bible slide is currently live (and not
+  /// frozen), any newly assigned template is applied immediately.
+  void setContentLayouts({
+    OutputLayoutConfig? songBroadcast,
+    OutputLayoutConfig? bibleBroadcast,
+    OutputLayoutConfig? songOverlay,
+    OutputLayoutConfig? bibleOverlay,
+  }) {
+    _songBroadcastLayout = songBroadcast;
+    _bibleBroadcastLayout = bibleBroadcast;
+    _songOverlayLayout = songOverlay;
+    _bibleOverlayLayout = bibleOverlay;
+
+    if (!_liveFromDeck && _frozenSnapshot == null) {
+      final prevBroadcast = _broadcastLayout;
+      final prevOverlay = _overlayLayout;
+      _applyContentLayoutForCategory(_liveSlide.category);
+      final broadcastChanged = _broadcastLayout != prevBroadcast;
+      final overlayChanged = _overlayLayout != prevOverlay;
+      if (broadcastChanged) {
+        _publishMarkdown();
+      }
+      if (overlayChanged && _server.isRunning) {
+        _server.broadcastLayout(_overlayLayout);
+      }
+      if (broadcastChanged || overlayChanged) {
+        notifyListeners();
+      }
+    }
+  }
+
+  void _applyContentLayoutForCategory(SlideCategory category) {
+    if (category != SlideCategory.song && category != SlideCategory.bible) {
+      return;
+    }
+    final assignedBroadcast = category == SlideCategory.song
+        ? _songBroadcastLayout
+        : _bibleBroadcastLayout;
+    final assignedOverlay = category == SlideCategory.song
+        ? _songOverlayLayout
+        : _bibleOverlayLayout;
+    if (assignedBroadcast != null) {
+      _broadcastLayout = assignedBroadcast;
+    }
+    if (assignedOverlay != null) {
+      _overlayLayout = assignedOverlay;
+    }
   }
 
   void updateLiveSlide(ProjectionSlide slide, {bool fromDeck = false}) {
