@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zestage/broadcast/broadcast_hub.dart';
 import 'package:zestage/broadcast/models/broadcast_packet.dart';
+import 'package:zestage/broadcast/server/web_templates/stage_template.dart';
 import 'package:zestage/domain/models/output_layout_config.dart';
 import 'package:zestage/domain/models/projection_slide.dart';
 import 'package:zestage/rendering/canvas/virtual_slide_canvas.dart';
+import 'package:zestage/studio_ui/components/canvas/studio_monitors.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -332,5 +334,162 @@ void main() {
         equals('Stage Monitor Note: Wrap up by 11:45 AM'),
       );
     });
+  });
+
+  group('Stage Timer Modes, Live Speaker Notes & StageMonitorWorkspace', () {
+    test(
+      'StageTimerState supports stopwatch, count-to-time, and allowOvertime serialization',
+      () {
+        const stopwatch = StageTimerState(
+          label: 'Worship',
+          totalSeconds: 600,
+          remainingSeconds: 120,
+          countUp: true,
+          allowOvertime: false,
+        );
+        expect(stopwatch.isWarning, isFalse);
+        expect(stopwatch.isCritical, isFalse);
+        expect(stopwatch.isOvertime, isFalse);
+        expect(stopwatch.remainingFraction, closeTo(0.2, 0.001));
+
+        final target = DateTime.now().add(const Duration(minutes: 15));
+        final countTo = StageTimerState(
+          label: 'Pre-Service',
+          totalSeconds: 900,
+          remainingSeconds: 900,
+          targetTimeIso: target.toIso8601String(),
+          allowOvertime: false,
+        );
+        expect(countTo.isCountToTime, isTrue);
+
+        final restored = StageTimerState.fromJson(countTo.toJson());
+        expect(restored.allowOvertime, isFalse);
+        expect(restored.targetTimeIso, equals(target.toIso8601String()));
+        expect(restored.isCountToTime, isTrue);
+      },
+    );
+
+    test(
+      'BroadcastHub timer modes, nudges, and live speaker-note updates work cleanly',
+      () {
+        final hub = BroadcastHub(
+          initialSlide: const ProjectionSlide(
+            id: 'slide_live_1',
+            category: SlideCategory.presentation,
+            header: 'Sermon Point 1',
+            body: 'Walk by faith',
+            footer: '',
+            speakerNotes: 'Initial note',
+          ),
+        );
+        addTearDown(hub.dispose);
+
+        hub.setTimerPreset(20, label: 'Sermon');
+        expect(hub.timerState.totalSeconds, equals(1200));
+        expect(hub.timerState.remainingSeconds, equals(1200));
+
+        hub.adjustTimer(60);
+        expect(hub.timerState.remainingSeconds, equals(1260));
+        expect(hub.timerState.totalSeconds, equals(1260));
+
+        hub.adjustTimer(-120);
+        expect(hub.timerState.remainingSeconds, equals(1140));
+
+        hub.setTimerMode(countUp: true, label: 'Worship');
+        expect(hub.timerState.countUp, isTrue);
+        expect(hub.timerState.remainingSeconds, equals(0));
+        expect(hub.timerState.label, equals('Worship'));
+
+        final target = DateTime.now().add(const Duration(minutes: 10));
+        hub.setCountToTime(target, label: 'Service Start', autoStart: false);
+        expect(hub.timerState.isCountToTime, isTrue);
+        expect(hub.timerState.label, equals('Service Start'));
+
+        hub.updateLiveSpeakerNotes('Updated private note for pulpit');
+        expect(
+          hub.liveSlide.speakerNotes,
+          equals('Updated private note for pulpit'),
+        );
+      },
+    );
+
+    test(
+      'StageWebTemplate includes Pulpit/Musician/Timer modes, chord transposition, and progressive bullets',
+      () {
+        expect(StageWebTemplate.html, contains("setMode('pulpit')"));
+        expect(StageWebTemplate.html, contains("setMode('musician')"));
+        expect(StageWebTemplate.html, contains("setMode('timer')"));
+        expect(StageWebTemplate.html, contains('transposeChord'));
+        expect(StageWebTemplate.html, contains('bullet-item'));
+        expect(StageWebTemplate.html, contains('timerProgressFill'));
+      },
+    );
+
+    testWidgets(
+      'StageMonitorWorkspace controls timer nudges, modes, and inline live speaker notes',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1280, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final hub = BroadcastHub(
+          initialSlide: const ProjectionSlide(
+            id: 'stage_ui_slide',
+            category: SlideCategory.presentation,
+            header: 'Sunday Message',
+            body: 'Grace upon grace',
+            footer: '',
+            speakerNotes: 'Original pulpit note',
+          ),
+        );
+        addTearDown(hub.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData.dark(),
+            home: Scaffold(
+              body: ListenableBuilder(
+                listenable: hub,
+                builder: (context, _) => StageMonitorWorkspace(
+                  hub: hub,
+                  port: 7777,
+                  step: (_) {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Stage Clock & Countdown Timer'), findsOneWidget);
+        expect(find.text('Original pulpit note'), findsOneWidget);
+
+        // Nudge timer +1m from default 30:00 -> 31:00
+        await tester.tap(find.text('+1m'));
+        await tester.pumpAndSettle();
+        expect(hub.timerState.remainingSeconds, equals(1860));
+
+        // Switch to Stopwatch mode
+        await tester.tap(find.text('Stopwatch'));
+        await tester.pumpAndSettle();
+        expect(hub.timerState.countUp, isTrue);
+        expect(hub.timerState.remainingSeconds, equals(0));
+
+        // Edit live speaker notes inline
+        await tester.tap(find.text('Edit Live'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.widgetWithText(
+            TextField,
+            'Private notes synced only to /stage...',
+          ),
+          'Wrap up before communion',
+        );
+        await tester.tap(find.text('Save'));
+        await tester.pumpAndSettle();
+
+        expect(hub.liveSlide.speakerNotes, equals('Wrap up before communion'));
+        expect(find.text('Wrap up before communion'), findsOneWidget);
+      },
+    );
   });
 }
