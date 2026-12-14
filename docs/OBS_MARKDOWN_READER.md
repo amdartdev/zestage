@@ -6,8 +6,16 @@ The OBS script copies the header, body, and footer from a Zestage Markdown snaps
 
 1. [Enable Markdown text output in Zestage](./MARKDOWN_TEXT_OUTPUT.md) and copy the file path.
 2. In OBS, create a Text source for each field you want to show. Built-in **Text (GDI+)** and **Text (FreeType 2)** sources as well as third-party OBS text plugins (such as Text Pango, Text Pthread, or custom text/markdown sources) are recognized automatically. Leave **Read from file** off if the source provides one. Set the font, color, wrapping, and position in OBS. [OBS Text Sources guide](https://obsproject.com/kb/text-sources)
-3. Keep [zestage_markdown.lua](../integrations/obs/zestage_markdown.lua) and [zestage_snapshot.lua](../integrations/obs/zestage_snapshot.lua) in the same directory. In OBS, open **Tools → Scripts**, click **+**, and load **zestage_markdown.lua**. [OBS Scripting Guide](https://obsproject.com/kb/scripting-guide)
-4. Select the exported file under **Zestage Markdown file**. Map each field you want to show to a different source. Leave unused fields unassigned. The default polling interval is 250 ms.
+3. Keep [zestage_markdown.lua](../integrations/obs/zestage_markdown.lua), [zestage_snapshot.lua](../integrations/obs/zestage_snapshot.lua), and [zestage_http.lua](../integrations/obs/zestage_http.lua) in the same directory. In OBS, open **Tools → Scripts**, click **+**, and load **zestage_markdown.lua**. [OBS Scripting Guide](https://obsproject.com/kb/scripting-guide)
+4. Choose **Local or shared file** under **Markdown input** and select the exported file. Map each field you want to show to a different source. Leave unused fields unassigned. The default polling interval is 250 ms.
+
+## Connect over HTTP from a second PC
+
+1. In Zestage, start the broadcast server and turn on **Settings → Broadcast → Markdown text output → Share Markdown over HTTP**. You can use the HTTP feed without choosing a file.
+2. On the streaming PC, choose **HTTP feed** under **Markdown input**. Paste one of the Markdown feed URLs shown in Zestage under **Zestage Markdown URL**. Use the address on your production network, such as `http://192.168.1.20:7777/overlay.md`.
+3. Choose **Hold last text** (default) or **Clear text** under **If the HTTP feed drops**. The script retries and updates mapped sources when a valid snapshot returns. A reachable feed that is waiting for its first snapshot displays empty text.
+
+HTTP mode uses OBS's LuaJIT runtime and libcurl. The stock Windows OBS distribution includes both. On other installations, make sure libcurl is available to OBS. Keep the broadcast server on the trusted production network. Test the hold or clear setting by stopping and restarting the broadcast server during rehearsal.
 
 ## Rehearse before going live
 

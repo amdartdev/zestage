@@ -8,7 +8,10 @@ local builtin_sources = {
 local fallback_text_keys = {"content", "markdown", "text_content", "body", "string", "message", "html"}
 local generic_file_mode_keys = {"read_from_file", "from_file", "use_file"}
 local text_id_patterns = {"text", "markdown", "title", "caption", "subtitle", "lyric", "ticker", "lower_third", "label"}
-local path = ""
+local path, url = "", ""
+local input, on_disconnect = "file", "hold"
+local http_client, http_error, http_transport
+local empty_snapshot = {header = "", body = "", footer = ""}
 local mapping = {}
 local status = {}
 local source_descriptors = {}
@@ -134,12 +137,16 @@ local function report(channel, message)
     end
 end
 
-local function read_snapshot()
+local function read_file()
     local file = io.open(path, "rb")
     if not file then return nil, "Cannot open Markdown file. Retrying." end
     local bytes = file:read("*a")
     file:close()
     if not bytes then return nil, "Cannot read Markdown file. Retrying." end
+    return bytes
+end
+
+local function parse_snapshot(bytes)
     if bytes ~= last_bytes then
         last_bytes = bytes
         last_snapshot, last_parse_error = parser.parse(bytes)
@@ -172,14 +179,50 @@ local function update_source(name, value)
     return problem
 end
 
-local function poll()
-    local snapshot, problem = read_snapshot()
-    report("Markdown file", problem)
-    if not snapshot then return end
+local function show_snapshot(snapshot)
     for _, field in ipairs(fields) do
         local source = mapping[field]
         if source ~= "" then report(field, update_source(source, snapshot[field])) end
     end
+end
+
+local function show_http_result(code, bytes, problem)
+    local snapshot
+    if code == 200 then
+        snapshot, problem = parse_snapshot(bytes)
+    elseif code == 204 then
+        snapshot = empty_snapshot
+    elseif not problem then
+        problem = "Markdown feed returned HTTP " .. code .. ". Retrying."
+    end
+    report("Markdown feed", problem)
+    if snapshot then
+        show_snapshot(snapshot)
+    elseif on_disconnect == "clear" then
+        show_snapshot(empty_snapshot)
+    end
+end
+
+local function poll()
+    if input == "http" then
+        if not http_client then
+            show_http_result(0, nil, http_error)
+            return
+        end
+        local code, bytes, problem = http_client:poll()
+        if code then show_http_result(code, bytes, problem) end
+        return
+    end
+    local bytes, problem = read_file()
+    local snapshot
+    if bytes then snapshot, problem = parse_snapshot(bytes) end
+    report("Markdown file", problem)
+    if snapshot then show_snapshot(snapshot) end
+end
+
+local function close_http()
+    if http_client then http_client:close() end
+    http_client, http_error = nil, nil
 end
 
 function script_description()
@@ -188,13 +231,24 @@ end
 
 function script_defaults(settings)
     obs.obs_data_set_default_int(settings, "interval", 250)
+    obs.obs_data_set_default_string(settings, "input", "file")
+    obs.obs_data_set_default_string(settings, "on_disconnect", "hold")
 end
 
 function script_properties()
     source_descriptors = {}
     local properties = obs.obs_properties_create()
+    local input_property = obs.obs_properties_add_list(properties, "input", "Markdown input",
+        obs.OBS_COMBO_TYPE_LIST, obs.OBS_COMBO_FORMAT_STRING)
+    obs.obs_property_list_add_string(input_property, "Local or shared file", "file")
+    obs.obs_property_list_add_string(input_property, "HTTP feed", "http")
     obs.obs_properties_add_path(properties, "path", "Zestage Markdown file",
         obs.OBS_PATH_FILE, "Markdown (*.md)", nil)
+    obs.obs_properties_add_text(properties, "url", "Zestage Markdown URL", obs.OBS_TEXT_DEFAULT)
+    local disconnect_property = obs.obs_properties_add_list(properties, "on_disconnect", "If the HTTP feed drops",
+        obs.OBS_COMBO_TYPE_LIST, obs.OBS_COMBO_FORMAT_STRING)
+    obs.obs_property_list_add_string(disconnect_property, "Hold last text", "hold")
+    obs.obs_property_list_add_string(disconnect_property, "Clear text", "clear")
     obs.obs_properties_add_int(properties, "interval", "Poll interval (ms)", 50, 5000, 50)
     local names = {}
     local sources = obs.obs_enum_sources()
@@ -222,12 +276,16 @@ end
 function script_update(settings)
     obs.timer_remove(poll)
     source_descriptors = {}
+    close_http()
+    local new_input = obs.obs_data_get_string(settings, "input") == "http" and "http" or "file"
     local new_path = obs.obs_data_get_string(settings, "path")
-    if new_path ~= path then
-        path = new_path
+    local new_url = obs.obs_data_get_string(settings, "url"):match("^%s*(.-)%s*$")
+    if new_input ~= input or new_path ~= path or new_url ~= url then
+        input, path, url = new_input, new_path, new_url
         last_bytes, last_snapshot, last_parse_error = nil, nil, nil
-        status["Markdown file"] = nil
+        status["Markdown file"], status["Markdown feed"] = nil, nil
     end
+    on_disconnect = obs.obs_data_get_string(settings, "on_disconnect")
     local used = {}
     for _, field in ipairs(fields) do
         local source = obs.obs_data_get_string(settings, field)
@@ -242,12 +300,26 @@ function script_update(settings)
         end
     end
     report("Mapping", nil)
-    if path ~= "" and next(used) then
-        local interval = math.max(50, math.min(5000, obs.obs_data_get_int(settings, "interval")))
-        obs.timer_add(poll, interval)
+    if not next(used) then return end
+    if input == "http" then
+        if url == "" then return end
+        if not http_transport then
+            local ok, transport = pcall(dofile, script_path() .. "zestage_http.lua")
+            if ok then
+                http_transport = transport
+            else
+                http_error = "Cannot load zestage_http.lua or its libcurl transport: " .. tostring(transport)
+            end
+        end
+        if http_transport then http_client, http_error = http_transport.open(url) end
+    elseif path == "" then
+        return
     end
+    local interval = math.max(50, math.min(5000, obs.obs_data_get_int(settings, "interval")))
+    obs.timer_add(poll, interval)
 end
 
 function script_unload()
     obs.timer_remove(poll)
+    close_http()
 end

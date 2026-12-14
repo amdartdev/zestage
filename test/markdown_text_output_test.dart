@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -37,6 +38,69 @@ const _lyrics =
     '<footer></footer>\n';
 
 void main() {
+  test('serves the opt-in Markdown feed independently of the file', () async {
+    final hub = BroadcastHub(
+      initialSlide: const ProjectionSlide(
+        id: 'intro',
+        category: SlideCategory.announcement,
+        header: 'Intro',
+        body: '',
+        footer: '',
+      ),
+    );
+    final client = HttpClient();
+    addTearDown(() async {
+      client.close(force: true);
+      await hub.stopServer();
+      hub.dispose();
+    });
+    expect(await hub.startServer(port: 0), isTrue);
+    final url = Uri.parse('http://127.0.0.1:${hub.serverPort}/overlay.md');
+
+    Future<(int, String)> readFeed() async {
+      final response = await (await client.getUrl(url)).close();
+      expect(
+        response.headers.value(HttpHeaders.cacheControlHeader),
+        'no-store',
+      );
+      if (response.statusCode == HttpStatus.ok) {
+        expect(response.headers.contentType?.mimeType, 'text/markdown');
+        expect(response.headers.contentType?.charset, 'utf-8');
+      }
+      return (
+        response.statusCode,
+        await response.transform(utf8.decoder).join(),
+      );
+    }
+
+    expect(await readFeed(), (503, ''));
+    hub.configureMarkdownHttp(true);
+    expect(await readFeed(), (204, ''));
+    expect(hub.markdownOutput.isEnabled, isFalse);
+
+    const cue = ProjectionSlide(
+      id: 'live',
+      header: 'John 1:1',
+      body: 'Word & light',
+      footer: '',
+      category: SlideCategory.bible,
+    );
+    hub.projectSlide(cue);
+    final (status, snapshot) = await readFeed();
+    expect(status, 200);
+    expect(snapshot, contains('<body>Word &amp; light</body>'));
+    hub.setDisplayState(ScreenDisplayState.frozen);
+    hub.projectSlide(cue.copyWith(body: 'Next verse'));
+    expect(await readFeed(), (200, snapshot));
+    hub.setDisplayState(ScreenDisplayState.textCleared);
+    expect((await readFeed()).$2, contains('<body></body>'));
+
+    hub.configureMarkdownHttp(false);
+    expect(await readFeed(), (503, ''));
+    hub.configureMarkdownHttp(true);
+    expect((await readFeed()).$2, contains('<body></body>'));
+  });
+
   late Directory temp;
   late File target;
   late BroadcastHub hub;
@@ -219,11 +283,17 @@ void main() {
     expect(settings.settings.markdownOutputEnabled, isFalse);
     await settings.setMarkdownOutput(enabled: true);
     expect(settings.settings.markdownOutputEnabled, isFalse);
+    expect(settings.settings.markdownHttpEnabled, isFalse);
+    await settings.updateSettings(
+      settings.settings.copyWith(markdownHttpEnabled: true),
+    );
+    expect(settings.settings.markdownOutputEnabled, isFalse);
     await settings.setMarkdownOutput(path: target.path, enabled: true);
     final restarted = SettingsController();
     await restarted.initialize(customDirectory: temp);
     expect(restarted.settings.markdownOutputPath, target.path);
     expect(restarted.settings.markdownOutputEnabled, isTrue);
+    expect(restarted.settings.markdownHttpEnabled, isTrue);
     settings.dispose();
     restarted.dispose();
   });
