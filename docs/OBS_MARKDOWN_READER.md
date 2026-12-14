@@ -17,9 +17,14 @@ The OBS script copies the header, body, and footer from a Zestage Markdown snaps
 
 HTTP mode uses OBS's LuaJIT runtime and libcurl. The stock Windows OBS distribution includes both. On other installations, make sure libcurl is available to OBS. Keep the broadcast server on the trusted production network. Test the hold or clear setting by stopping and restarting the broadcast server during rehearsal.
 
+## Show highlights and text decorations
+
+Use a Pango-capable source such as [Pthread Text](https://github.com/norihiro/obs-text-pthread/blob/main/doc/properties.md#pango-mark-up) for the **Body** mapping. Turn on **Pango mark-up** in the source settings and leave **Read text from a file** off. The script supplies markup from either input. Standard OBS text sources and sources with markup turned off receive the plain text. Update the Lua reader together with Zestage when using decorated output.
+
 ## Rehearse before going live
 
 - Take a Bible passage live, then a song. Check that each source receives the right text and that multiline lyrics wrap as expected.
+- Apply and remove a highlight while a cue is live and check that the Pango source updates.
 - Try Clear while the Bible or song is live. The mapped sources should go blank. Release Clear and confirm that the text returns.
 - Try Freeze and advance the cue. The sources should hold the frozen text until you release Freeze. A Deck leaves the last text in place. Hide the mapped sources in OBS if you want that text off stream.
 

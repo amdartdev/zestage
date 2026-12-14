@@ -7,6 +7,7 @@ import 'package:zestage/broadcast/broadcast_hub.dart';
 import 'package:zestage/broadcast/markdown_text_output.dart';
 import 'package:zestage/domain/models/output_layout_config.dart';
 import 'package:zestage/domain/models/projection_slide.dart';
+import 'package:zestage/domain/models/verse_annotation.dart';
 import 'package:zestage/settings/services/settings_controller.dart';
 
 const _bible = ProjectionSlide(
@@ -89,9 +90,20 @@ void main() {
     final (status, snapshot) = await readFeed();
     expect(status, 200);
     expect(snapshot, contains('<body>Word &amp; light</body>'));
+    hub.replaceLiveAnnotations([
+      VerseAnnotation(
+        id: 'http-bold',
+        startOffset: 0,
+        endOffset: 4,
+        types: {EmphasisType.bold},
+        createdAt: DateTime(2026),
+      ),
+    ]);
+    final decorated = await readFeed();
+    expect(decorated.$2, contains('<span weight="bold">Word</span>'));
     hub.setDisplayState(ScreenDisplayState.frozen);
     hub.projectSlide(cue.copyWith(body: 'Next verse'));
-    expect(await readFeed(), (200, snapshot));
+    expect(await readFeed(), decorated);
     hub.setDisplayState(ScreenDisplayState.textCleared);
     expect((await readFeed()).$2, contains('<body></body>'));
 
@@ -276,6 +288,59 @@ void main() {
     }
     expect(reads, greaterThan(1));
   });
+
+  test(
+    'writes decorations on live annotation changes and respects Freeze',
+    () async {
+      hub.projectSlide(_song.copyWith(body: '[G]Amazing & <grace>'));
+      hub.configureMarkdownOutput(target.path);
+      expect(
+        await readSnapshot(),
+        contains('<body>Amazing &amp; &lt;grace&gt;</body>'),
+      );
+
+      hub.addOrUpdateAnnotation(
+        VerseAnnotation(
+          id: 'format',
+          startOffset: 0,
+          endOffset: 9,
+          types: {
+            EmphasisType.markerHighlight,
+            EmphasisType.textColor,
+            EmphasisType.bold,
+            EmphasisType.italic,
+            EmphasisType.underline,
+            EmphasisType.strikethrough,
+          },
+          customHighlightColorArgb: 0x80ffcc00,
+          customTextColorArgb: 0xff123456,
+          createdAt: DateTime(2026),
+        ),
+      );
+      expect(
+        await readSnapshot(),
+        contains(
+          '<span background="#ffcc0080" foreground="#123456" weight="bold" '
+          'style="italic" underline="single" strikethrough="true">Amazing &amp;</span>',
+        ),
+      );
+
+      hub.toggleSpotlightOnActiveAnnotations();
+      final frozenSnapshot = await readSnapshot();
+      expect(
+        frozenSnapshot,
+        contains('<span alpha="35%"> &lt;grace&gt;</span>'),
+      );
+      hub.setDisplayState(ScreenDisplayState.frozen);
+      hub.clearAnnotations();
+      expect(await readSnapshot(), frozenSnapshot);
+      hub.setDisplayState(ScreenDisplayState.displayed);
+      expect(
+        await readSnapshot(),
+        contains('<body>Amazing &amp; &lt;grace&gt;</body>'),
+      );
+    },
+  );
 
   test('settings default off and reload path and enabled state', () async {
     final settings = SettingsController();

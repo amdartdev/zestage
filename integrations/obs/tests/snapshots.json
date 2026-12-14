@@ -58,5 +58,26 @@
     "name": "ill-formed UTF-8 byte sequence",
     "input_hex": "ED A0 80",
     "error": "invalid_utf8"
+  },
+  {
+    "name": "styled Pango body and plain fallback",
+    "input": "<type>lyrics</type>\n<header>Title</header>\n<body><span background=\"#ffee1180\" weight=\"bold\">A &amp; B</span> &lt;i&gt;<span style=\"italic\"> C</span></body>\n<footer></footer>\n",
+    "expected": {
+      "type": "lyrics",
+      "header": "Title",
+      "body": "A & B <i> C",
+      "footer": "",
+      "body_pango": "<span background=\"#ffee1180\" weight=\"bold\">A &amp; B</span> &lt;i&gt;<span style=\"italic\"> C</span>"
+    }
+  },
+  {
+    "name": "unknown Pango attribute",
+    "input": "<type>lyrics</type>\n<header>Title</header>\n<body><span font=\"Monospace\">bad</span></body>\n<footer></footer>\n",
+    "error": "invalid_text"
+  },
+  {
+    "name": "nested Pango span",
+    "input": "<type>lyrics</type>\n<header>Title</header>\n<body><span weight=\"bold\"><span style=\"italic\">nested</span></span></body>\n<footer></footer>\n",
+    "error": "invalid_text"
   }
 ]

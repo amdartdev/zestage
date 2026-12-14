@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import '../domain/models/output_layout_config.dart';
 import '../domain/models/projection_slide.dart';
 import '../domain/models/song_models.dart';
+import '../domain/models/verse_annotation.dart';
 
 enum MarkdownWriteStatus { idle, writing, written, failed }
 
@@ -25,37 +26,77 @@ String? markdownOverlay(
       state == ScreenDisplayState.displayed ||
       state == ScreenDisplayState.frozen;
   final header = slide.header.trim();
-  var body = ChordParser.stripChords(slide.body);
-  if (slide.hasBullets) {
-    final count = slide.isProgressiveReveal && slide.visibleStep > 0
-        ? slide.visibleStep.clamp(1, slide.bullets.length)
-        : slide.bullets.length;
-    body = slide.bullets.take(count).map((line) => '• $line').join('\n');
-  } else if (slide.template == SlideTemplate.twoColumn) {
-    body = _appendLine(body, slide.secondaryBody);
-  }
   final sections = {
     'type': slide.category == SlideCategory.bible ? 'bible' : 'lyrics',
     'header': showing && layout.titleSpec.visible && header.isNotEmpty
-        ? _appendLine(header, slide.subHeader)
+        ? _escapeMarkup(_appendLine(header, slide.subHeader))
         : '',
     'body':
         showing &&
             layout.bodySpec.visible &&
             slide.template != SlideTemplate.blankCanvas
-        ? body
+        ? _bodyMarkup(slide)
         : '',
-    'footer': showing && layout.footerSpec.visible ? slide.footer.trim() : '',
+    'footer': showing && layout.footerSpec.visible
+        ? _escapeMarkup(slide.footer.trim())
+        : '',
   };
-  return sections.entries.map((entry) {
-    final value = entry.value
-        .replaceAll('\u0000', '\uFFFD')
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;');
-    return '<${entry.key}>$value</${entry.key}>\n';
-  }).join();
+  return sections.entries
+      .map((entry) => '<${entry.key}>${entry.value}</${entry.key}>\n')
+      .join();
 }
+
+String _bodyMarkup(ProjectionSlide slide) {
+  if (slide.hasBullets) {
+    final count = slide.isProgressiveReveal && slide.visibleStep > 0
+        ? slide.visibleStep.clamp(1, slide.bullets.length)
+        : slide.bullets.length;
+    return _escapeMarkup(
+      slide.bullets.take(count).map((line) => '\u2022 $line').join('\n'),
+    );
+  }
+
+  final body = ChordParser.stripChords(slide.body);
+  final markup = sliceTextWithAnnotations(
+    body,
+    slide.annotations,
+  ).map(_formatSegment).join();
+  return slide.template == SlideTemplate.twoColumn
+      ? _appendLine(markup, _escapeMarkup(slide.secondaryBody ?? ''))
+      : markup;
+}
+
+String _formatSegment(ResolvedTextSegment segment) {
+  final text = _escapeMarkup(segment.text);
+  final attributes = [
+    if (segment.highlightColor case final color?)
+      'background="${_pangoColor(color.toARGB32())}"',
+    if (segment.foregroundColor case final color?)
+      'foreground="${_pangoColor(color.toARGB32())}"',
+    if (segment.isBold) 'weight="bold"',
+    if (segment.isItalic) 'style="italic"',
+    if (segment.isUnderlined) 'underline="single"',
+    if (segment.isStrikethrough) 'strikethrough="true"',
+    if (segment.isDimmedBySpotlight) 'alpha="35%"',
+  ];
+  return attributes.isEmpty
+      ? text
+      : '<span ${attributes.join(' ')}>$text</span>';
+}
+
+String _pangoColor(int argb) {
+  final rgb = (argb & 0xffffff).toRadixString(16).padLeft(6, '0');
+  final alpha = (argb >>> 24) & 0xff;
+  return alpha == 0xff
+      ? '#$rgb'
+      : '#$rgb${alpha.toRadixString(16).padLeft(2, '0')}';
+}
+
+String _escapeMarkup(String text) => text
+    .replaceAll('\u0000', '\uFFFD')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;');
 
 String _appendLine(String primary, String? secondary) =>
     secondary == null || secondary.isEmpty

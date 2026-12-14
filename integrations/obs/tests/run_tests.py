@@ -32,7 +32,7 @@ def test_script():
             lines.append(f"assert(not value and err == {lua_bytes(case['error'])}, {name})")
         else:
             lines.append(f"assert(value and not err, {name})")
-            for key in ("type", "header", "body", "footer"):
+            for key in ("type", "header", "body", "footer", "body_pango"):
                 expected = lua_bytes(case["expected"][key]) if key in case["expected"] else "nil"
                 lines.append(f"assert(value.{key} == {expected}, {name})")
     lines.append(f'print("{len(cases)} parser fixtures passed")')

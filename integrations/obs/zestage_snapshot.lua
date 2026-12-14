@@ -60,6 +60,57 @@ local function decode(value)
     if valid then return decoded end
 end
 
+local span_values = {
+    weight = "bold",
+    style = "italic",
+    underline = "single",
+    strikethrough = "true",
+    alpha = "35%",
+}
+
+local function valid_span_attributes(attributes)
+    local seen = {}
+    local offset = 1
+    repeat
+        local key, value, next_offset = attributes:match('^([a-z]+)="([^"]+)"()', offset)
+        if not key or seen[key] then return false end
+        local is_color = key == "foreground" or key == "background"
+        if is_color then
+            if (#value ~= 7 and #value ~= 9) or not value:match("^#%x+$") then return false end
+        elseif span_values[key] ~= value then
+            return false
+        end
+        seen[key] = true
+        if next_offset > #attributes then return true end
+        if attributes:sub(next_offset, next_offset) ~= " " then return false end
+        offset = next_offset + 1
+    until offset > #attributes
+    return false
+end
+
+-- The exporter emits flat spans with fixed attributes. Validate each segment
+-- before allowing the original markup to reach an OBS source.
+local function decode_styled_body(value)
+    local text = {}
+    local offset = 1
+    while true do
+        local opening = value:find("<", offset, true) or (#value + 1)
+        local plain = decode(value:sub(offset, opening - 1))
+        if not plain then return nil end
+        text[#text + 1] = plain
+        if opening > #value then return table.concat(text) end
+
+        local attributes, start = value:match("^<span ([^<>]+)>()", opening)
+        if not attributes or not valid_span_attributes(attributes) then return nil end
+        local finish, closing = value:find("</span>", start, true)
+        if not finish then return nil end
+        local segment = decode(value:sub(start, finish - 1))
+        if not segment then return nil end
+        text[#text + 1] = segment
+        offset = closing + 1
+    end
+end
+
 -- Returns a table (type is nil for legacy input), or nil and a stable error code.
 function parser.parse(bytes)
     if type(bytes) ~= "string" then return nil, "invalid_input" end
@@ -76,7 +127,12 @@ function parser.parse(bytes)
     for _, name in ipairs({"header", "body", "footer"}) do
         local value, next_offset = read_section(bytes, offset, name)
         if not value then return nil, "invalid_structure" end
-        snapshot[name] = decode(value)
+        if name == "body" and value:find("<", 1, true) then
+            snapshot.body = decode_styled_body(value)
+            snapshot.body_pango = value
+        else
+            snapshot[name] = decode(value)
+        end
         if not snapshot[name] then return nil, "invalid_text" end
         offset = after_line_break(bytes, next_offset)
         if name ~= "footer" and not offset then return nil, "invalid_structure" end
