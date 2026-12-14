@@ -114,7 +114,9 @@ local function inspect_text_source(source, existing_settings)
     end
 
     if not text_key then return nil end
-    local descriptor = {text_key = text_key, file_keys = file_keys}
+    local lowered = id:lower()
+    local pango = lowered:find("pthread", 1, true) or lowered:find("pango", 1, true)
+    local descriptor = {text_key = text_key, file_keys = file_keys, pango = pango}
     if id ~= "" then source_descriptors[id] = descriptor end
     return descriptor
 end
@@ -157,7 +159,11 @@ local function parse_snapshot(bytes)
     return last_snapshot
 end
 
-local function update_source(name, value)
+local function escape_markup(value)
+    return (value:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
+end
+
+local function update_source(name, value, markup)
     local source = obs.obs_get_source_by_name(name)
     if not source then return "Text source unavailable: " .. name end
 
@@ -167,9 +173,14 @@ local function update_source(name, value)
     if descriptor then
         if has_file_mode_enabled(settings, descriptor.file_keys) then
             problem = "Turn off Read from file for text source: " .. name
-        elseif obs.obs_data_get_string(settings, descriptor.text_key) ~= value then
-            obs.obs_data_set_string(settings, descriptor.text_key, value)
-            obs.obs_source_update(source, settings)
+        else
+            if descriptor.pango and obs.obs_data_get_bool(settings, "markup") then
+                value = markup or escape_markup(value)
+            end
+            if obs.obs_data_get_string(settings, descriptor.text_key) ~= value then
+                obs.obs_data_set_string(settings, descriptor.text_key, value)
+                obs.obs_source_update(source, settings)
+            end
         end
     else
         problem = "Choose a Text source for: " .. name
@@ -182,7 +193,10 @@ end
 local function show_snapshot(snapshot)
     for _, field in ipairs(fields) do
         local source = mapping[field]
-        if source ~= "" then report(field, update_source(source, snapshot[field])) end
+        if source ~= "" then
+            local markup = field == "body" and snapshot.body_pango or nil
+            report(field, update_source(source, snapshot[field], markup))
+        end
     end
 end
 

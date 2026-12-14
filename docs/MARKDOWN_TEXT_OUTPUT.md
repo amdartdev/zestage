@@ -23,7 +23,7 @@ If an eligible cue is already on air when you enable export, Zestage publishes i
 | Activate Freeze | Holds the projected cue and its region visibility. Clear, Blackout, and Logo still take priority. Releasing Freeze resumes export from the current live cue if it is eligible. |
 | Turn export off | Stops updates and leaves the last file in place. |
 
-Exported text excludes chords, speaker notes, stage alerts, and visual styling such as highlights, backgrounds, font settings, and region coordinates.
+The body carries live text decorations as Pango markup. Highlight backgrounds, text colors, bold, italic, underline, strikethrough, and Spotlight dimming follow the live cue. Chords, speaker notes, stage alerts, slide backgrounds, font settings, and region coordinates stay out of the export.
 
 ## Share the snapshot with another PC
 

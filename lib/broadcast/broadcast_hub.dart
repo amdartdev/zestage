@@ -439,6 +439,7 @@ class BroadcastHub extends ChangeNotifier {
       setHighlightColorArgb: annotation.customHighlightColorArgb,
     );
     _liveSlide = _liveSlide.copyWith(annotations: updated);
+    _publishMarkdown();
     if (_server.isRunning && _frozenSnapshot == null) {
       _server.broadcastAnnotationDelta(updated, displayState);
     }
@@ -471,6 +472,7 @@ class BroadcastHub extends ChangeNotifier {
     }).toList();
 
     _liveSlide = _liveSlide.copyWith(annotations: updated);
+    _publishMarkdown();
     if (_server.isRunning && _frozenSnapshot == null) {
       _server.broadcastAnnotationDelta(updated, displayState);
     }
@@ -481,6 +483,7 @@ class BroadcastHub extends ChangeNotifier {
     _liveSlide = _liveSlide.copyWith(
       annotations: List.unmodifiable(annotations),
     );
+    _publishMarkdown();
     if (_server.isRunning) {
       if (_frozenSnapshot == null) {
         _server.broadcastAnnotationDelta(annotations, displayState);
@@ -494,6 +497,7 @@ class BroadcastHub extends ChangeNotifier {
   void clearAnnotations() {
     if (_liveSlide.annotations.isEmpty) return;
     _liveSlide = _liveSlide.copyWith(annotations: const []);
+    _publishMarkdown();
     if (_server.isRunning && _frozenSnapshot == null) {
       _server.broadcastAnnotationDelta(const [], displayState);
     }
