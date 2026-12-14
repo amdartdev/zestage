@@ -15,9 +15,9 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("Zestage Worship & Stage Presentation Studio Installer")]
 [assembly: AssemblyCompany("Zestage Open Source Project")]
 [assembly: AssemblyProduct("Zestage")]
-[assembly: AssemblyVersion("1.0.0.9")]
-[assembly: AssemblyFileVersion("1.0.0.9")]
-[assembly: AssemblyInformationalVersion("1.0.0-rc.1+9")]
+[assembly: AssemblyVersion("1.0.0.10")]
+[assembly: AssemblyFileVersion("1.0.0.10")]
+[assembly: AssemblyInformationalVersion("1.0.0-rc.1+10")]
 
 namespace ZestageSetup
 {
