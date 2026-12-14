@@ -1,3 +1,5 @@
+import 'dart:io' show InternetAddressType, NetworkInterface;
+
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -5,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../../broadcast/broadcast_hub.dart';
 import '../../broadcast/display_manager.dart';
 import '../../broadcast/markdown_text_output.dart';
+import '../../broadcast/server/local_broadcast_server.dart';
 import '../../core/shortcuts/shortcut_controller.dart';
 import '../../core/theme/studio_theme.dart';
 import '../../data/database/bible_service.dart';
@@ -576,6 +579,7 @@ class _Broadcast extends StatefulWidget {
 class _BroadcastState extends State<_Broadcast> {
   String? _markdownPickerError;
   bool _choosingMarkdownFile = false;
+  Future<List<NetworkInterface>>? _markdownInterfaces;
 
   Future<void> _chooseMarkdownFile() async {
     setState(() {
@@ -765,6 +769,50 @@ class _BroadcastState extends State<_Broadcast> {
           _Fieldset(
             title: 'Markdown text output',
             children: [
+              _SettingToggle(
+                title: 'Share Markdown over HTTP',
+                description: 'Makes live Bible and song text available through the local broadcast server.',
+                value: current.markdownHttpEnabled,
+                onChanged: (enabled) {
+                  if (enabled) _markdownInterfaces = null;
+                  widget.settings.updateSettings(
+                    current.copyWith(markdownHttpEnabled: enabled),
+                  );
+                },
+              ),
+              if (current.markdownHttpEnabled)
+                FutureBuilder<List<NetworkInterface>>(
+                  future: _markdownInterfaces ??= Future.sync(
+                    () => NetworkInterface.list(type: InternetAddressType.IPv4),
+                  ),
+                  builder: (context, interfaces) {
+                    final addresses = {
+                      for (final interface in interfaces.data ?? const [])
+                        for (final address in interface.addresses)
+                          address.address,
+                    };
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: StudioSpacing.sm,
+                      children: [
+                        if (addresses.isEmpty)
+                          SelectableText(
+                            'http://<Zestage-PC-IP>:${current.broadcastPort}'
+                            '${LocalBroadcastServer.markdownPath}',
+                            style: StudioTypography.telemetry,
+                          ),
+                        for (final address in addresses)
+                          _FeedUrl(
+                            label: 'Markdown feed',
+                            url:
+                                'http://$address:${current.broadcastPort}'
+                                '${LocalBroadcastServer.markdownPath}',
+                            onFeedback: widget.onFeedback,
+                          ),
+                      ],
+                    );
+                  },
+                ),
               _SettingToggle(
                 title: 'Export live Bible and song text',
                 description: 'Writes the header, body, and footer to a file an OBS reader can parse.',

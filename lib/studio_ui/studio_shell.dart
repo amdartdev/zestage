@@ -595,6 +595,7 @@ class _StudioShellState extends State<StudioShell> {
 
   void _syncMarkdownOutput() {
     final settings = _settingsController.settings;
+    widget.hub.configureMarkdownHttp(settings.markdownHttpEnabled);
     widget.hub.configureMarkdownOutput(
       settings.markdownOutputEnabled
           ? _settingsController.markdownOutputDestination

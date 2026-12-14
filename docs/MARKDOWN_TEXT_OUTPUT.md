@@ -25,6 +25,10 @@ If an eligible cue is already on air when you enable export, Zestage publishes i
 
 Exported text excludes chords, speaker notes, stage alerts, and visual styling such as highlights, backgrounds, font settings, and region coordinates.
 
+## Share the snapshot with another PC
+
+Start the broadcast server and turn on **Share Markdown over HTTP** in the same Broadcast settings. The feed uses the configured broadcast port at `http://<Zestage-PC-IP>:7777/overlay.md`. The HTTP switch is independent of the local file export. See the [OBS setup guide](./OBS_MARKDOWN_READER.md#connect-over-http-from-a-second-pc) for the URL and disconnect behavior.
+
 ## Connect a reader
 
 Use the [OBS setup guide](./OBS_MARKDOWN_READER.md) for the included Lua script. Developers can use the [snapshot specification and fixtures](./MARKDOWN_SNAPSHOT_FORMAT.md) to build readers for other applications. Each export includes a content type of `bible` or `lyrics` and three text fields.

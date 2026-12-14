@@ -158,16 +158,20 @@ class BroadcastHub extends ChangeNotifier {
     if (markdownOutput.configure(path)) _publishMarkdown();
   }
 
+  void configureMarkdownHttp(bool enabled) {
+    if (_server.configureMarkdown(enabled) && enabled) _publishMarkdown();
+  }
+
   void _publishMarkdown() {
-    if (!markdownOutput.isEnabled) return;
-    markdownOutput.publish(
-      markdownOverlay(
-        projectedSlide,
-        projectedBroadcastLayout,
-        displayState,
-        fromDeck: _frozenSnapshot?.fromDeck ?? _liveFromDeck,
-      ),
+    if (!markdownOutput.isEnabled && !_server.isMarkdownEnabled) return;
+    final snapshot = markdownOverlay(
+      projectedSlide,
+      projectedBroadcastLayout,
+      displayState,
+      fromDeck: _frozenSnapshot?.fromDeck ?? _liveFromDeck,
     );
+    markdownOutput.publish(snapshot);
+    _server.publishMarkdown(snapshot);
   }
 
   BroadcastHub({

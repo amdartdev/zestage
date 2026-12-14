@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -19,6 +20,23 @@ import 'web_templates/stage_template.dart';
 /// Serves OBS Browser Source lower-thirds (/overlay), Stage Confidence Monitor (/stage),
 /// and broadcasts real-time slide state and annotation deltas over WebSockets (/ws/live).
 class LocalBroadcastServer {
+  static const markdownPath = '/overlay.md';
+
+  bool _markdownEnabled = false;
+  bool get isMarkdownEnabled => _markdownEnabled;
+  String? _markdownSnapshot;
+
+  bool configureMarkdown(bool enabled) {
+    if (_markdownEnabled == enabled) return false;
+    _markdownEnabled = enabled;
+    _markdownSnapshot = null;
+    return true;
+  }
+
+  void publishMarkdown(String? snapshot) {
+    if (_markdownEnabled && snapshot != null) _markdownSnapshot = snapshot;
+  }
+
   HttpServer? _server;
   final Set<WebSocketChannel> _clients = {};
   final Set<WebSocketChannel> _stageClients = {};
@@ -78,6 +96,17 @@ class LocalBroadcastServer {
       return Response.ok(
         OverlayWebTemplate.html,
         headers: {'content-type': 'text/html; charset=utf-8'},
+      );
+    });
+
+    router.get(markdownPath, (Request request) {
+      const headers = {'cache-control': 'no-store'};
+      if (!_markdownEnabled) return Response(503, headers: headers);
+      final snapshot = _markdownSnapshot;
+      if (snapshot == null) return Response(204, headers: headers);
+      return Response.ok(
+        snapshot,
+        headers: {...headers, 'content-type': 'text/markdown; charset=utf-8'},
       );
     });
 
@@ -141,9 +170,11 @@ class LocalBroadcastServer {
       );
     });
 
-    final handler = const Pipeline()
-        .addMiddleware(logRequests())
-        .addHandler(router.call);
+    final loggedHandler = logRequests()(router.call);
+    FutureOr<Response> handler(Request request) =>
+        request.requestedUri.path == markdownPath
+        ? router.call(request)
+        : loggedHandler(request);
 
     try {
       final bindAddress = address ?? InternetAddress.anyIPv4;
