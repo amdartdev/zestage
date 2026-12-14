@@ -4,7 +4,7 @@
 # ==============================================================================
 
 param(
-    [string]$Version = "1.0.0-beta.5",
+    [string]$Version = "1.0.0-rc.1",
     [switch]$SkipInstaller = $false,
     [switch]$Obfuscate = $false
 )
