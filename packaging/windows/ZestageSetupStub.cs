@@ -15,16 +15,16 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("Zestage Worship & Stage Presentation Studio Installer")]
 [assembly: AssemblyCompany("Zestage Open Source Project")]
 [assembly: AssemblyProduct("Zestage")]
-[assembly: AssemblyVersion("1.0.0.6")]
-[assembly: AssemblyFileVersion("1.0.0.6")]
-[assembly: AssemblyInformationalVersion("1.0.0-beta.5+6")]
+[assembly: AssemblyVersion("1.0.0.8")]
+[assembly: AssemblyFileVersion("1.0.0.8")]
+[assembly: AssemblyInformationalVersion("1.0.0-rc.1+8")]
 
 namespace ZestageSetup
 {
     static class Program
     {
         public const string AppName = "Zestage";
-        public const string AppVersion = "1.0.0-beta.5";
+        public const string AppVersion = "1.0.0-rc.1";
         public const string ExeName = "zestage.exe";
         public const string UninstallGuid = "{5D26C4E1-9876-4F1A-B7D4-73C85E482910}_is1";
 
