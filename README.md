@@ -2,6 +2,12 @@
 
 > **Zestage** is an ultra-lightweight, hardware-accelerated, cross-platform worship and live presentation studio built purely in **Flutter & Dart** for **Windows, Linux, and macOS** (with built-in Web/OBS and Tablet stage outputs).
 
+## Deckboard and OBS on the same Windows PC
+
+In **Settings → Shortcuts**, configure a shortcut and check it in the action's globe menu. Set the Deckboard button to the same **Keypress**. On the same PC in Deckboard desktop Touch Mode, use **Multi Actions** with one **Keypress** step instead.
+
+Background shortcuts start off for every binding. Any enabled key can be reserved while Zestage is in the background, including ordinary typing keys. If Windows or another app reserves a combination, Zestage shows a registration message. When an alternate conflicts, **Reassign** moves that combination and keeps your primary and other alternates.
+
 ## Markdown text output
 
 Use **Settings → Broadcast → Markdown text output** to export the live Bible or song overlay to a tagged `.md` file. See the [Markdown text output guide](./docs/MARKDOWN_TEXT_OUTPUT.md) for operator setup, OBS integration, and the file format.

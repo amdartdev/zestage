@@ -13,6 +13,7 @@ class ShortcutBinding {
   final bool shift;
   final bool alt;
   final bool isPrimaryModifier;
+  final bool runInBackground;
 
   const ShortcutBinding({
     required this.trigger,
@@ -21,6 +22,7 @@ class ShortcutBinding {
     this.shift = false,
     this.alt = false,
     this.isPrimaryModifier = false,
+    this.runInBackground = false,
   });
 
   /// Factory helper for simple single-key triggers without modifiers.
@@ -29,7 +31,8 @@ class ShortcutBinding {
       meta = false,
       shift = false,
       alt = false,
-      isPrimaryModifier = false;
+      isPrimaryModifier = false,
+      runInBackground = false;
 
   /// Factory helper for Primary Modifier + Key (Ctrl on Windows/Linux, Cmd on macOS).
   const ShortcutBinding.primary(
@@ -38,7 +41,18 @@ class ShortcutBinding {
     this.alt = false,
   }) : isPrimaryModifier = true,
        control = false,
-       meta = false;
+       meta = false,
+       runInBackground = false;
+
+  ShortcutBinding withBackgroundEnabled(bool enabled) => ShortcutBinding(
+    trigger: trigger,
+    control: control,
+    meta: meta,
+    shift: shift,
+    alt: alt,
+    isPrimaryModifier: isPrimaryModifier,
+    runInBackground: enabled,
+  );
 
   /// Captures a shortcut when a trigger key is pressed, with its held modifiers.
   static ShortcutBinding? capture(KeyEvent event) {
@@ -195,6 +209,7 @@ class ShortcutBinding {
     'shift': shift,
     'alt': alt,
     'isPrimaryModifier': isPrimaryModifier,
+    if (runInBackground) 'runInBackground': true,
   };
 
   factory ShortcutBinding.fromJson(Map<String, dynamic> json) {
@@ -207,6 +222,7 @@ class ShortcutBinding {
       shift: json['shift'] as bool? ?? false,
       alt: json['alt'] as bool? ?? false,
       isPrimaryModifier: json['isPrimaryModifier'] as bool? ?? false,
+      runInBackground: json['runInBackground'] == true,
     );
   }
 
@@ -219,12 +235,20 @@ class ShortcutBinding {
         other.meta == meta &&
         other.shift == shift &&
         other.alt == alt &&
-        other.isPrimaryModifier == isPrimaryModifier;
+        other.isPrimaryModifier == isPrimaryModifier &&
+        other.runInBackground == runInBackground;
   }
 
   @override
-  int get hashCode =>
-      Object.hash(trigger, control, meta, shift, alt, isPrimaryModifier);
+  int get hashCode => Object.hash(
+    trigger,
+    control,
+    meta,
+    shift,
+    alt,
+    isPrimaryModifier,
+    runInBackground,
+  );
 
   @override
   String toString() => displayLabel();
