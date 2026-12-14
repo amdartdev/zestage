@@ -572,6 +572,7 @@ class StudioToastOverlay extends StatelessWidget {
       return;
     }
     final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.clearSnackBars();
     messenger?.showSnackBar(
       SnackBar(content: Text(message), duration: duration),
     );

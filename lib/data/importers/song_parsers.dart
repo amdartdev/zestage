@@ -17,7 +17,10 @@ abstract final class ChordProParser {
   }
 
   static SongItem parse(String content, {String? fallbackTitle}) {
-    final lines = content.replaceAll('\r\n', '\n').replaceAll('\r', '\n').split('\n');
+    final lines = content
+        .replaceAll('\r\n', '\n')
+        .replaceAll('\r', '\n')
+        .split('\n');
 
     String title = fallbackTitle?.trim().isNotEmpty == true
         ? fallbackTitle!.trim()
@@ -165,7 +168,10 @@ abstract final class ChordProParser {
         continue;
       }
 
-      if (verses.isEmpty && currentLines.isEmpty && !inSection && verseCount == 0) {
+      if (verses.isEmpty &&
+          currentLines.isEmpty &&
+          !inSection &&
+          verseCount == 0) {
         verseCount = 1;
         currentTag = 'V1';
         currentLabel = 'Verse 1';
@@ -207,7 +213,7 @@ abstract final class OpenLyricsParser {
 
   static SongItem parse(String xmlContent, {String? fallbackTitle}) {
     final titleMatch = RegExp(
-      r'<title[^>]*>(.*?)</title>',
+      r'<title(?:\s[^>]*)?>(.*?)</title>',
       dotAll: true,
       caseSensitive: false,
     ).firstMatch(xmlContent);
@@ -219,7 +225,7 @@ abstract final class OpenLyricsParser {
     );
 
     final authorMatches = RegExp(
-      r'<author[^>]*>(.*?)</author>',
+      r'<author(?:\s[^>]*)?>(.*?)</author>',
       dotAll: true,
       caseSensitive: false,
     ).allMatches(xmlContent);
@@ -274,10 +280,16 @@ abstract final class OpenLyricsParser {
         var block = lm.group(1)!;
         // Convert OpenLyrics <chord name="G"/> tags into inline [G] chords!
         block = block.replaceAllMapped(
-          RegExp(r'<chord\s+[^>]*name\s*=\s*"([^"]+)"[^>]*/?>', caseSensitive: false),
+          RegExp(
+            r'<chord\s+[^>]*name\s*=\s*"([^"]+)"[^>]*/?>',
+            caseSensitive: false,
+          ),
           (cm) => '[${cm.group(1)!.trim()}]',
         );
-        block = block.replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n');
+        block = block.replaceAll(
+          RegExp(r'<br\s*/?>', caseSensitive: false),
+          '\n',
+        );
         block = block.replaceAll(RegExp(r'<[^>]+>'), '');
         block = _decodeXmlEntities(block);
         final cleanedLines = block
@@ -482,10 +494,7 @@ abstract final class PlainTextSongParser {
     );
   }
 
-  static SongItem _parseSongSelectUsr(
-    String content, {
-    String? fallbackTitle,
-  }) {
+  static SongItem _parseSongSelectUsr(String content, {String? fallbackTitle}) {
     String field(String key) {
       final m = RegExp('^$key=(.*)\$', multiLine: true).firstMatch(content);
       return m?.group(1)?.trim() ?? '';
@@ -541,7 +550,11 @@ abstract final class PlainTextSongParser {
     );
   }
 
-  static String _tagFromKind(String kind, String num, int Function() nextVerse) {
+  static String _tagFromKind(
+    String kind,
+    String num,
+    int Function() nextVerse,
+  ) {
     if (kind == 'v' || kind == 'verse') {
       return 'V${num.isNotEmpty ? num : nextVerse()}';
     }
@@ -619,8 +632,7 @@ abstract final class ZestageSongFormat {
   }
 
   static String encodeChordPro(SongItem song) {
-    final buf = StringBuffer()
-      ..writeln('{title: ${song.title}}');
+    final buf = StringBuffer()..writeln('{title: ${song.title}}');
     if (song.author.isNotEmpty && song.author != 'Unknown') {
       buf.writeln('{artist: ${song.author}}');
     }

@@ -794,12 +794,12 @@ void main() {
           ),
         );
 
-        expect(find.text('Verse 1'), findsOneWidget);
-        expect(find.text('Chorus'), findsOneWidget);
-        expect(find.text('Bridge'), findsOneWidget);
-        expect(find.text('Amazing Grace - Verse 1'), findsNothing);
-        expect(find.text('Amazing Grace - Chorus'), findsNothing);
-        expect(find.text('Amazing Grace - Bridge'), findsNothing);
+        expect(find.text('VERSE 1'), findsOneWidget);
+        expect(find.text('CHORUS'), findsOneWidget);
+        expect(find.text('BRIDGE'), findsOneWidget);
+        expect(find.text('AMAZING GRACE - VERSE 1'), findsNothing);
+        expect(find.text('AMAZING GRACE - CHORUS'), findsNothing);
+        expect(find.text('AMAZING GRACE - BRIDGE'), findsNothing);
       },
     );
   });

@@ -296,12 +296,7 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
     final bg = current.background;
     final dim = current.backgroundDimOpacity;
     final updatedSlides = _deck.slides
-        .map(
-          (s) => s.copyWith(
-            background: bg,
-            backgroundDimOpacity: dim,
-          ),
-        )
+        .map((s) => s.copyWith(background: bg, backgroundDimOpacity: dim))
         .toList();
     setState(() {
       _deck = _deck.copyWith(
@@ -329,7 +324,9 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
       template: template,
       header: template.displayName,
       body: isBullets ? 'First key point\nSecond key point' : '',
-      bullets: isBullets ? const ['First key point', 'Second key point'] : const [],
+      bullets: isBullets
+          ? const ['First key point', 'Second key point']
+          : const [],
       totalSteps: isBullets ? 2 : 0,
       visibleStep: isBullets ? 1 : 0,
       isProgressiveReveal: isBullets,
@@ -709,186 +706,207 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
         ? widget.repository.listPresentations()
         : null;
 
+    final titleFields = Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: colors.deepGreen,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: colors.deepGreenBorder),
+          ),
+          child: Icon(Icons.co_present_rounded, size: 18, color: colors.lime),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          flex: 3,
+          child: TextField(
+            controller: _titleController,
+            style: TextStyle(
+              color: colors.textPrimary,
+              fontWeight: FontWeight.w700,
+              fontSize: 15,
+            ),
+            decoration: InputDecoration(
+              hintText: 'Presentation / Sermon Title',
+              hintStyle: TextStyle(color: colors.textMuted),
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 8,
+                vertical: 6,
+              ),
+              border: InputBorder.none,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          flex: 2,
+          child: TextField(
+            controller: _speakerController,
+            style: TextStyle(color: colors.textSecondary, fontSize: 13),
+            decoration: InputDecoration(
+              hintText: 'Speaker / Preacher Name',
+              hintStyle: TextStyle(color: colors.textMuted),
+              isDense: true,
+              prefixIcon: Icon(
+                Icons.person_outline_rounded,
+                size: 16,
+                color: colors.textMuted,
+              ),
+              prefixIconConstraints: const BoxConstraints(
+                minWidth: 24,
+                minHeight: 24,
+              ),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 8,
+                vertical: 6,
+              ),
+              border: InputBorder.none,
+            ),
+          ),
+        ),
+      ],
+    );
+
+    final toolbarActions = Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        // Undo / Redo buttons
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              icon: const Icon(Icons.undo_rounded, size: 18),
+              color: _history.canUndo ? colors.textPrimary : colors.textMuted,
+              onPressed: _history.canUndo ? _handleUndo : null,
+              tooltip: 'Undo (Ctrl+Z)',
+              visualDensity: VisualDensity.compact,
+            ),
+            IconButton(
+              icon: const Icon(Icons.redo_rounded, size: 18),
+              color: _history.canRedo ? colors.textPrimary : colors.textMuted,
+              onPressed: _history.canRedo ? _handleRedo : null,
+              tooltip: 'Redo (Ctrl+Y)',
+              visualDensity: VisualDensity.compact,
+            ),
+          ],
+        ),
+        // Tab switcher
+        Container(
+          decoration: BoxDecoration(
+            color: colors.card,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: colors.borderLight),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildTabButton(
+                0,
+                'Slide Studio',
+                Icons.view_quilt_rounded,
+                colors,
+              ),
+              _buildTabButton(
+                1,
+                'Sermon Smart Paste',
+                Icons.auto_awesome_rounded,
+                colors,
+              ),
+            ],
+          ),
+        ),
+        if (widget.embedded) ...[
+          StudioButton(
+            label: 'New Deck',
+            dense: true,
+            onPressed: () {
+              _recordHistory();
+              setState(() {
+                _deck = PresentationDeck.create(title: 'Untitled Deck');
+                _activeSlideIndex = 0;
+                _titleController.text = _deck.title;
+                _speakerController.text = _deck.speaker;
+              });
+              _addSlide();
+            },
+          ),
+          if (savedDecks != null && savedDecks.isNotEmpty)
+            SizedBox(
+              width: 140,
+              child: StudioDropdown<String>(
+                value: null,
+                hint: const Text('Open Deck'),
+                items: [
+                  for (final deck in savedDecks)
+                    DropdownMenuItem(
+                      value: deck.id,
+                      child: Text(
+                        deck.title,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: (id) {
+                  final deck = id == null
+                      ? null
+                      : widget.repository.loadPresentation(id);
+                  if (deck == null) return;
+                  _recordHistory();
+                  setState(() {
+                    _deck = deck;
+                    _activeSlideIndex = 0;
+                    _titleController.text = _deck.title;
+                    _speakerController.text = _deck.speaker;
+                  });
+                  _syncInspectorWithActiveSlide();
+                },
+              ),
+            ),
+          StudioButton(
+            label: 'Cue Slide Live',
+            dense: true,
+            variant: StudioButtonVariant.danger,
+            onPressed: _activeSlide == null
+                ? null
+                : () => widget.onCueLive?.call(_activeSlide!),
+          ),
+        ] else
+          IconButton(
+            icon: const Icon(Icons.close_rounded),
+            color: colors.textMuted,
+            onPressed: () => Navigator.of(context).pop(),
+            tooltip: 'Close Studio',
+          ),
+      ],
+    );
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       color: colors.background,
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: colors.deepGreen,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: colors.deepGreenBorder),
-            ),
-            child: Icon(Icons.co_present_rounded, size: 18, color: colors.lime),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Row(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < 1100) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  flex: 3,
-                  child: TextField(
-                    controller: _titleController,
-                    style: TextStyle(
-                      color: colors.textPrimary,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 15,
-                    ),
-                    decoration: InputDecoration(
-                      hintText: 'Presentation / Sermon Title',
-                      hintStyle: TextStyle(color: colors.textMuted),
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 6,
-                      ),
-                      border: InputBorder.none,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  flex: 2,
-                  child: TextField(
-                    controller: _speakerController,
-                    style: TextStyle(color: colors.textSecondary, fontSize: 13),
-                    decoration: InputDecoration(
-                      hintText: 'Speaker / Preacher Name',
-                      hintStyle: TextStyle(color: colors.textMuted),
-                      isDense: true,
-                      prefixIcon: Icon(
-                        Icons.person_outline_rounded,
-                        size: 16,
-                        color: colors.textMuted,
-                      ),
-                      prefixIconConstraints: const BoxConstraints(
-                        minWidth: 24,
-                        minHeight: 24,
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 6,
-                      ),
-                      border: InputBorder.none,
-                    ),
-                  ),
-                ),
+                titleFields,
+                const SizedBox(height: 8),
+                toolbarActions,
               ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          // Undo / Redo buttons
-          IconButton(
-            icon: const Icon(Icons.undo_rounded, size: 18),
-            color: _history.canUndo ? colors.textPrimary : colors.textMuted,
-            onPressed: _history.canUndo ? _handleUndo : null,
-            tooltip: 'Undo (Ctrl+Z)',
-            visualDensity: VisualDensity.compact,
-          ),
-          IconButton(
-            icon: const Icon(Icons.redo_rounded, size: 18),
-            color: _history.canRedo ? colors.textPrimary : colors.textMuted,
-            onPressed: _history.canRedo ? _handleRedo : null,
-            tooltip: 'Redo (Ctrl+Y)',
-            visualDensity: VisualDensity.compact,
-          ),
-          const SizedBox(width: 8),
-          // Tab switcher
-          Container(
-            decoration: BoxDecoration(
-              color: colors.card,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: colors.borderLight),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _buildTabButton(
-                  0,
-                  'Slide Studio',
-                  Icons.view_quilt_rounded,
-                  colors,
-                ),
-                _buildTabButton(
-                  1,
-                  'Sermon Smart Paste',
-                  Icons.auto_awesome_rounded,
-                  colors,
-                ),
-              ],
-            ),
-          ),
-          if (widget.embedded) ...[
-            const SizedBox(width: 10),
-            StudioButton(
-              label: 'New Deck',
-              dense: true,
-              onPressed: () {
-                _recordHistory();
-                setState(() {
-                  _deck = PresentationDeck.create(title: 'Untitled Deck');
-                  _activeSlideIndex = 0;
-                  _titleController.text = _deck.title;
-                  _speakerController.text = _deck.speaker;
-                });
-                _addSlide();
-              },
-            ),
-            if (savedDecks != null && savedDecks.isNotEmpty) ...[
-              const SizedBox(width: 6),
-              SizedBox(
-                width: 140,
-                child: StudioDropdown<String>(
-                  value: null,
-                  hint: const Text('Open Deck'),
-                  items: [
-                    for (final deck in savedDecks)
-                      DropdownMenuItem(
-                        value: deck.id,
-                        child: Text(
-                          deck.title,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
-                  onChanged: (id) {
-                    final deck = id == null
-                        ? null
-                        : widget.repository.loadPresentation(id);
-                    if (deck == null) return;
-                    _recordHistory();
-                    setState(() {
-                      _deck = deck;
-                      _activeSlideIndex = 0;
-                      _titleController.text = _deck.title;
-                      _speakerController.text = _deck.speaker;
-                    });
-                    _syncInspectorWithActiveSlide();
-                  },
-                ),
-              ),
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: titleFields),
+              const SizedBox(width: 10),
+              toolbarActions,
             ],
-            const SizedBox(width: 6),
-            StudioButton(
-              label: 'Cue Slide Live',
-              dense: true,
-              variant: StudioButtonVariant.danger,
-              onPressed: _activeSlide == null
-                  ? null
-                  : () => widget.onCueLive?.call(_activeSlide!),
-            ),
-          ] else ...[
-            const SizedBox(width: 12),
-            IconButton(
-              icon: const Icon(Icons.close_rounded),
-              color: colors.textMuted,
-              onPressed: () => Navigator.of(context).pop(),
-              tooltip: 'Close Studio',
-            ),
-          ],
-        ],
+          );
+        },
       ),
     );
   }
@@ -1278,7 +1296,10 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             color: colors.background,
-            child: Row(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -1299,8 +1320,7 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
                     ),
                   ),
                 ),
-                if (slide != null) ...[
-                  const SizedBox(width: 8),
+                if (slide != null)
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 8,
@@ -1320,18 +1340,12 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
                       ),
                     ),
                   ),
-                ],
-                const Spacer(),
                 if (slide != null &&
                     slide.isProgressiveReveal &&
                     slide.totalSteps > 0)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Text(
-                        'Preview Step:',
-                        style: TextStyle(fontSize: 11, color: colors.textMuted),
-                      ),
                       IconButton(
                         icon: const Icon(Icons.chevron_left_rounded, size: 18),
                         visualDensity: VisualDensity.compact,
@@ -1527,9 +1541,7 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
               style: TextStyle(fontSize: 13, color: colors.textPrimary),
               decoration: _inputDecoration(
                 colors,
-                hintText: isBulletsTemplate
-                    ? 'Enter each point on a new line'
-                    : 'Enter slide text (tip: type Rom 8:28 to quick-insert scripture)',
+                hintText: isBulletsTemplate ? 'Enter each point on a new line' : 'Enter slide text (tip: type Rom 8:28 to quick-insert scripture)',
               ),
               onChanged: (val) {
                 if (isBulletsTemplate) {
@@ -1543,8 +1555,8 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
                       body: val,
                       bullets: bulletList,
                       totalSteps: bulletList.length,
-                      visibleStep: s.isProgressiveReveal &&
-                              bulletList.isNotEmpty
+                      visibleStep:
+                          s.isProgressiveReveal && bulletList.isNotEmpty
                           ? s.visibleStep.clamp(1, bulletList.length)
                           : (bulletList.isNotEmpty ? 1 : 0),
                     ),
@@ -1617,13 +1629,15 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
 
             // Bullet-specific options
             if (isBulletsTemplate) ...[
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
                     'List Style',
                     style: TextStyle(fontSize: 11, color: colors.textMuted),
                   ),
-                  const Spacer(),
                   StudioSegmentedControl<bool>(
                     labels: const {false: '• Bullets', true: '1. Numbered'},
                     value: slide.numberedBullets,
@@ -1693,13 +1707,15 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
             // Section 3: Typography & Alignment
             _buildSectionHeader('TYPOGRAPHY & ALIGNMENT', colors),
             const SizedBox(height: 8),
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
                   'Alignment',
                   style: TextStyle(fontSize: 11, color: colors.textMuted),
                 ),
-                const Spacer(),
                 StudioSegmentedControl<TextAlign>(
                   labels: const {
                     TextAlign.left: 'Left',
@@ -1856,7 +1872,10 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         color: colors.background,
-        child: Row(
+        child: Wrap(
+          spacing: StudioSpacing.sm,
+          runSpacing: StudioSpacing.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text(
               'Slides: ${_deck.slides.length} • Bullets: $bulletCount',
@@ -1866,7 +1885,6 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
                 color: colors.textMuted,
               ),
             ),
-            const Spacer(),
             Wrap(
               spacing: StudioSpacing.sm,
               runSpacing: StudioSpacing.xs,
@@ -1902,10 +1920,16 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
       color: colors.background,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        spacing: StudioSpacing.sm,
+        runSpacing: StudioSpacing.xs,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Row(
+          Wrap(
+            spacing: StudioSpacing.sm,
+            runSpacing: StudioSpacing.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
                 'Slides: ${_deck.slides.length} • Bullets: $bulletCount',
@@ -1915,7 +1939,6 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
                   color: colors.textMuted,
                 ),
               ),
-              const SizedBox(width: 14),
               OutlinedButton.icon(
                 onPressed: _handleImportZdeck,
                 icon: const Icon(Icons.file_open_outlined, size: 15),
@@ -1926,7 +1949,6 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
                   foregroundColor: colors.textSecondary,
                 ),
               ),
-              const SizedBox(width: 8),
               OutlinedButton.icon(
                 onPressed: _handleExportZdeck,
                 icon: const Icon(Icons.archive_outlined, size: 15),
@@ -1937,7 +1959,6 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
                   foregroundColor: colors.textSecondary,
                 ),
               ),
-              const SizedBox(width: 8),
               OutlinedButton.icon(
                 onPressed: _handleSaveToLibrary,
                 icon: const Icon(Icons.save_outlined, size: 15),
@@ -1950,7 +1971,10 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
               ),
             ],
           ),
-          Row(
+          Wrap(
+            spacing: StudioSpacing.sm,
+            runSpacing: StudioSpacing.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               TextButton(
                 onPressed: () => Navigator.of(context).pop(),
@@ -1959,7 +1983,6 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
                   style: TextStyle(color: colors.textMuted),
                 ),
               ),
-              const SizedBox(width: 12),
               ElevatedButton.icon(
                 onPressed: _handleAddToServicePlan,
                 icon: const Icon(Icons.playlist_add_rounded, size: 18),

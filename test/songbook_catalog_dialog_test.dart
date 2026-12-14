@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zestage/data/database/app_database.dart';
@@ -55,16 +57,48 @@ void main() {
         ),
       ),
     );
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
     await tester.pumpAndSettle();
+  }
+
+  Future<void> tapInstall(
+    WidgetTester tester,
+    Finder button,
+    Completer<void> completed,
+  ) async {
+    // Catalog installation uses real file I/O and Isolate.run alongside widget
+    // frames/rootBundle loads; alternate real async yields with widget pumps.
+    await tester.tap(button);
+    await tester.pump();
+    final deadline = DateTime.now().add(const Duration(seconds: 10));
+    while (!completed.isCompleted && DateTime.now().isBefore(deadline)) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    expect(
+      completed.isCompleted,
+      isTrue,
+      reason: 'Timed out waiting for catalog installation to complete',
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   }
 
   testWidgets(
     'browses starter collections, installs one, and confirms uninstall dialog',
     (tester) async {
       var libraryChangeCount = 0;
+      final installed = Completer<void>();
       await pumpDialog(
         tester,
-        onLibraryChanged: () => libraryChangeCount++,
+        onLibraryChanged: () {
+          libraryChangeCount++;
+          if (!installed.isCompleted) installed.complete();
+        },
       );
 
       expect(find.text('Songbook Catalog & Custom Feeds'), findsOneWidget);
@@ -72,8 +106,7 @@ void main() {
       expect(find.text('Classic Christmas Carols'), findsOneWidget);
 
       // Install the first collection
-      await tester.tap(find.text('Install').first);
-      await tester.pumpAndSettle();
+      await tapInstall(tester, find.text('Install').first, installed);
 
       expect(libraryChangeCount, equals(1));
       expect(find.text('INSTALLED'), findsOneWidget);
@@ -133,13 +166,13 @@ void main() {
         '0.9.0',
       );
 
-      await pumpDialog(tester);
+      final updated = Completer<void>();
+      await pumpDialog(tester, onLibraryChanged: updated.complete);
 
       expect(find.text('Update'), findsOneWidget);
       expect(find.text('Update All (1)'), findsOneWidget);
 
-      await tester.tap(find.text('Update'));
-      await tester.pumpAndSettle();
+      await tapInstall(tester, find.text('Update'), updated);
 
       expect(
         settingsController
@@ -152,42 +185,35 @@ void main() {
     },
   );
 
-  testWidgets(
-    'supports multi-select batch bar and Install All in one action',
-    (tester) async {
-      var libraryChanged = false;
-      await pumpDialog(
-        tester,
-        onLibraryChanged: () => libraryChanged = true,
-      );
+  testWidgets('supports multi-select batch bar and Install All in one action', (
+    tester,
+  ) async {
+    final installed = Completer<void>();
+    await pumpDialog(tester, onLibraryChanged: installed.complete);
 
-      expect(find.text('Select All (2)'), findsOneWidget);
-      expect(find.text('Install All (2)'), findsOneWidget);
+    expect(find.text('Select All (2)'), findsOneWidget);
+    expect(find.text('Install All (2)'), findsOneWidget);
 
-      // Select all via batch bar checkbox -> shows Install Selected (2) and Clear
-      await tester.tap(find.byType(Checkbox).first);
-      await tester.pumpAndSettle();
-      expect(find.text('2 selected'), findsOneWidget);
-      expect(find.text('Install Selected (2)'), findsOneWidget);
+    // Select all via batch bar checkbox -> shows Install Selected (2) and Clear
+    await tester.tap(find.byType(Checkbox).first);
+    await tester.pumpAndSettle();
+    expect(find.text('2 selected'), findsOneWidget);
+    expect(find.text('Install Selected (2)'), findsOneWidget);
 
-      // Clear selection restores Install All (2)
-      await tester.tap(find.text('Clear'));
-      await tester.pumpAndSettle();
-      expect(find.text('Install All (2)'), findsOneWidget);
+    // Clear selection restores Install All (2)
+    await tester.tap(find.text('Clear'));
+    await tester.pumpAndSettle();
+    expect(find.text('Install All (2)'), findsOneWidget);
 
-      // Tap Install All (2) to install both starter collections at once
-      await tester.tap(find.text('Install All (2)'));
-      await tester.pumpAndSettle();
-
-      expect(libraryChanged, isTrue);
-      expect(repository.searchSongs('Amazing Grace'), isNotEmpty);
-      expect(repository.searchSongs('Silent Night'), isNotEmpty);
-      expect(
-        settingsController.settings.installedSongbookCatalogVersions.keys,
-        containsAll(['pd_classic_hymns_en', 'pd_christmas_carols_en']),
-      );
-    },
-  );
+    // Tap Install All (2) to install both starter collections at once
+    await tapInstall(tester, find.text('Install All (2)'), installed);
+    expect(repository.searchSongs('Amazing Grace'), isNotEmpty);
+    expect(repository.searchSongs('Silent Night'), isNotEmpty);
+    expect(
+      settingsController.settings.installedSongbookCatalogVersions.keys,
+      containsAll(['pd_classic_hymns_en', 'pd_christmas_carols_en']),
+    );
+  });
 
   testWidgets(
     'validates custom feed form, toggles and deletes feeds with confirmation, and displays feed error banner',
@@ -196,7 +222,8 @@ void main() {
         const SongbookFeedSource(
           id: 'broken_feed',
           name: 'Unreachable Local Feed',
-          manifestUrl: 'file:///nonexistent_zestage_dialog_test_999/manifest.json',
+          manifestUrl:
+              'file:///nonexistent_zestage_dialog_test_999/manifest.json',
         ),
       );
 

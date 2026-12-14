@@ -247,6 +247,23 @@ void main() {
       const targetWidth = 1920.0;
       const targetHeight = 1080.0;
 
+      // Warm up font metrics and JIT before timing.
+      for (final text in testSlides) {
+        final warmupPainter = TextPainter(
+          text: TextSpan(
+            text: text,
+            style: const TextStyle(
+              fontSize: 48.0,
+              fontWeight: FontWeight.bold,
+              fontFamily: 'Roboto',
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+          maxLines: 6,
+        )..layout(maxWidth: targetWidth * 0.85);
+        warmupPainter.dispose();
+      }
+
       for (var i = 0; i < iterations; i++) {
         final text = testSlides[i % testSlides.length];
 

@@ -325,7 +325,7 @@ void main() {
           );
 
           // Confirm delete
-          await tester.tap(find.widgetWithText(ElevatedButton, 'Delete'));
+          await tester.tap(find.text('Delete').hitTestable());
           await tester.pumpAndSettle();
 
           expect(find.text('Obsolete Plan'), findsNothing);

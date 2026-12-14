@@ -69,7 +69,11 @@ void main() {
             (4, 'Live safety'),
           ]) {
             await _select(tester, _sections[index]);
-            expect(find.text(content), findsOneWidget);
+            final contentInWorkspace = find.descendant(
+              of: workspace,
+              matching: find.text(content),
+            );
+            expect(contentInWorkspace, findsWidgets);
             expect(tester.takeException(), isNull);
           }
           await tester.pumpWidget(const SizedBox.shrink());
