@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../../core/shortcuts/shortcut_binding.dart';
 import '../../core/shortcuts/shortcut_controller.dart';
 import '../../core/shortcuts/studio_action.dart';
+import '../../core/shortcuts/windows_global_hotkeys.dart';
 import '../../core/theme/studio_theme.dart';
 import '../components/common/keyboard_shortcut_tag.dart';
 import '../components/common/studio_button.dart';
@@ -41,6 +42,8 @@ class _SettingsShortcutsState extends State<SettingsShortcuts> {
 
   StudioAction? _recording;
   bool _recordingSecondary = false;
+  bool _pendingAlternate = false;
+  final _alternateFocusNodes = <StudioAction, FocusNode>{};
   String? _conflict;
   StudioAction? _pendingConflictAction;
   StudioAction? _pendingTargetAction;
@@ -54,6 +57,9 @@ class _SettingsShortcutsState extends State<SettingsShortcuts> {
   void dispose() {
     if (_recording != null) widget.onRecordingChanged(false);
     _searchController.dispose();
+    for (final node in _alternateFocusNodes.values) {
+      node.dispose();
+    }
     super.dispose();
   }
 
@@ -65,6 +71,7 @@ class _SettingsShortcutsState extends State<SettingsShortcuts> {
       _pendingConflictAction = null;
       _pendingTargetAction = null;
       _pendingConflictBinding = null;
+      _pendingAlternate = false;
     });
     widget.onRecordingChanged(action != null);
   }
@@ -84,20 +91,38 @@ class _SettingsShortcutsState extends State<SettingsShortcuts> {
     final binding = ShortcutBinding.capture(event);
     if (binding == null) return KeyEventResult.handled;
     final controller = widget.controller;
-    final conflict = controller.findConflict(binding, excludingAction: action);
-    if (binding.isReservedForQuickJump || conflict != null) {
-      final owner = binding.isReservedForQuickJump
-          ? 'Quick Jump'
-          : conflict!.label;
+    final owners = controller.findAllConflicts(
+      binding,
+      excludingAction: action,
+    );
+    final reserved = binding.isReservedForQuickJump;
+    final duplicate =
+        _recordingSecondary &&
+        controller.getBindings(action).any(binding.hasSameKeystroke);
+    if (reserved || owners.isNotEmpty || duplicate) {
+      final label = binding.displayLabel();
+      final canReassign = !reserved && owners.isNotEmpty;
+      final primary = controller.getPrimaryBinding(action);
       setState(() {
-        _conflict = '${binding.displayLabel()} is already used by $owner.';
-        _pendingConflictAction = binding.isReservedForQuickJump
-            ? null
-            : conflict;
-        _pendingTargetAction = binding.isReservedForQuickJump ? null : action;
-        _pendingConflictBinding = binding.isReservedForQuickJump
-            ? null
-            : binding;
+        _conflict = reserved
+            ? '$label is already used by Quick Jump.'
+            : canReassign
+            ? '$label is already used by ${owners.map((owner) => owner.label).join(', ')}.'
+            : '$label is already assigned to this action.';
+        _pendingTargetAction = canReassign ? action : null;
+        _pendingConflictBinding = canReassign ? binding : null;
+        _pendingAlternate = _recordingSecondary;
+        _pendingConflictAction =
+            canReassign &&
+                !_recordingSecondary &&
+                owners.length == 1 &&
+                primary != null &&
+                !primary.hasSameKeystroke(binding) &&
+                controller
+                    .findAllConflicts(primary, excludingAction: action)
+                    .every((owner) => owner == owners.single)
+            ? owners.single
+            : null;
       });
       return KeyEventResult.handled;
     }
@@ -125,7 +150,7 @@ class _SettingsShortcutsState extends State<SettingsShortcuts> {
     widget.controller.reassignBinding(
       target,
       binding,
-      replaceExisting: !_recordingSecondary,
+      replaceExisting: !_pendingAlternate,
     );
     _listenFor(null);
     _persist();
@@ -134,8 +159,13 @@ class _SettingsShortcutsState extends State<SettingsShortcuts> {
   void _resolveConflictBySwap() {
     final target = _pendingTargetAction;
     final conflict = _pendingConflictAction;
-    if (target == null || conflict == null) return;
-    widget.controller.swapBindings(target, conflict);
+    final binding = _pendingConflictBinding;
+    if (target == null || conflict == null || binding == null) return;
+    widget.controller.swapBindings(
+      target,
+      conflict,
+      conflictingBinding: binding,
+    );
     _listenFor(null);
     _persist();
   }
@@ -149,7 +179,8 @@ class _SettingsShortcutsState extends State<SettingsShortcuts> {
         ],
       );
       if (saveLocation == null || !mounted) return;
-      await File(saveLocation.path).writeAsString(widget.controller.toRawJson());
+      await File(saveLocation.path)
+          .writeAsString(widget.controller.toRawJson());
       if (mounted) {
         StudioToastOverlay.show(
           context,
@@ -175,7 +206,10 @@ class _SettingsShortcutsState extends State<SettingsShortcuts> {
       widget.controller.loadFromRawJson(raw);
       _persist();
       if (mounted) {
-        StudioToastOverlay.show(context, 'Imported shortcuts from ${file.name}');
+        StudioToastOverlay.show(
+          context,
+          'Imported shortcuts from ${file.name}',
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -204,7 +238,10 @@ class _SettingsShortcutsState extends State<SettingsShortcuts> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.controller,
+    listenable: Listenable.merge([
+      widget.controller,
+      widget.controller.windowsHotkeyErrors,
+    ]),
     builder: (context, _) {
       final palette = context.studioPalette;
       final customizedCount = StudioAction.values
@@ -300,6 +337,7 @@ class _SettingsShortcutsState extends State<SettingsShortcuts> {
                 width: 175,
                 child: StudioDropdown<ShortcutPreset>(
                   value: null,
+                  isExpanded: true,
                   hint: const Text('Apply Preset...'),
                   items: [
                     for (final preset in ShortcutPreset.values)
@@ -333,6 +371,12 @@ class _SettingsShortcutsState extends State<SettingsShortcuts> {
               ),
             ],
           ),
+          if (WindowsGlobalHotkeys.isSupported)
+            const Text(
+              'Use the globe menu to choose which shortcuts work while another '
+              'app has focus. Windows can reserve these keys across apps, so a '
+              'single letter enabled here can interrupt typing elsewhere.',
+            ),
           // Category filter pills
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -390,20 +434,24 @@ class _SettingsShortcutsState extends State<SettingsShortcuts> {
                         conflict,
                         style: TextStyle(color: palette.accentAmber),
                       ),
-                      if (_pendingConflictAction != null &&
-                          _pendingTargetAction != null) ...[
+                      if (_pendingTargetAction != null)
                         StudioButton(
                           label: 'Reassign',
                           dense: true,
                           variant: StudioButtonVariant.primary,
                           onPressed: _resolveConflictByReassign,
                         ),
+                      if (_pendingConflictAction != null)
                         StudioButton(
                           label: 'Swap Keys',
                           dense: true,
                           onPressed: _resolveConflictBySwap,
                         ),
-                      ],
+                      StudioButton(
+                        label: 'Cancel',
+                        dense: true,
+                        onPressed: () => _listenFor(null),
+                      ),
                     ],
                   ),
                 ),
@@ -472,17 +520,31 @@ class _SettingsShortcutsState extends State<SettingsShortcuts> {
         ? bindings.sublist(1)
         : const <ShortcutBinding>[];
     final isCustomized = widget.controller.isCustomized(action);
+    final background = WindowsGlobalHotkeys.isSupported
+        ? bindings
+        : const <ShortcutBinding>[];
+    final alternateFocus = _alternateFocusNodes.putIfAbsent(
+      action,
+      FocusNode.new,
+    );
+    final backgroundError = widget.controller.windowsHotkeyErrors.value[action];
     final palette = context.studioPalette;
 
     return _ShortcutRow(
       label: label,
-      subtitle: action.description,
+      subtitle: [action.description, ?backgroundError].join('\n'),
       badge: isCustomized ? 'Custom' : null,
       trailing: Focus(
         canRequestFocus: false,
         onKeyEvent: (_, event) => _capture(action, event),
         onFocusChange: (focused) {
-          if (!focused && mounted && _recording == action) _listenFor(null);
+          if (focused || !mounted || _recording != action) return;
+          if (_pendingTargetAction != null) {
+            setState(() => _recording = null);
+            widget.onRecordingChanged(false);
+          } else {
+            _listenFor(null);
+          }
         },
         child: Wrap(
           spacing: 6,
@@ -496,8 +558,10 @@ class _SettingsShortcutsState extends State<SettingsShortcuts> {
                   ? palette.accentAmber
                   : palette.textPrimary,
               listening: listeningPrimary,
-              onPressed: () =>
-                  _listenFor(listeningPrimary ? null : action, secondary: false),
+              onPressed: () => _listenFor(
+                listeningPrimary ? null : action,
+                secondary: false,
+              ),
             ),
             for (final extra in extraBindings)
               InputChip(
@@ -524,11 +588,42 @@ class _SettingsShortcutsState extends State<SettingsShortcuts> {
                     : palette.textMuted,
               ),
               visualDensity: VisualDensity.compact,
-              onPressed: () => _listenFor(
-                listeningSecondary ? null : action,
-                secondary: true,
-              ),
+              focusNode: alternateFocus,
+              onPressed: () {
+                _listenFor(listeningSecondary ? null : action, secondary: true);
+                if (!listeningSecondary) alternateFocus.requestFocus();
+              },
             ),
+            if (background.isNotEmpty)
+              PopupMenuButton<ShortcutBinding>(
+                tooltip: 'Background shortcuts for $label',
+                icon: Icon(
+                  Icons.public_rounded,
+                  size: 16,
+                  color: background.any((binding) => binding.runInBackground)
+                      ? palette.accentAmber
+                      : palette.textMuted,
+                ),
+                itemBuilder: (_) => [
+                  for (final binding in background)
+                    CheckedPopupMenuItem(
+                      value: binding,
+                      checked: binding.runInBackground,
+                      child: Text(binding.displayLabel()),
+                    ),
+                ],
+                onSelected: (selected) {
+                  widget.controller.setBindings(action, [
+                    for (final binding in widget.controller.getBindings(action))
+                      binding == selected
+                          ? binding.withBackgroundEnabled(
+                              !binding.runInBackground,
+                            )
+                          : binding,
+                  ]);
+                  _persist();
+                },
+              ),
             if (bindings.isNotEmpty)
               IconButton(
                 tooltip: 'Clear $label shortcut',

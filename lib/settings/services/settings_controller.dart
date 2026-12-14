@@ -139,6 +139,7 @@ class SettingsController extends ChangeNotifier {
     _settings = newSettings;
     _syncWithDisplayManager();
     notifyListeners();
+    if (_storageFile == null) return;
     _pendingSave = _pendingSave.then((_) => _saveToDisk());
     await _pendingSave;
   }

@@ -32,6 +32,7 @@ class AppSettings {
   final int broadcastPort;
   final String? markdownOutputPath;
   final bool markdownOutputEnabled;
+  final bool markdownHttpEnabled;
   final bool autoStartBroadcastServer;
   final bool ndiEnabled;
   final String ndiSourceName;
@@ -89,6 +90,7 @@ class AppSettings {
     this.broadcastPort = 7777,
     this.markdownOutputPath,
     this.markdownOutputEnabled = false,
+    this.markdownHttpEnabled = false,
     this.autoStartBroadcastServer = true,
     this.ndiEnabled = false,
     this.ndiSourceName = 'Zestage (Live Output)',
@@ -218,6 +220,7 @@ class AppSettings {
     int? broadcastPort,
     String? markdownOutputPath,
     bool? markdownOutputEnabled,
+    bool? markdownHttpEnabled,
     bool? autoStartBroadcastServer,
     bool? ndiEnabled,
     String? ndiSourceName,
@@ -275,6 +278,7 @@ class AppSettings {
       markdownOutputPath: markdownOutputPath ?? this.markdownOutputPath,
       markdownOutputEnabled:
           markdownOutputEnabled ?? this.markdownOutputEnabled,
+      markdownHttpEnabled: markdownHttpEnabled ?? this.markdownHttpEnabled,
       autoStartBroadcastServer:
           autoStartBroadcastServer ?? this.autoStartBroadcastServer,
       ndiEnabled: ndiEnabled ?? this.ndiEnabled,
@@ -348,6 +352,7 @@ class AppSettings {
       'broadcastPort': broadcastPort,
       'markdownOutputPath': markdownOutputPath,
       'markdownOutputEnabled': markdownOutputEnabled,
+      'markdownHttpEnabled': markdownHttpEnabled,
       'autoStartBroadcastServer': autoStartBroadcastServer,
       'ndiEnabled': ndiEnabled,
       'ndiSourceName': ndiSourceName,
@@ -400,6 +405,7 @@ class AppSettings {
       broadcastPort: json['broadcastPort'] as int? ?? 7777,
       markdownOutputPath: json['markdownOutputPath'] as String?,
       markdownOutputEnabled: json['markdownOutputEnabled'] as bool? ?? false,
+      markdownHttpEnabled: json['markdownHttpEnabled'] as bool? ?? false,
       autoStartBroadcastServer:
           json['autoStartBroadcastServer'] as bool? ?? true,
       ndiEnabled: json['ndiEnabled'] as bool? ?? false,

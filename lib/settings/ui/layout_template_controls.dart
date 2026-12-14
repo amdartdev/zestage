@@ -102,7 +102,8 @@ class LayoutTemplateShelf extends StatelessWidget {
                     icon: Icons.save_outlined,
                     dense: true,
                     variant: StudioButtonVariant.secondary,
-                    tooltip: 'Overwrite "${activeLayout.name}" with current geometry',
+                    tooltip:
+                        'Overwrite "${activeLayout.name}" with current geometry',
                     onPressed: onUpdateActiveTemplate,
                   ),
                 StudioButton(
@@ -110,7 +111,8 @@ class LayoutTemplateShelf extends StatelessWidget {
                   icon: Icons.bookmark_add_outlined,
                   dense: true,
                   variant: StudioButtonVariant.primary,
-                  tooltip: 'Save the current layout as a reusable named template',
+                  tooltip:
+                      'Save the current layout as a reusable named template',
                   onPressed: () => _promptSaveAsTemplate(context),
                 ),
               ],
@@ -135,9 +137,8 @@ class LayoutTemplateShelf extends StatelessWidget {
                   isSelected: activeLayout.id == preset.id,
                   assignedSongs: songAssignedId == preset.id,
                   assignedBible: bibleAssignedId == preset.id,
-                  onSelect: () => onSelectTemplate(
-                    preset.copyWith(isLowerThird: overlay),
-                  ),
+                  onSelect: () =>
+                      onSelectTemplate(preset.copyWith(isLowerThird: overlay)),
                 ),
             ],
           ),
@@ -155,9 +156,8 @@ class LayoutTemplateShelf extends StatelessWidget {
               padding: const EdgeInsets.all(StudioSpacing.sm),
               child: Text(
                 'No custom templates saved yet. Adjust any region and click Save as Template.',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: palette.textMuted,
-                ),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: palette.textMuted),
               ),
             )
           else
@@ -367,9 +367,8 @@ class ContentLayoutAssignmentPanel extends StatelessWidget {
           const SizedBox(height: StudioSpacing.sm),
           Text(
             'Slide Decks use their own per-slide layouts defined in Slide Studio.',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: palette.textMuted),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: palette.textMuted),
           ),
         ],
       ),
@@ -423,10 +422,7 @@ class _SaveLayoutTemplateDialog extends StatefulWidget {
 
   final String initialName;
 
-  static Future<String?> show(
-    BuildContext context, {
-    String initialName = '',
-  }) {
+  static Future<String?> show(BuildContext context, {String initialName = ''}) {
     return showDialog<String>(
       context: context,
       builder: (_) => _SaveLayoutTemplateDialog(initialName: initialName),
@@ -469,7 +465,7 @@ class _SaveLayoutTemplateDialogState extends State<_SaveLayoutTemplateDialog> {
     return StudioDialogFrame(
       title: 'Save Layout Template',
       maxWidth: 440,
-      maxHeight: 250,
+      maxHeight: 320,
       footer: Row(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
@@ -491,9 +487,8 @@ class _SaveLayoutTemplateDialogState extends State<_SaveLayoutTemplateDialog> {
         children: [
           Text(
             'Name this layout so you can reuse it or assign it to Songs or Bible slides.',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: palette.textSecondary),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: palette.textSecondary),
           ),
           const SizedBox(height: StudioSpacing.sm),
           TextField(
@@ -514,9 +509,8 @@ class _SaveLayoutTemplateDialogState extends State<_SaveLayoutTemplateDialog> {
               liveRegion: true,
               child: Text(
                 _error!,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: palette.emergencyRed),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: palette.emergencyRed),
               ),
             ),
           ],
@@ -577,16 +571,14 @@ class _FloatingLayoutTemplatesDrawerState
       curve: Curves.easeOut,
       reverseCurve: Curves.easeIn,
     );
-    _panelSlide = Tween<Offset>(
-      begin: const Offset(-0.14, 0),
-      end: Offset.zero,
-    ).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeInCubic,
-      ),
-    );
+    _panelSlide = Tween<Offset>(begin: const Offset(-0.14, 0), end: Offset.zero)
+        .animate(
+          CurvedAnimation(
+            parent: _controller,
+            curve: Curves.easeOutCubic,
+            reverseCurve: Curves.easeInCubic,
+          ),
+        );
     _panelScale = Tween<double>(begin: 0.965, end: 1.0).animate(
       CurvedAnimation(
         parent: _controller,
@@ -672,9 +664,7 @@ class _FloatingLayoutTemplatesDrawerState
                                 sigmaY: blurSigma,
                               ),
                               child: ColoredBox(
-                                color: Colors.black.withValues(
-                                  alpha: 0.42 * t,
-                                ),
+                                color: Colors.black.withValues(alpha: 0.42 * t),
                               ),
                             ),
                           ),

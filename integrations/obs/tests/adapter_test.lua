@@ -89,6 +89,7 @@ obslua = {
     end,
     obs_properties_create = function() return {lists = {}} end,
     obs_properties_add_path = function() end,
+    obs_properties_add_text = function() end,
     obs_properties_add_int = function() end,
     obs_properties_add_list = function(props, name)
         local list = {}
@@ -196,3 +197,72 @@ assert(not active_timer and opens == closes and source_refs == 0 and settings_re
     and properties_refs == 0 and enum_refs == 0)
 io.open = open
 print("OBS adapter checks passed")
+
+-- An HTTP request can remain pending across ticks. Completed responses alone
+-- update OBS and trigger the selected outage policy.
+settings.header, settings.body, settings.footer = "header", "pango", "footer"
+sources.pango.markup = true
+current_bytes = '<type>lyrics</type>\n<header>A &amp; B</header>\n<body><span weight="bold">Live &lt;3</span></body>\n<footer></footer>\n'
+io.open = function()
+    return {read = function() return current_bytes end, close = function() end}
+end
+script_update(settings)
+active_timer()
+assert(sources.pango.text == '<span weight="bold">Live &lt;3</span>', "Pango source must receive validated markup")
+assert(sources.header.text == "A & B", "standard text source must receive plain text")
+sources.pango.markup = false
+active_timer()
+assert(sources.pango.text == "Live <3", "markup-disabled source must receive plain text")
+script_unload()
+io.open = open
+
+local original_dofile = dofile
+local response_code, response_body, response_error, closed
+dofile = function(name)
+    assert(name == root .. "zestage_http.lua")
+    return {open = function(url)
+        assert(url == "http://192.0.2.10:7777/overlay.md")
+        return {
+            poll = function() return response_code, response_body, response_error end,
+            close = function() closed = (closed or 0) + 1 end,
+        }
+    end}
+end
+local http_settings = {
+    input = "http", url = "http://192.0.2.10:7777/overlay.md",
+    interval = 250, body = "body",
+}
+sources.body.text = "preset"
+script_update(http_settings)
+active_timer()
+assert(sources.body.text == "preset", "pending requests should leave text in place")
+response_code = 200
+response_body = '<type>lyrics</type>\n<header></header>\n<body><span style="italic">Live</span></body>\n<footer></footer>\n'
+active_timer()
+assert(sources.body.text == "Live", "HTTP Markdown should update the mapped source")
+response_code, response_error = 0, "Transport timed out"
+active_timer()
+assert(sources.body.text == "Live", "hold is the default on failure")
+http_settings.on_disconnect = "clear"
+script_update(http_settings)
+assert(closed == 1, "settings update closes the old HTTP client")
+active_timer()
+assert(sources.body.text == "", "clear removes stale text on failure")
+response_code, response_error = 200, nil
+active_timer()
+assert(sources.body.text == "Live", "recovery redraws an unchanged snapshot")
+response_code = 204
+active_timer()
+assert(sources.body.text == "", "a reachable feed with no snapshot is empty")
+response_code = 200
+response_body = "<type>lyrics</type>\n<header></header>\n<body></body>\n<footer></footer>\n"
+active_timer()
+assert(sources.body.text == "", "an intentionally empty snapshot clears text")
+response_code = 503
+active_timer()
+assert(sources.body.text == "", "disabled HTTP feed is unavailable")
+script_unload()
+assert(closed == 2 and not active_timer, "unload closes the client and stops polling")
+dofile = original_dofile
+assert(source_refs == 0 and settings_refs == 0)
+print("HTTP adapter pending, drop policies, recovery, and cleanup passed")

@@ -55,7 +55,10 @@ void main() {
       final resStage = await reqStage.close();
       expect(resStage.statusCode, equals(HttpStatus.ok));
       final bodyStage = await utf8.decodeStream(resStage);
-      expect(bodyStage, contains('CONFIDENCE DISPLAY'));
+      expect(
+        bodyStage,
+        contains('<title>Zestage Stage Confidence Display</title>'),
+      );
 
       // 4. Status API (/api/status)
       final reqStatus = await client.getUrl(

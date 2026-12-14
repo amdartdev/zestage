@@ -158,16 +158,20 @@ class BroadcastHub extends ChangeNotifier {
     if (markdownOutput.configure(path)) _publishMarkdown();
   }
 
+  void configureMarkdownHttp(bool enabled) {
+    if (_server.configureMarkdown(enabled) && enabled) _publishMarkdown();
+  }
+
   void _publishMarkdown() {
-    if (!markdownOutput.isEnabled) return;
-    markdownOutput.publish(
-      markdownOverlay(
-        projectedSlide,
-        projectedBroadcastLayout,
-        displayState,
-        fromDeck: _frozenSnapshot?.fromDeck ?? _liveFromDeck,
-      ),
+    if (!markdownOutput.isEnabled && !_server.isMarkdownEnabled) return;
+    final snapshot = markdownOverlay(
+      projectedSlide,
+      projectedBroadcastLayout,
+      displayState,
+      fromDeck: _frozenSnapshot?.fromDeck ?? _liveFromDeck,
     );
+    markdownOutput.publish(snapshot);
+    _server.publishMarkdown(snapshot);
   }
 
   BroadcastHub({
@@ -435,6 +439,7 @@ class BroadcastHub extends ChangeNotifier {
       setHighlightColorArgb: annotation.customHighlightColorArgb,
     );
     _liveSlide = _liveSlide.copyWith(annotations: updated);
+    _publishMarkdown();
     if (_server.isRunning && _frozenSnapshot == null) {
       _server.broadcastAnnotationDelta(updated, displayState);
     }
@@ -467,6 +472,7 @@ class BroadcastHub extends ChangeNotifier {
     }).toList();
 
     _liveSlide = _liveSlide.copyWith(annotations: updated);
+    _publishMarkdown();
     if (_server.isRunning && _frozenSnapshot == null) {
       _server.broadcastAnnotationDelta(updated, displayState);
     }
@@ -477,6 +483,7 @@ class BroadcastHub extends ChangeNotifier {
     _liveSlide = _liveSlide.copyWith(
       annotations: List.unmodifiable(annotations),
     );
+    _publishMarkdown();
     if (_server.isRunning) {
       if (_frozenSnapshot == null) {
         _server.broadcastAnnotationDelta(annotations, displayState);
@@ -490,6 +497,7 @@ class BroadcastHub extends ChangeNotifier {
   void clearAnnotations() {
     if (_liveSlide.annotations.isEmpty) return;
     _liveSlide = _liveSlide.copyWith(annotations: const []);
+    _publishMarkdown();
     if (_server.isRunning && _frozenSnapshot == null) {
       _server.broadcastAnnotationDelta(const [], displayState);
     }

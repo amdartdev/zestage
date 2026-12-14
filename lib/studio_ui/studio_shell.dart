@@ -24,6 +24,7 @@ import '../broadcast/projector_output_window.dart';
 import '../core/shortcuts/shortcut_binding.dart';
 import '../core/shortcuts/shortcut_controller.dart';
 import '../core/shortcuts/studio_action.dart';
+import '../core/shortcuts/windows_global_hotkeys.dart';
 import '../core/theme/studio_theme.dart';
 import '../data/database/app_database.dart';
 import '../data/database/bible_service.dart';
@@ -118,6 +119,7 @@ class _StudioShellState extends State<StudioShell> {
 
   // Shortcuts & Action Controller (Milestone 11)
   late final ShortcutController _shortcutController;
+  WindowsGlobalHotkeys? _windowsGlobalHotkeys;
 
   // Active Presentation state
   int _activeItemIndex = -1;
@@ -179,6 +181,12 @@ class _StudioShellState extends State<StudioShell> {
     _shortcutController = ShortcutController(
       initialRawJson: _settingsController.settings.customShortcutsJson,
     );
+    if (WindowsGlobalHotkeys.isSupported) {
+      _windowsGlobalHotkeys = WindowsGlobalHotkeys(
+        _shortcutController,
+        _handleBackgroundShortcut,
+      );
+    }
 
     // Startup Session Restoration: Restore last active service plan if autosave enabled
     if (widget.playlist == null &&
@@ -595,6 +603,7 @@ class _StudioShellState extends State<StudioShell> {
 
   void _syncMarkdownOutput() {
     final settings = _settingsController.settings;
+    widget.hub.configureMarkdownHttp(settings.markdownHttpEnabled);
     widget.hub.configureMarkdownOutput(
       settings.markdownOutputEnabled
           ? _settingsController.markdownOutputDestination
@@ -711,6 +720,7 @@ class _StudioShellState extends State<StudioShell> {
     _shellFocusNode.dispose();
     _shellFocusScopeNode.dispose();
     _searchController.dispose();
+    _windowsGlobalHotkeys?.dispose();
     _shortcutController.dispose();
     _formattingController.dispose();
     super.dispose();
@@ -1014,6 +1024,17 @@ class _StudioShellState extends State<StudioShell> {
     widget.hub.toggleSpotlightOnActiveAnnotations();
     final updatedAnnotations = widget.hub.liveSlide.annotations;
     _handleAnnotationsUpdated(updatedAnnotations);
+  }
+
+  void _handleBackgroundShortcut(StudioAction action) {
+    if (!mounted ||
+        _recordingSettingsShortcut ||
+        _quickJumpOpen ||
+        _cheatsheetOpen ||
+        ModalRoute.of(context)?.isCurrent == false) {
+      return;
+    }
+    _handleStudioAction(StudioActionIntent(action));
   }
 
   void _handleStudioAction(StudioActionIntent intent) {

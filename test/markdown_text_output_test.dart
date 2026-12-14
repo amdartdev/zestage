@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +7,7 @@ import 'package:zestage/broadcast/broadcast_hub.dart';
 import 'package:zestage/broadcast/markdown_text_output.dart';
 import 'package:zestage/domain/models/output_layout_config.dart';
 import 'package:zestage/domain/models/projection_slide.dart';
+import 'package:zestage/domain/models/verse_annotation.dart';
 import 'package:zestage/settings/services/settings_controller.dart';
 
 const _bible = ProjectionSlide(
@@ -37,6 +39,80 @@ const _lyrics =
     '<footer></footer>\n';
 
 void main() {
+  test('serves the opt-in Markdown feed independently of the file', () async {
+    final hub = BroadcastHub(
+      initialSlide: const ProjectionSlide(
+        id: 'intro',
+        category: SlideCategory.announcement,
+        header: 'Intro',
+        body: '',
+        footer: '',
+      ),
+    );
+    final client = HttpClient();
+    addTearDown(() async {
+      client.close(force: true);
+      await hub.stopServer();
+      hub.dispose();
+    });
+    expect(await hub.startServer(port: 0), isTrue);
+    final url = Uri.parse('http://127.0.0.1:${hub.serverPort}/overlay.md');
+
+    Future<(int, String)> readFeed() async {
+      final response = await (await client.getUrl(url)).close();
+      expect(
+        response.headers.value(HttpHeaders.cacheControlHeader),
+        'no-store',
+      );
+      if (response.statusCode == HttpStatus.ok) {
+        expect(response.headers.contentType?.mimeType, 'text/markdown');
+        expect(response.headers.contentType?.charset, 'utf-8');
+      }
+      return (
+        response.statusCode,
+        await response.transform(utf8.decoder).join(),
+      );
+    }
+
+    expect(await readFeed(), (503, ''));
+    hub.configureMarkdownHttp(true);
+    expect(await readFeed(), (204, ''));
+    expect(hub.markdownOutput.isEnabled, isFalse);
+
+    const cue = ProjectionSlide(
+      id: 'live',
+      header: 'John 1:1',
+      body: 'Word & light',
+      footer: '',
+      category: SlideCategory.bible,
+    );
+    hub.projectSlide(cue);
+    final (status, snapshot) = await readFeed();
+    expect(status, 200);
+    expect(snapshot, contains('<body>Word &amp; light</body>'));
+    hub.replaceLiveAnnotations([
+      VerseAnnotation(
+        id: 'http-bold',
+        startOffset: 0,
+        endOffset: 4,
+        types: {EmphasisType.bold},
+        createdAt: DateTime(2026),
+      ),
+    ]);
+    final decorated = await readFeed();
+    expect(decorated.$2, contains('<span weight="bold">Word</span>'));
+    hub.setDisplayState(ScreenDisplayState.frozen);
+    hub.projectSlide(cue.copyWith(body: 'Next verse'));
+    expect(await readFeed(), decorated);
+    hub.setDisplayState(ScreenDisplayState.textCleared);
+    expect((await readFeed()).$2, contains('<body></body>'));
+
+    hub.configureMarkdownHttp(false);
+    expect(await readFeed(), (503, ''));
+    hub.configureMarkdownHttp(true);
+    expect((await readFeed()).$2, contains('<body></body>'));
+  });
+
   late Directory temp;
   late File target;
   late BroadcastHub hub;
@@ -213,17 +289,76 @@ void main() {
     expect(reads, greaterThan(1));
   });
 
+  test(
+    'writes decorations on live annotation changes and respects Freeze',
+    () async {
+      hub.projectSlide(_song.copyWith(body: '[G]Amazing & <grace>'));
+      hub.configureMarkdownOutput(target.path);
+      expect(
+        await readSnapshot(),
+        contains('<body>Amazing &amp; &lt;grace&gt;</body>'),
+      );
+
+      hub.addOrUpdateAnnotation(
+        VerseAnnotation(
+          id: 'format',
+          startOffset: 0,
+          endOffset: 9,
+          types: {
+            EmphasisType.markerHighlight,
+            EmphasisType.textColor,
+            EmphasisType.bold,
+            EmphasisType.italic,
+            EmphasisType.underline,
+            EmphasisType.strikethrough,
+          },
+          customHighlightColorArgb: 0x80ffcc00,
+          customTextColorArgb: 0xff123456,
+          createdAt: DateTime(2026),
+        ),
+      );
+      expect(
+        await readSnapshot(),
+        contains(
+          '<span background="#ffcc0080" foreground="#123456" weight="bold" '
+          'style="italic" underline="single" strikethrough="true">Amazing &amp;</span>',
+        ),
+      );
+
+      hub.toggleSpotlightOnActiveAnnotations();
+      final frozenSnapshot = await readSnapshot();
+      expect(
+        frozenSnapshot,
+        contains('<span alpha="35%"> &lt;grace&gt;</span>'),
+      );
+      hub.setDisplayState(ScreenDisplayState.frozen);
+      hub.clearAnnotations();
+      expect(await readSnapshot(), frozenSnapshot);
+      hub.setDisplayState(ScreenDisplayState.displayed);
+      expect(
+        await readSnapshot(),
+        contains('<body>Amazing &amp; &lt;grace&gt;</body>'),
+      );
+    },
+  );
+
   test('settings default off and reload path and enabled state', () async {
     final settings = SettingsController();
     await settings.initialize(customDirectory: temp);
     expect(settings.settings.markdownOutputEnabled, isFalse);
     await settings.setMarkdownOutput(enabled: true);
     expect(settings.settings.markdownOutputEnabled, isFalse);
+    expect(settings.settings.markdownHttpEnabled, isFalse);
+    await settings.updateSettings(
+      settings.settings.copyWith(markdownHttpEnabled: true),
+    );
+    expect(settings.settings.markdownOutputEnabled, isFalse);
     await settings.setMarkdownOutput(path: target.path, enabled: true);
     final restarted = SettingsController();
     await restarted.initialize(customDirectory: temp);
     expect(restarted.settings.markdownOutputPath, target.path);
     expect(restarted.settings.markdownOutputEnabled, isTrue);
+    expect(restarted.settings.markdownHttpEnabled, isTrue);
     settings.dispose();
     restarted.dispose();
   });

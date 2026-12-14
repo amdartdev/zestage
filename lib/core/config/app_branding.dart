@@ -30,5 +30,5 @@ abstract final class AppBranding {
   static const String databaseFileName = 'zestage_library.db';
 
   /// Semantic version string.
-  static const String version = '1.0.0-beta.1';
+  static const String version = '1.0.0-rc.1';
 }

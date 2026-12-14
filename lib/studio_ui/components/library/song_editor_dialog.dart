@@ -467,7 +467,7 @@ class _SongEditorDialogState extends State<SongEditorDialog> {
                 ),
               ),
               SizedBox(
-                width: 108,
+                width: 136,
                 child: StudioDropdown<String>(
                   value: _musicalKey,
                   items: [

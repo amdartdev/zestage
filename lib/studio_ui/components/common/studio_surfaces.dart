@@ -110,47 +110,74 @@ class StudioSectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.studioPalette;
-    return Row(
-      children: [
-        Expanded(
-          child: Row(
-            children: [
-              Flexible(
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
+    Widget buildTitleCluster({required bool bounded}) {
+      return Row(
+        mainAxisSize: bounded ? MainAxisSize.min : MainAxisSize.max,
+        children: [
+          Flexible(
+            child: Semantics(
+              header: true,
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+          ),
+          if (badge != null) ...[
+            const SizedBox(width: StudioSpacing.sm),
+            badge!,
+          ],
+          if (subtitle != null) ...[
+            const SizedBox(width: StudioSpacing.sm),
+            Flexible(
+              child: Text(
+                subtitle!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: StudioTypography.telemetry.copyWith(
+                  color: palette.textMuted,
                 ),
               ),
-              if (badge != null) ...[
-                const SizedBox(width: StudioSpacing.sm),
-                badge!,
-              ],
-              if (subtitle != null) ...[
-                const SizedBox(width: StudioSpacing.sm),
-                Flexible(
-                  child: Text(
-                    subtitle!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: StudioTypography.telemetry.copyWith(
-                      color: palette.textMuted,
-                    ),
-                  ),
-                ),
-              ],
+            ),
+          ],
+        ],
+      );
+    }
+
+    if (trailing == null) {
+      return buildTitleCluster(bounded: false);
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (!constraints.hasBoundedWidth) {
+          return Row(
+            children: [
+              Expanded(child: buildTitleCluster(bounded: false)),
+              const SizedBox(width: StudioSpacing.sm),
+              trailing!,
+            ],
+          );
+        }
+        return SizedBox(
+          width: constraints.maxWidth,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: StudioSpacing.sm,
+            runSpacing: StudioSpacing.xs,
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+                child: buildTitleCluster(bounded: true),
+              ),
+              trailing!,
             ],
           ),
-        ),
-        if (trailing != null) ...[
-          const SizedBox(width: StudioSpacing.sm),
-          trailing!,
-        ],
-      ],
+        );
+      },
     );
   }
 }

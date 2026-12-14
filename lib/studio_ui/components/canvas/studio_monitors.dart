@@ -630,14 +630,15 @@ class _StageMonitorWorkspaceState extends State<StageMonitorWorkspace> {
                   children: [
                     _StageCard(
                       title: 'Private Speaker Notes',
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
+                      trailing: Wrap(
+                        spacing: StudioSpacing.xs,
+                        runSpacing: StudioSpacing.xs,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           const StudioStatusBadge(
                             label: 'STAGE ONLY',
                             status: StudioBadgeStatus.ok,
                           ),
-                          const SizedBox(width: StudioSpacing.xs),
                           StudioButton(
                             label: _editingNotes ? 'Save' : 'Edit Live',
                             dense: true,
@@ -791,7 +792,7 @@ class _StageMonitorWorkspaceState extends State<StageMonitorWorkspace> {
                     ),
                   ],
                 );
-                if (constraints.maxWidth < 630) {
+                if (constraints.maxWidth < 780) {
                   return Column(children: [current, notes]);
                 }
                 return Row(
@@ -832,13 +833,25 @@ class _StageCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(title, style: Theme.of(context).textTheme.titleMedium),
-              ),
-              ?trailing,
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              if (trailing == null) {
+                return Text(title, style: Theme.of(context).textTheme.titleMedium);
+              }
+              return SizedBox(
+                width: constraints.maxWidth,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: StudioSpacing.sm,
+                  runSpacing: StudioSpacing.xs,
+                  children: [
+                    Text(title, style: Theme.of(context).textTheme.titleMedium),
+                    trailing!,
+                  ],
+                ),
+              );
+            },
           ),
           const SizedBox(height: StudioSpacing.sm),
           child,
