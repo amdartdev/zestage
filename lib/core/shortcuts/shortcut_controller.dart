@@ -98,6 +98,15 @@ class FocusSafeStudioAction extends Action<StudioActionIntent> {
 /// conflict detection, and Shortcuts mapping.
 class ShortcutController extends ChangeNotifier {
   final Map<StudioAction, List<ShortcutBinding>> _bindings = {};
+  final windowsHotkeyErrors = ValueNotifier<Map<StudioAction, String>>(
+    const {},
+  );
+
+  @override
+  void dispose() {
+    windowsHotkeyErrors.dispose();
+    super.dispose();
+  }
 
   static final Map<StudioAction, List<ShortcutBinding>> defaultBindings = {
     // Navigation
@@ -234,19 +243,18 @@ class ShortcutController extends ChangeNotifier {
 
   /// Adds a new binding to [action] if not already present.
   void addBinding(StudioAction action, ShortcutBinding binding) {
-    final current = _bindings.putIfAbsent(action, () => []);
-    if (!current.contains(binding)) {
-      current.add(binding);
-      notifyListeners();
+    final current = _bindings[action] ?? const [];
+    final key = binding.withBackgroundEnabled(false);
+    if (!current.any((existing) => existing.withBackgroundEnabled(false) == key)) {
+      setBindings(action, [...current, binding]);
     }
   }
 
   /// Removes a binding from [action].
   void removeBinding(StudioAction action, ShortcutBinding binding) {
     final current = _bindings[action];
-    if (current != null && current.remove(binding)) {
-      notifyListeners();
-    }
+    if (current == null || !current.contains(binding)) return;
+    setBindings(action, current.where((item) => item != binding).toList());
   }
 
   /// Explicitly unassigns all bindings from [action].
@@ -260,44 +268,56 @@ class ShortcutController extends ChangeNotifier {
 
   /// Atomically removes any colliding keystrokes from other actions and assigns
   /// [binding] to [target]. When [replaceExisting] is true, [binding] becomes
-  /// the sole binding; otherwise it becomes the primary binding while keeping
-  /// non-duplicate secondary bindings.
+  /// the sole binding. Otherwise it is appended after the existing shortcuts.
   void reassignBinding(
     StudioAction target,
     ShortcutBinding binding, {
     bool replaceExisting = true,
   }) {
-    for (final entry in _bindings.entries) {
-      if (entry.key == target) continue;
-      entry.value.removeWhere(binding.hasSameKeystroke);
+    for (final owner in findAllConflicts(binding, excludingAction: target)) {
+      _bindings[owner] = _bindings[owner]!
+          .where((other) => !binding.hasSameKeystroke(other))
+          .toList();
     }
+    final localBinding = binding.withBackgroundEnabled(false);
     if (replaceExisting) {
-      _bindings[target] = [binding];
+      _bindings[target] = [localBinding];
     } else {
       final existing = _bindings[target] ?? const <ShortcutBinding>[];
-      _bindings[target] = [
-        binding,
-        ...existing.skip(1).where((other) => !binding.hasSameKeystroke(other)),
-      ];
+      if (!existing.any(binding.hasSameKeystroke)) {
+        _bindings[target] = [...existing, localBinding];
+      }
     }
     notifyListeners();
   }
 
-  /// Swaps the primary bindings between two actions.
-  void swapBindings(StudioAction a, StudioAction b) {
+  /// Swaps [a]'s primary with [b]'s primary or the binding that conflicted.
+  void swapBindings(
+    StudioAction a,
+    StudioAction b, {
+    ShortcutBinding? conflictingBinding,
+  }) {
     if (a == b) return;
     final listA = List<ShortcutBinding>.from(_bindings[a] ?? const []);
     final listB = List<ShortcutBinding>.from(_bindings[b] ?? const []);
+    final indexB = conflictingBinding == null
+        ? (listB.isEmpty ? -1 : 0)
+        : listB.indexWhere(conflictingBinding.hasSameKeystroke);
+    if (conflictingBinding != null && indexB < 0) return;
     final primaryA = listA.isNotEmpty ? listA.removeAt(0) : null;
-    final primaryB = listB.isNotEmpty ? listB.removeAt(0) : null;
+    final primaryB = indexB >= 0 ? listB.removeAt(indexB) : null;
 
     if (primaryB != null) {
       listA.removeWhere(primaryB.hasSameKeystroke);
-      listA.insert(0, primaryB);
+      listA.insert(0, primaryB.withBackgroundEnabled(false));
     }
     if (primaryA != null) {
+      final precedingKeys = listB.take(indexB < 0 ? 0 : indexB);
+      final insertionIndex = precedingKeys
+          .where((item) => !primaryA.hasSameKeystroke(item))
+          .length;
       listB.removeWhere(primaryA.hasSameKeystroke);
-      listB.insert(0, primaryA);
+      listB.insert(insertionIndex, primaryA.withBackgroundEnabled(false));
     }
 
     _bindings[a] = listA;
