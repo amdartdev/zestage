@@ -1,39 +1,82 @@
 # Zestage
 
-> **Zestage** is an ultra-lightweight, hardware-accelerated, cross-platform worship and live presentation studio built purely in **Flutter & Dart** for **Windows, Linux, and macOS** (with built-in Web/OBS and Tablet stage outputs).
+**Lightweight, cross-platform worship and live presentation studio — built in Flutter & Dart for Windows, Linux, and macOS.**
 
-## Deckboard and OBS on the same Windows PC
-
-In **Settings → Shortcuts**, configure a shortcut and check it in the action's globe menu. Set the Deckboard button to the same **Keypress**. On the same PC in Deckboard desktop Touch Mode, use **Multi Actions** with one **Keypress** step instead.
-
-Background shortcuts start off for every binding. Any enabled key can be reserved while Zestage is in the background, including ordinary typing keys. If Windows or another app reserves a combination, Zestage shows a registration message. When an alternate conflicts, **Reassign** moves that combination and keeps your primary and other alternates.
-
-## Markdown text output
-
-Use **Settings → Broadcast → Markdown text output** to export the live Bible or song overlay to a tagged `.md` file. See the [Markdown text output guide](./docs/MARKDOWN_TEXT_OUTPUT.md) for operator setup, OBS integration, and the file format.
-
-## Songbook Catalog & Custom Feeds
-
-Use **Songs → Catalog** to install public-domain starter hymnals offline, subscribe to custom church/denomination `manifest.json` feeds, or publish your own `.zsongs` feed bundle. See the [Songbook Catalog & Custom Feeds guide](./docs/SONGBOOK_CATALOG_AND_FEEDS.md) for schemas, hosting instructions, and developer APIs.
+Zestage is designed for church media booths, worship teams, and live speakers running on anything from a modern production rig to an older 4 GB sanctuary laptop. It combines instant offline Bible and songbook search, live interactive scripture highlighting, a built-in Slide & Sermon Notes Studio, multi-monitor projection, OBS/NDI broadcast outputs, and a Stage Confidence Monitor in a sub-15 MB Windows package.
 
 ---
 
-## Documentation Index
+## Highlights
 
-All architectural specifications and engineering guides for the project are organized below:
+- **Instant Offline Bible & Songbook Search** — Shorthand scripture lookup (`jn 3 16`, `1 cor 13:4-7`), 114+ Bible catalog translations across 40 locales, and sub-2 ms full-text lyric search powered by SQLite FTS5.
+- **Live Interactive Scripture Emphasis** — Select any word or phrase on a live Bible slide to apply rounded marker highlights, color emphasis, bold/italic, or Pastor Spotlight dimming in real time.
+- **Universal Songbook Importer & Catalog** — Import ChordPro (`.cho`/`.pro`), OpenLyrics (`.xml`), SongSelect/Text (`.txt`/`.usr`), OpenLP (`.sqlite`), `.zip`, `.zsongs`, and legacy `.vpc` archives, or install starter hymnals and custom church feeds from **Songs → Catalog**.
+- **Built-In Slide & Sermon Notes Studio** — Paste sermon outlines with Smart Paste, auto-expand inline `/verse` references, step through progressive bullet reveals, and share portable `.zdeck` bundles.
+- **Broadcast-Ready Outputs** — Multi-monitor borderless projector output, OBS Browser Source (`/overlay`), tagged Markdown file/HTTP feed (`zestage_markdown.lua`), native NDI RGBA+Alpha streaming, and GPU fragment shader backgrounds.
+- **Stage Confidence Monitor** — Browser/tablet stage display (`/stage?mode=pulpit|musician|timer`) with private speaker notes, countdown/stopwatch/count-to-time timers, and booth alerts.
+- **Customizable & Global Shortcuts** — Rebindable studio shortcuts plus optional Windows background hotkeys for Stream Deck and Deckboard workflows.
 
-### Engineering Specifications (`docs/`)
-1. **[01 — Product Vision & Requirements](./docs/01_PRODUCT_VISION_AND_REQUIREMENTS.md)**
-   * Performance targets (`~25–30 MB` installer, `<150 MB` RAM, `<2ms` search, low-end 4GB PC guarantee) and the 5 core functional pillars.
-2. **[02 — System Architecture & Technology Stack](./docs/02_SYSTEM_ARCHITECTURE_AND_STACK.md)**
-   * Pure Flutter + Dart package matrix, Multi-Window / Multi-Isolate Hub-and-Receiver architecture, repository directory structure, and "Potato PC" optimization rules.
-3. **[03 — Slide Rendering & Live Scripture Annotation Spec](./docs/03_SLIDE_RENDERING_AND_LIVE_ANNOTATION_SPEC.md)**
-   * `10000 × 10000` normalized virtual coordinates, `OutlinedText` binary-search auto-fit engine, inline `[Chord]` layout, and the **Live Interactive Bible Verse Selection & Formatting** system (rounded marker highlights, text color overrides, bold/italic, and Pastor Spotlight dimming).
-4. **[04 — Data Engine (SQLite FTS5) & Legacy `.vpc` Compatibility](./docs/04_DATA_ENGINE_AND_VPC_COMPATIBILITY.md)**
-   * Relational + FTS5 full-text search schema, smart scripture reference parser (`jn 3 16`), legacy `.vpc` ZIP/JSON importer, and dynamic 12-tone chord transposition.
-5. **[05 — Broadcast, Multi-Monitor, & Native NDI Specification](./docs/05_BROADCAST_MULTIMONITOR_AND_NDI_SPEC.md)**
-   * Cross-platform borderless projector window placement, `BroadcastHub` WebSocket/IPC protocol for OBS Browser Sources and Stage Views, and double-buffered `dart:ffi` NDI RGBA+Alpha streaming.
-6. **[06 — Implementation Roadmap & Milestones](./docs/06_IMPLEMENTATION_ROADMAP.md)**
-   * Step-by-step deliverables from **Milestone 1** (Core Studio Shell & Live Verse Highlighter) through **Milestone 6** (Cross-Platform Release Packaging).
-7. **[07 — Coding Conventions](./docs/CODING_CONVENTIONS.md)**
-   
+---
+
+## Quick Start (Windows)
+
+1. Download the latest **`ZestageSetup-*-x64.exe`** installer (or **`Zestage-*-windows-portable.zip`** for USB / portable use) from [GitHub Releases](https://github.com/amdartdev/zestage/releases).
+2. Launch **Zestage Studio** and connect your secondary projector or OBS output.
+3. Open **Library → Bibles** to install your preferred Bible translations and **Songs → Catalog** for public-domain starter hymnals.
+4. Click any verse, song stanza, or slide to preview, then take it **Live**.
+
+---
+
+## End-User Documentation (Jaspr Docs Site)
+
+Read the full operator manual online at **[amdartdev.github.io/zestage](https://amdartdev.github.io/zestage/)**, or preview it locally from [`website/`](./website) (built with [Jaspr](https://jaspr.site) + `jaspr_content` in pure Dart):
+
+```bash
+cd website
+dart pub get
+dart pub global run jaspr_cli:jaspr serve   # local preview
+dart pub global run jaspr_cli:jaspr build   # static HTML/CSS output for GitHub Pages
+```
+
+### Operator Guides Covered
+- **Getting Started:** Installation, portable mode, projector setup, and 5-minute Sunday quickstart
+- **Bibles & Live Emphasis:** Shorthand search, multi-verse batching, live highlights, and Pastor Spotlight
+- **Songs & Songbooks:** Importing songbooks, chord transposition, Songbook Catalog, and custom feeds
+- **Service Plans & Slide Studio:** Run-of-show management, `.zsp`/`.zdeck` bundles, Smart Paste, and progressive reveals
+- **Broadcast, OBS, NDI & Stage Monitor:** Multi-monitor layouts, OBS Browser Source & Lua Markdown reader, NDI, and `/stage` confidence views
+- **Shortcuts & Deckboard:** Studio keybindings and Windows background global hotkeys
+
+---
+
+## Building From Source
+
+### Prerequisites
+- Flutter SDK (Dart 3.13+)
+- Windows 10/11 with Visual Studio Build Tools (for Windows desktop builds)
+
+```bash
+flutter pub get
+flutter analyze
+flutter test
+flutter run -d windows
+```
+
+To build the Windows release installer and portable ZIP:
+
+```powershell
+.\packaging\windows\build_windows_release.ps1
+```
+
+---
+
+## Engineering & Integration Documentation (`docs/`)
+
+- [01 — Product Vision & Requirements](./docs/01_PRODUCT_VISION_AND_REQUIREMENTS.md)
+- [02 — System Architecture & Technology Stack](./docs/02_SYSTEM_ARCHITECTURE_AND_STACK.md)
+- [03 — Slide Rendering & Live Scripture Annotation Spec](./docs/03_SLIDE_RENDERING_AND_LIVE_ANNOTATION_SPEC.md)
+- [04 — Data Engine (SQLite FTS5) & Legacy `.vpc` Compatibility](./docs/04_DATA_ENGINE_AND_VPC_COMPATIBILITY.md)
+- [05 — Broadcast, Multi-Monitor, & Native NDI Specification](./docs/05_BROADCAST_MULTIMONITOR_AND_NDI_SPEC.md)
+- [06 — Implementation Roadmap & Milestones](./docs/06_IMPLEMENTATION_ROADMAP.md)
+- [Coding Conventions](./docs/CODING_CONVENTIONS.md)
+- [Markdown Text Output Guide](./docs/MARKDOWN_TEXT_OUTPUT.md) & [OBS Markdown Reader](./docs/OBS_MARKDOWN_READER.md)
+- [Songbook Catalog & Custom Feeds Spec](./docs/SONGBOOK_CATALOG_AND_FEEDS.md)
