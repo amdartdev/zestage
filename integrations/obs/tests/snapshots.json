@@ -1,0 +1,83 @@
+[
+  {
+    "name": "typed Bible with Unicode and escaped markup",
+    "input": "<type>bible</type>\n<header>Jean 3:16</header>\n<body>Dieu a aimé\n&amp; donné &lt;/body&gt; 🕊</body>\n<footer>LSG</footer>\n",
+    "expected": {"type": "bible", "header": "Jean 3:16", "body": "Dieu a aimé\n& donné </body> 🕊", "footer": "LSG"}
+  },
+  {
+    "name": "typed lyrics with CRLF separators, retained whitespace and single-pass decoding",
+    "input": "<type>lyrics</type>\r\n<header>  Hymn  </header>\r\n<body>&amp;lt; &amp;nbsp;\r\n  response  </body>\r\n<footer></footer>",
+    "expected": {"type": "lyrics", "header": "  Hymn  ", "body": "&lt; &nbsp;\r\n  response  ", "footer": ""}
+  },
+  {
+    "name": "typed clear",
+    "input": "<type>bible</type>\n<header></header>\n<body></body>\n<footer></footer>\n",
+    "expected": {"type": "bible", "header": "", "body": "", "footer": ""}
+  },
+  {
+    "name": "legacy snapshot",
+    "input": "<header>Hymn</header>\n<body>First line\nSecond line</body>\n<footer></footer>",
+    "expected": {"header": "Hymn", "body": "First line\nSecond line", "footer": ""}
+  },
+  {
+    "name": "unsupported type",
+    "input": "<type>deck</type>\n<header></header>\n<body></body>\n<footer></footer>\n",
+    "error": "invalid_type"
+  },
+  {
+    "name": "duplicate type",
+    "input": "<type>bible</type>\n<type>lyrics</type>\n<header></header>\n<body></body>\n<footer></footer>\n",
+    "error": "invalid_structure"
+  },
+  {
+    "name": "late type",
+    "input": "<header></header>\n<body></body>\n<footer></footer>\n<type>bible</type>\n",
+    "error": "invalid_structure"
+  },
+  {
+    "name": "wrong section order",
+    "input": "<body></body>\n<header></header>\n<footer></footer>\n",
+    "error": "invalid_structure"
+  },
+  {
+    "name": "truncated snapshot",
+    "input": "<header></header>\n<body></body>\n",
+    "error": "invalid_structure"
+  },
+  {
+    "name": "unescaped markup",
+    "input": "<header></header>\n<body><b>Lyric</b></body>\n<footer></footer>\n",
+    "error": "invalid_text"
+  },
+  {
+    "name": "unsupported entity",
+    "input": "<header></header>\n<body>&nbsp;</body>\n<footer></footer>\n",
+    "error": "invalid_text"
+  },
+  {
+    "name": "ill-formed UTF-8 byte sequence",
+    "input_hex": "ED A0 80",
+    "error": "invalid_utf8"
+  },
+  {
+    "name": "styled Pango body and plain fallback",
+    "input": "<type>lyrics</type>\n<header>Title</header>\n<body><span background=\"#ffee1180\" weight=\"bold\">A &amp; B</span> &lt;i&gt;<span style=\"italic\"> C</span></body>\n<footer></footer>\n",
+    "expected": {
+      "type": "lyrics",
+      "header": "Title",
+      "body": "A & B <i> C",
+      "footer": "",
+      "body_pango": "<span background=\"#ffee1180\" weight=\"bold\">A &amp; B</span> &lt;i&gt;<span style=\"italic\"> C</span>"
+    }
+  },
+  {
+    "name": "unknown Pango attribute",
+    "input": "<type>lyrics</type>\n<header>Title</header>\n<body><span font=\"Monospace\">bad</span></body>\n<footer></footer>\n",
+    "error": "invalid_text"
+  },
+  {
+    "name": "nested Pango span",
+    "input": "<type>lyrics</type>\n<header>Title</header>\n<body><span weight=\"bold\"><span style=\"italic\">nested</span></span></body>\n<footer></footer>\n",
+    "error": "invalid_text"
+  }
+]

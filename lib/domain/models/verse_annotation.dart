@@ -19,6 +19,9 @@ enum EmphasisType {
   /// Draws an accent underline beneath the selected text.
   underline,
 
+  /// Draws a strikethrough line across the selected text.
+  strikethrough,
+
   /// Pastor Spotlight mode: dims all UNSELECTED words in the verse to ~35%
   /// opacity so the congregation's eyes lock onto the selected phrase.
   spotlightDim,
@@ -52,6 +55,27 @@ class VerseAnnotation {
 
   Color? get effectiveTextColor =>
       customTextColorArgb != null ? Color(customTextColorArgb!) : null;
+
+  VerseAnnotation copyWith({
+    String? id,
+    int? startOffset,
+    int? endOffset,
+    Set<EmphasisType>? types,
+    int? customTextColorArgb,
+    int? customHighlightColorArgb,
+    DateTime? createdAt,
+  }) {
+    return VerseAnnotation(
+      id: id ?? this.id,
+      startOffset: startOffset ?? this.startOffset,
+      endOffset: endOffset ?? this.endOffset,
+      types: types ?? this.types,
+      customTextColorArgb: customTextColorArgb ?? this.customTextColorArgb,
+      customHighlightColorArgb:
+          customHighlightColorArgb ?? this.customHighlightColorArgb,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -96,6 +120,7 @@ class ResolvedTextSegment {
   final bool isBold;
   final bool isItalic;
   final bool isUnderlined;
+  final bool isStrikethrough;
   final bool isDimmedBySpotlight;
   final Color? foregroundColor;
   final Color? highlightColor;
@@ -108,6 +133,7 @@ class ResolvedTextSegment {
     this.isBold = false,
     this.isItalic = false,
     this.isUnderlined = false,
+    this.isStrikethrough = false,
     this.isDimmedBySpotlight = false,
     this.foregroundColor,
     this.highlightColor,
@@ -164,6 +190,7 @@ List<ResolvedTextSegment> sliceTextWithAnnotations(
       var isBold = false;
       var isItalic = false;
       var isUnderlined = false;
+      var isStrikethrough = false;
       Color? fgColor;
       Color? bgColor;
 
@@ -175,6 +202,7 @@ List<ResolvedTextSegment> sliceTextWithAnnotations(
         if (ann.types.contains(EmphasisType.bold)) isBold = true;
         if (ann.types.contains(EmphasisType.italic)) isItalic = true;
         if (ann.types.contains(EmphasisType.underline)) isUnderlined = true;
+        if (ann.types.contains(EmphasisType.strikethrough)) isStrikethrough = true;
         if (ann.types.contains(EmphasisType.textColor) &&
             ann.effectiveTextColor != null) {
           fgColor = ann.effectiveTextColor;
@@ -190,6 +218,7 @@ List<ResolvedTextSegment> sliceTextWithAnnotations(
           isBold: isBold,
           isItalic: isItalic,
           isUnderlined: isUnderlined,
+          isStrikethrough: isStrikethrough,
           isDimmedBySpotlight: false,
           foregroundColor: fgColor,
           highlightColor: bgColor,
@@ -200,3 +229,154 @@ List<ResolvedTextSegment> sliceTextWithAnnotations(
 
   return segments;
 }
+
+/// Threads formatting changes onto an existing list of [VerseAnnotation]s.
+/// Supports accumulating, toggling, and overriding emphasis types, custom text color,
+/// custom highlight color, or clearing formatting across [startOffset] to [endOffset].
+List<VerseAnnotation> threadFormattingOnRange({
+  required List<VerseAnnotation> annotations,
+  required int startOffset,
+  required int endOffset,
+  EmphasisType? toggleType,
+  Set<EmphasisType>? addTypes,
+  Set<EmphasisType>? removeTypes,
+  int? setTextColorArgb,
+  bool clearTextColor = false,
+  int? setHighlightColorArgb,
+  bool clearHighlightColor = false,
+  bool clearAll = false,
+}) {
+  if (startOffset >= endOffset) return List.from(annotations);
+
+  // 1. Identify existing annotations overlapping [startOffset, endOffset]
+  final overlapping = annotations
+      .where((a) =>
+          a.isValid && a.startOffset < endOffset && a.endOffset > startOffset)
+      .toList();
+
+  final currentTypes = <EmphasisType>{};
+  int? currentTextColor;
+  int? currentHighlightColor;
+
+  for (final a in overlapping) {
+    currentTypes.addAll(a.types);
+    if (a.customTextColorArgb != null) {
+      currentTextColor = a.customTextColorArgb;
+    }
+    if (a.customHighlightColorArgb != null) {
+      currentHighlightColor = a.customHighlightColorArgb;
+    }
+  }
+
+  // 2. Determine new styles for [startOffset, endOffset]
+  final newTypes = Set<EmphasisType>.from(currentTypes);
+  int? newTextColor = currentTextColor;
+  int? newHighlightColor = currentHighlightColor;
+
+  if (clearAll) {
+    newTypes.clear();
+    newTextColor = null;
+    newHighlightColor = null;
+  } else {
+    if (addTypes != null) {
+      newTypes.addAll(addTypes);
+    }
+
+    if (removeTypes != null) {
+      newTypes.removeAll(removeTypes);
+    }
+
+    if (toggleType != null) {
+      if (newTypes.contains(toggleType)) {
+        newTypes.remove(toggleType);
+      } else {
+        newTypes.add(toggleType);
+      }
+    }
+
+    if (setTextColorArgb != null) {
+      newTextColor = setTextColorArgb;
+      newTypes.add(EmphasisType.textColor);
+    } else if (clearTextColor) {
+      newTextColor = null;
+      newTypes.remove(EmphasisType.textColor);
+    }
+
+    if (setHighlightColorArgb != null) {
+      newHighlightColor = setHighlightColorArgb;
+      newTypes.add(EmphasisType.markerHighlight);
+    } else if (clearHighlightColor) {
+      newHighlightColor = null;
+      newTypes.remove(EmphasisType.markerHighlight);
+    }
+  }
+
+  // 3. Rebuild annotation list
+  final result = <VerseAnnotation>[];
+
+  for (final a in annotations) {
+    if (a.endOffset <= startOffset || a.startOffset >= endOffset) {
+      result.add(a);
+    } else {
+      if (a.startOffset < startOffset) {
+        result.add(a.copyWith(
+          id: '${a.id}_pre',
+          endOffset: startOffset,
+        ));
+      }
+      if (a.endOffset > endOffset) {
+        result.add(a.copyWith(
+          id: '${a.id}_post',
+          startOffset: endOffset,
+        ));
+      }
+    }
+  }
+
+  final hasContentFormatting = newTypes.isNotEmpty ||
+      newTextColor != null ||
+      newHighlightColor != null;
+
+  if (hasContentFormatting && !clearAll) {
+    result.add(VerseAnnotation(
+      id: 'ann_${DateTime.now().microsecondsSinceEpoch}',
+      startOffset: startOffset,
+      endOffset: endOffset,
+      types: newTypes,
+      customTextColorArgb: newTextColor,
+      customHighlightColorArgb: newHighlightColor,
+      createdAt: DateTime.now(),
+    ));
+  }
+
+  result.sort((a, b) => a.startOffset.compareTo(b.startOffset));
+  return _mergeAdjacentAnnotations(result);
+}
+
+List<VerseAnnotation> _mergeAdjacentAnnotations(List<VerseAnnotation> list) {
+  if (list.length <= 1) return list;
+  final merged = <VerseAnnotation>[list.first];
+
+  for (var i = 1; i < list.length; i++) {
+    final prev = merged.last;
+    final curr = list[i];
+
+    final sameTypes = prev.types.length == curr.types.length &&
+        prev.types.containsAll(curr.types);
+    final sameTextColor = prev.customTextColorArgb == curr.customTextColorArgb;
+    final sameHighlightColor =
+        prev.customHighlightColorArgb == curr.customHighlightColorArgb;
+
+    if (prev.endOffset == curr.startOffset &&
+        sameTypes &&
+        sameTextColor &&
+        sameHighlightColor) {
+      merged[merged.length - 1] = prev.copyWith(endOffset: curr.endOffset);
+    } else {
+      merged.add(curr);
+    }
+  }
+
+  return merged;
+}
+

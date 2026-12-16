@@ -9,7 +9,7 @@ abstract final class AppBranding {
   static const String displayName = 'Zestage';
 
   /// Subtitle / badge text in the studio header.
-  static const String codenameBadge = 'NEXT-GEN PRESENTATION ENGINE';
+  static const String codenameBadge = 'LIVE PRESENTATION STUDIO';
 
   /// Full window title for the main Operator Studio window.
   static String get studioWindowTitle => isPlaceholderName
@@ -17,7 +17,8 @@ abstract final class AppBranding {
       : '$displayName Studio';
 
   /// Full window title for the secondary Projector Output window.
-  static String get projectorWindowTitle => '$displayName — Live Projector Output';
+  static String get projectorWindowTitle =>
+      '$displayName - Live Projector Output';
 
   /// Default NDI broadcast source name visible on the local network (OBS / vMix).
   static const String ndiSourceName = 'Zestage (Live Output)';
@@ -29,6 +30,5 @@ abstract final class AppBranding {
   static const String databaseFileName = 'zestage_library.db';
 
   /// Semantic version string.
-  static const String version = '0.1.0-alpha';
+  static const String version = '1.0.0-rc.2';
 }
-

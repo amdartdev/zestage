@@ -1,0 +1,47 @@
+Zestage Software Evaluation & Commercial License
+Copyright (c) 2026 Zestage / amdartdev. All rights reserved.
+
+1. PERPETUAL EVALUATION GRANT (HONORWARE MODEL)
+   You are granted a free, non-exclusive, worldwide right to download, install,
+   and evaluate official Zestage builds for forty (40) days with all features
+   enabled and zero watermarks.
+
+   In keeping with our church-friendly perpetual evaluation philosophy, Zestage
+   will never lock out features, insert watermarks, or interrupt a live service
+   after the 40-day evaluation period expires. After 40 days, an unlicensed
+   installation displays a dismissible reminder once on startup.
+
+2. COMMERCIAL & ORGANIZATIONAL LICENSE
+   Churches, ministries, nonprofits, and organizations that continue to use
+   Zestage regularly after the 40-day evaluation period are expected to obtain
+   a one-time Zestage License Key corresponding to their deployment tier
+   (Church / Single Booth, Multi-Campus / Ministry, or Supporter).
+
+   Upon entering a valid offline-signed Zestage License Key in
+   Settings -> License & About, the startup reminder is permanently removed for
+   the licensed installation(s).
+
+3. SOURCE-AVAILABLE INSPECTION & PERSONAL BUILDS
+   The source code in this repository is made publicly available for
+   transparency, security auditing, bug reporting, pull requests, and personal
+   non-commercial experimentation.
+
+   Without prior written permission from the copyright holder, you may NOT:
+   (a) Distribute modified or unmodified binaries of Zestage as a competing
+       product or commercial service;
+   (b) Remove, bypass, or distribute builds with altered license verification
+       for third-party distribution; or
+   (c) Use the "Zestage" name, logo, or trademarks to endorse derivative works.
+
+4. CONTRIBUTIONS
+   By submitting a pull request or patch to this repository, you grant the
+   copyright holder a perpetual, worldwide, royalty-free, irrevocable license
+   to use, modify, and distribute your contribution under this License.
+
+5. NO WARRANTY
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER
+   LIABILITY ARISING FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR THE
+   USE OR OTHER DEALINGS IN THE SOFTWARE.

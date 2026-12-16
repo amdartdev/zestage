@@ -1,0 +1,41 @@
+app-id: com.zestage.studio
+runtime: org.freedesktop.Platform
+runtime-version: '23.08'
+sdk: org.freedesktop.Sdk
+command: zestage
+
+finish-args:
+  # Display & GPU acceleration
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # Audio & network broadcast (NDI / OBS overlay server)
+  - --share=network
+  - --share=ipc
+  - --socket=pulseaudio
+  # Storage access for importing .vpc files and media
+  - --filesystem=xdg-documents
+  - --filesystem=xdg-videos
+  - --filesystem=xdg-music
+
+modules:
+  - name: mpv
+    buildsystem: simple
+    build-commands:
+      - true
+
+  - name: zestage
+    buildsystem: simple
+    build-commands:
+      - install -D -m 755 vidpsalm /app/bin/zestage
+      - cp -r lib/ data/ /app/bin/
+      - install -D -m 644 zestage.desktop /app/share/applications/com.zestage.studio.desktop
+      - install -D -m 644 zestage.png /app/share/icons/hicolor/512x512/apps/com.zestage.studio.png
+    sources:
+      - type: dir
+        path: ../../build/linux/x64/release/bundle
+      - type: file
+        path: zestage.desktop
+      - type: file
+        path: ../../assets/icons/app_icon.png
+        dest-filename: zestage.png

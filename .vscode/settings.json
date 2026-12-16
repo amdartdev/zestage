@@ -1,1 +1,14 @@
-{}
+{
+    "dotrush.roslyn.projectOrSolutionFiles": [
+        "c:\\projects\\priv\\vidpsalm\\build\\windows\\x64\\plugins\\jni\\shared\\jni_library.slnx",
+        "c:\\projects\\priv\\vidpsalm\\build\\windows\\x64\\plugins\\jni\\jni.slnx",
+        "c:\\projects\\priv\\vidpsalm\\build\\windows\\x64\\runner\\runner.slnx",
+        "c:\\projects\\priv\\vidpsalm\\build\\windows\\x64\\zestage.slnx"
+    ],
+    "csharp-dev-tools.solutionViewer.selectedWorkspaceSolutions": [
+        "build/windows/x64/zestage.slnx",
+        "build/windows/x64/runner/runner.slnx",
+        "build/windows/x64/plugins/jni/jni.slnx",
+        "build/windows/x64/plugins/jni/shared/jni_library.slnx"
+    ]
+}

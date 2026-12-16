@@ -1,0 +1,292 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:zestage/core/licensing/license_controller.dart';
+import 'package:zestage/core/licensing/license_models.dart';
+import 'package:zestage/core/licensing/license_verifier.dart';
+import 'package:zestage/core/theme/studio_theme.dart';
+import 'package:zestage/studio_ui/components/licensing/evaluation_reminder_dialog.dart';
+import 'package:zestage/studio_ui/workspaces/settings_license.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('LicenseVerifier (Offline Ed25519)', () {
+    test('signs and verifies a valid license payload offline', () async {
+      final pair = await LicenseVerifier.generateKeyPair();
+      final payload = LicensePayload(
+        licenseId: 'ZST-2026-001',
+        licensee: 'Grace Community Church',
+        email: 'media@grace.org',
+        tier: LicenseTier.church,
+        issuedAt: DateTime.utc(2026, 12, 16, 10, 0),
+      );
+
+      final signedKey = await LicenseVerifier.signPayload(
+        payload: payload,
+        privateSeedBase64: pair.privateSeedBase64,
+      );
+      expect(signedKey.startsWith('ZESTAGE-LIC1.'), isTrue);
+
+      final verifier = LicenseVerifier(publicKeyBase64: pair.publicKeyBase64);
+      final result = await verifier.verifyKey(signedKey);
+
+      expect(result.success, isTrue);
+      expect(result.payload, isNotNull);
+      expect(result.payload!.licenseId, 'ZST-2026-001');
+      expect(result.payload!.licensee, 'Grace Community Church');
+      expect(result.payload!.email, 'media@grace.org');
+      expect(result.payload!.tier, LicenseTier.church);
+      expect(result.payload!.issuedAt, DateTime.utc(2026, 12, 16, 10, 0));
+
+      // Whitespace/newlines wrapped around a pasted key should still verify.
+      final wrapped =
+          '  ${signedKey.substring(0, 20)}\n${signedKey.substring(20)}  ';
+      final wrappedResult = await verifier.verifyKey(wrapped);
+      expect(wrappedResult.success, isTrue);
+    });
+
+    test('rejects tampered, wrong-key, empty, and malformed keys', () async {
+      final pairA = await LicenseVerifier.generateKeyPair();
+      final pairB = await LicenseVerifier.generateKeyPair();
+      final payload = LicensePayload(
+        licenseId: 'ZST-002',
+        licensee: 'New Hope Fellowship',
+        email: 'booth@newhope.org',
+        tier: LicenseTier.multiCampus,
+        issuedAt: DateTime.utc(2026, 12, 16),
+      );
+      final keyFromA = await LicenseVerifier.signPayload(
+        payload: payload,
+        privateSeedBase64: pairA.privateSeedBase64,
+      );
+
+      final verifierA = LicenseVerifier(publicKeyBase64: pairA.publicKeyBase64);
+      final verifierB = LicenseVerifier(publicKeyBase64: pairB.publicKeyBase64);
+
+      expect((await verifierA.verifyKey('')).success, isFalse);
+      expect((await verifierA.verifyKey('NOT-A-KEY')).success, isFalse);
+      expect((await verifierB.verifyKey(keyFromA)).success, isFalse);
+
+      // Tamper with payload segment
+      final parts = keyFromA.split('.');
+      final tampered =
+          '${parts[0]}.${parts[1].substring(0, parts[1].length - 1)}A.${parts[2]}';
+      expect((await verifierA.verifyKey(tampered)).success, isFalse);
+    });
+  });
+
+  group('LicenseController (40-Day WinRAR Evaluation & Persistence)', () {
+    late Directory tempDir;
+
+    setUp(() async {
+      tempDir = await Directory.systemTemp.createTemp('zestage_license_test_');
+    });
+
+    tearDown(() async {
+      if (tempDir.existsSync()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    test(
+      'tracks 40-day evaluation window, persists activation, and clears cleanly',
+      () async {
+        final pair = await LicenseVerifier.generateKeyPair();
+        final verifier = LicenseVerifier(publicKeyBase64: pair.publicKeyBase64);
+        var now = DateTime.utc(2026, 1, 1);
+
+        final controller = LicenseController(
+          verifier: verifier,
+          clock: () => now,
+        );
+        await controller.initialize(customDirectory: tempDir);
+
+        expect(controller.state.status, EvaluationStatus.evaluating);
+        expect(controller.state.daysRemaining, 40);
+        expect(controller.state.shouldPromptOnStartup, isFalse);
+
+        // Advance 45 days on a fresh startup -> evaluationEnded, prompts once
+        now = DateTime.utc(2026, 2, 15);
+        final expiredController = LicenseController(
+          verifier: verifier,
+          clock: () => now,
+        );
+        await expiredController.initialize(customDirectory: tempDir);
+
+        expect(expiredController.state.status, EvaluationStatus.evaluationEnded);
+        expect(expiredController.state.daysRemaining, 0);
+        expect(expiredController.state.shouldPromptOnStartup, isTrue);
+
+        // Activate a valid offline key
+        final key = await LicenseVerifier.signPayload(
+          payload: LicensePayload(
+            licenseId: 'ZST-CHURCH-1',
+            licensee: 'Calvary Sanctuary',
+            email: 'admin@calvary.org',
+            tier: LicenseTier.church,
+            issuedAt: now,
+          ),
+          privateSeedBase64: pair.privateSeedBase64,
+        );
+        final res = await expiredController.activateKey(key);
+        expect(res.success, isTrue);
+        expect(expiredController.isLicensed, isTrue);
+        expect(expiredController.state.shouldPromptOnStartup, isFalse);
+
+        // Reload from disk on a brand-new controller -> stays licensed offline
+        final reloaded = LicenseController(
+          verifier: verifier,
+          clock: () => now,
+        );
+        await reloaded.initialize(customDirectory: tempDir);
+        expect(reloaded.isLicensed, isTrue);
+        expect(reloaded.state.payload?.licensee, 'Calvary Sanctuary');
+
+        // Clear license -> returns to evaluationEnded
+        await reloaded.clearLicense();
+        expect(reloaded.isLicensed, isFalse);
+        expect(reloaded.state.status, EvaluationStatus.evaluationEnded);
+
+        controller.dispose();
+        expiredController.dispose();
+        reloaded.dispose();
+      },
+    );
+  });
+
+  group('Licensing UI Widgets', () {
+    testWidgets(
+      'EvaluationReminderDialog allows instant dismissal and inline key activation',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1280, 860));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final pair = await LicenseVerifier.generateKeyPair();
+        final verifier = LicenseVerifier(publicKeyBase64: pair.publicKeyBase64);
+        final now = DateTime.utc(2026, 3, 1);
+        final controller = LicenseController(
+          verifier: verifier,
+          clock: () => now,
+          initialFirstRunAt: DateTime.utc(2026, 1, 1),
+        );
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: StudioTheme.darkTheme,
+            home: Scaffold(
+              body: Builder(
+                builder: (ctx) => ElevatedButton(
+                  onPressed: () => EvaluationReminderDialog.show(
+                    context: ctx,
+                    licenseController: controller,
+                  ),
+                  child: const Text('Open Reminder'),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Open Reminder'));
+        await tester.pumpAndSettle();
+        expect(find.text('Support Zestage'), findsOneWidget);
+        expect(find.text('Continue Evaluating'), findsOneWidget);
+
+        // Expand inline key entry and test invalid key error
+        await tester.tap(find.text('Enter License Key'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), 'bad-key');
+        await tester.tap(find.text('Activate Key'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Invalid key format'), findsOneWidget);
+
+        // Activate a valid signed key
+        final validKey = await LicenseVerifier.signPayload(
+          payload: LicensePayload(
+            licenseId: 'ZST-UI-1',
+            licensee: 'Grace Chapel',
+            email: 'tech@gracechapel.org',
+            tier: LicenseTier.supporter,
+            issuedAt: now,
+          ),
+          privateSeedBase64: pair.privateSeedBase64,
+        );
+        await tester.enterText(find.byType(TextField), validKey);
+        await tester.tap(find.text('Activate Key'));
+        await tester.pumpAndSettle();
+
+        expect(controller.isLicensed, isTrue);
+        expect(find.text('Support Zestage'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'SettingsLicenseSection activates a key and removes it with confirmation',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1280, 860));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final pair = await LicenseVerifier.generateKeyPair();
+        final verifier = LicenseVerifier(publicKeyBase64: pair.publicKeyBase64);
+        final now = DateTime.utc(2026, 1, 10);
+        final controller = LicenseController(
+          verifier: verifier,
+          clock: () => now,
+          initialFirstRunAt: DateTime.utc(2026, 1, 1),
+        );
+        addTearDown(controller.dispose);
+        final feedback = <String>[];
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: StudioTheme.darkTheme,
+            home: Scaffold(
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: SettingsLicenseSection(
+                  controller: controller,
+                  onFeedback: feedback.add,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('EVALUATION · 31 DAYS LEFT'), findsOneWidget);
+
+        final key = await LicenseVerifier.signPayload(
+          payload: LicensePayload(
+            licenseId: 'ZST-SET-1',
+            licensee: 'Faith Tabernacle',
+            email: 'media@faithtab.org',
+            tier: LicenseTier.multiCampus,
+            issuedAt: now,
+          ),
+          privateSeedBase64: pair.privateSeedBase64,
+        );
+
+        await tester.enterText(find.byType(TextField), key);
+        await tester.tap(find.text('Activate License'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('LICENSED'), findsOneWidget);
+        expect(find.text('Licensed to Faith Tabernacle'), findsOneWidget);
+        expect(feedback, contains('Activated license for Faith Tabernacle'));
+
+        // Remove license with confirmation dialog
+        await tester.tap(find.text('Remove License'));
+        await tester.pumpAndSettle();
+        expect(find.text('Remove License From This PC?'), findsOneWidget);
+        await tester.tap(find.text('Remove License').last);
+        await tester.pumpAndSettle();
+
+        expect(controller.isLicensed, isFalse);
+        expect(find.text('EVALUATION · 31 DAYS LEFT'), findsOneWidget);
+      },
+    );
+  });
+}

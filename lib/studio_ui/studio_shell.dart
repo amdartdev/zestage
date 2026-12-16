@@ -1,28 +1,74 @@
-import 'dart:io';
+import 'dart:async';
+
+import 'components/canvas/studio_monitors.dart';
+import 'components/common/shortcut_cheatsheet_dialog.dart';
+import 'components/common/studio_button.dart';
+import 'components/common/studio_primitives.dart';
+import 'components/navigation/broadcast_header_bar.dart';
+import 'components/navigation/command_palette_dialog.dart';
+import 'components/navigation/studio_workspace_rail.dart';
+import '../domain/models/output_layout_config.dart';
+import '../domain/models/song_models.dart';
+import '../data/database/smart_search_parser.dart';
+import '../rendering/shaders/procedural_shader_manager.dart';
+import '../settings/ui/overlay_layout_designer_dialog.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../broadcast/broadcast_hub.dart';
-import '../core/config/app_branding.dart';
+import '../broadcast/display_manager.dart';
+import '../broadcast/ndi/ndi_frame_capturer.dart';
+import '../broadcast/ndi/ndi_sender_service.dart';
+import '../broadcast/projector_output_window.dart';
+import '../core/licensing/license_controller.dart';
+import '../core/shortcuts/shortcut_binding.dart';
+import '../core/shortcuts/shortcut_controller.dart';
+import '../core/shortcuts/studio_action.dart';
+import '../core/shortcuts/windows_global_hotkeys.dart';
 import '../core/theme/studio_theme.dart';
 import '../data/database/app_database.dart';
 import '../data/database/bible_service.dart';
-import '../data/database/smart_search_parser.dart';
-import '../data/importers/vpc_importer.dart';
+import '../data/services/media_storage_service.dart';
+import '../data/services/service_plan_asset_verifier.dart';
+import '../domain/models/custom_shader_spec.dart';
 import '../domain/models/bible_models.dart';
+import '../domain/models/presentation_deck.dart';
 import '../domain/models/projection_slide.dart';
+import '../domain/models/service_plan.dart';
 import '../domain/models/service_playlist.dart';
-import '../domain/models/slide_style.dart';
-import '../domain/models/song_models.dart';
-import '../rendering/canvas/virtual_slide_canvas.dart';
-import 'live_monitor_panel/interactive_verse_preview.dart';
+import '../domain/models/verse_annotation.dart';
 
-/// Main 3-Pane Producer Studio Interface with Instant FTS5 Search,
-/// Physical Bible File Engine, and Live Service Schedule.
+import 'components/slide_studio/slide_studio_modal.dart';
+import 'components/common/import_archive_dialog.dart';
+import 'components/library/bible_translations_dialog.dart';
+import 'components/library/content_library_panel.dart';
+import 'components/library/scripture_passage.dart';
+import 'components/library/songbook_catalog_dialog.dart';
+import 'components/licensing/evaluation_reminder_dialog.dart';
+import 'components/media/media_manager_view.dart';
+import 'components/sequence/empty_workspace_state.dart';
+import 'components/sequence/slide_sequence_list.dart';
+import 'components/service_plan/missing_translations_dialog.dart';
+import 'components/service_plan/run_of_show_panel.dart';
+import 'components/service_plan/service_plan_manager_dialog.dart';
+import 'components/shaders/shader_builder_dialog.dart';
+import 'controllers/slide_formatting_controller.dart';
+import '../settings/services/settings_controller.dart';
+import '../settings/ui/output_layout_designer_dialog.dart';
+import 'workspaces/settings_workspace.dart';
+
+/// Main Broadcast Studio Console Coordinator for Zestage.
+/// Strictly coordinates top-level layout composition while delegating
+/// state, controls, and presentation to modular components.
 class StudioShell extends StatefulWidget {
   final BroadcastHub hub;
   final LibraryRepository repository;
   final BibleService? bibleService;
   final ServicePlaylist? playlist;
+  final DisplayManager? displayManager;
+  final SettingsController? settingsController;
+  final LicenseController? licenseController;
 
   const StudioShell({
     super.key,
@@ -30,6 +76,9 @@ class StudioShell extends StatefulWidget {
     required this.repository,
     this.bibleService,
     this.playlist,
+    this.displayManager,
+    this.settingsController,
+    this.licenseController,
   });
 
   @override
@@ -37,1442 +86,2029 @@ class StudioShell extends StatefulWidget {
 }
 
 class _StudioShellState extends State<StudioShell> {
-  String _searchQuery = '';
-  int _selectedLibraryTab = 0; // 0 = Scripture, 1 = Songs, 2 = Service Order
-  SongItem? _selectedSong;
+  // Navigation & View state
+  StudioWorkspace _workspace = StudioWorkspace.live;
+  bool _railCollapsed = false;
+  bool _overlayLayout = false;
+  bool _quickJumpOpen = false;
+  bool _recordingSettingsShortcut = false;
+  final _toasts = StudioToastController();
+  bool _gridCues = false;
+  bool _compactCues = false;
+  int _cueScale = 1;
+  TextAlign _cueAlignment = TextAlign.left;
+  PresentationDeck? _editorDeck;
+  int _editorSession = 0;
+  int _selectedLibraryTab = 0; // 0 = Songs, 1 = Scripture, 2 = Media
+
+  // Search & Content state
+  String _bibleSearchQuery = '';
+  String? _bibleSearchMessage;
+  String? _submittedBibleKeywords;
+  ({String key, PlaylistItem item})? _lastBibleSearchPreview;
+  String _otherLibrarySearchQuery = '';
+  static const _bibleTab = 2;
+
+  String get _searchQuery => _selectedLibraryTab == _bibleTab
+      ? _bibleSearchQuery
+      : _otherLibrarySearchQuery;
+  final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocusNode = FocusNode();
+  final FocusScopeNode _shellFocusScopeNode = FocusScopeNode(
+    debugLabel: 'StudioShellScope',
+  );
+  final FocusNode _shellFocusNode = FocusNode(debugLabel: 'StudioShellRoot');
   late final ServicePlaylist _playlist;
   late final BibleService _bibleService;
+
+  // Shortcuts & Action Controller (Milestone 11)
+  late final ShortcutController _shortcutController;
+  WindowsGlobalHotkeys? _windowsGlobalHotkeys;
+
+  // Active Presentation state
+  int _activeItemIndex = -1;
+  int _activeSlideIndex = 0;
+  PlaylistItem? _standalonePreviewItem;
+
+  // Service Plan Session & Autosave State (Milestone 9)
+  String? _activePlanId;
+  Set<int> _warningItemIndices = const {};
+  Timer? _autosaveTimer;
+
+  // Decoupled formatting & selection controller
+  late final SlideFormattingController _formattingController;
+
+  PlaylistItem? get _currentPlaylistItem {
+    if (_standalonePreviewItem != null) {
+      return _standalonePreviewItem;
+    }
+    if (_playlist.items.isEmpty) return null;
+    if (_activeItemIndex < 0 || _activeItemIndex >= _playlist.items.length) {
+      return null;
+    }
+    return _playlist.items[_activeItemIndex];
+  }
+
+  late final DisplayManager _displayManager;
+  late final SettingsController _settingsController;
+  late (String, String?) _configuredShader;
+  late final MediaStorageService _mediaStorageService;
+
+  ProjectionSlide? get _currentSlide {
+    final item = _currentPlaylistItem;
+    if (item == null || item.slides.isEmpty) return null;
+    final slideIdx = _activeSlideIndex.clamp(0, item.slides.length - 1);
+    return item.slides[slideIdx];
+  }
+
+  void _scheduleEvaluationReminderIfNeeded() {
+    final controller = widget.licenseController;
+    if (controller == null || !controller.state.shouldPromptOnStartup) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !controller.state.shouldPromptOnStartup) return;
+      EvaluationReminderDialog.show(
+        context: context,
+        licenseController: controller,
+      );
+    });
+  }
 
   @override
   void initState() {
     super.initState();
-    _bibleService = widget.bibleService ?? widget.repository.bibleService;
-    _playlist = widget.playlist ?? ServicePlaylist();
-
-    final songs = widget.repository.searchSongs('');
-    if (songs.isNotEmpty) {
-      _selectedSong = songs.first;
-    }
-  }
-
-  void _projectBibleVerse(BibleVerseItem verse) {
-    widget.hub.projectSlide(
-      ProjectionSlide(
-        id: verse.id,
-        category: SlideCategory.bible,
-        header: verse.fullHeader,
-        body: verse.text,
-        footer: '${_bibleService.activeVersion?.name ?? 'Bible'} • Public Domain',
-        verseNumber: verse.verse,
-        background: widget.hub.liveSlide.background,
-      ),
+    FocusManager.instance.addEarlyKeyEventHandler(_handleGlobalKey);
+    _formattingController = SlideFormattingController();
+    _formattingController.addListener(_onFormattingChanged);
+    _playlist =
+        widget.playlist ?? ServicePlaylist(name: 'Sunday Morning Service');
+    _bibleService = widget.bibleService ?? BibleService();
+    _mediaStorageService = MediaStorageService(repository: widget.repository);
+    _displayManager = widget.displayManager ?? DisplayManager();
+    _settingsController =
+        widget.settingsController ??
+        SettingsController(displayManager: _displayManager);
+    _settingsController.attachDisplayManager(_displayManager);
+    _scheduleEvaluationReminderIfNeeded();
+    final settings = _settingsController.settings;
+    _configuredShader = (
+      settings.defaultShaderPreset,
+      settings.defaultCustomShaderId,
     );
-  }
-
-  void _projectSongVerse(SongItem song, SongVerseItem verse) {
-    widget.hub.projectSlide(
-      ProjectionSlide(
-        id: '${song.id}_${verse.id}',
-        category: SlideCategory.song,
-        header: '${song.title} — ${verse.label}',
-        body: verse.rawLyrics,
-        footer: '${song.author} • Key: ${song.musicalKey}',
-        stanzaTag: verse.tag,
-        showChords: widget.hub.liveSlide.showChords,
-        chordTransposeSemitones: widget.hub.liveSlide.chordTransposeSemitones,
-        background: widget.hub.liveSlide.background,
-      ),
+    _settingsController.addListener(_onSettingsChanged);
+    _shortcutController = ShortcutController(
+      initialRawJson: _settingsController.settings.customShortcutsJson,
     );
-  }
-
-  void _addVerseToPlaylist(BibleVerseItem verse) {
-    _playlist.addItem(
-      PlaylistItem(
-        id: 'pl_${verse.id}',
-        category: SlideCategory.bible,
-        title: verse.fullHeader,
-        subtitle: verse.text,
-        slides: [
-          ProjectionSlide(
-            id: verse.id,
-            category: SlideCategory.bible,
-            header: verse.fullHeader,
-            body: verse.text,
-            footer: '${_bibleService.activeVersion?.name ?? 'Bible'} • Public Domain',
-            verseNumber: verse.verse,
-            background: widget.hub.liveSlide.background,
-          ),
-        ],
-      ),
-    );
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Added "${verse.reference}" to Service Order'),
-        duration: const Duration(seconds: 2),
-        backgroundColor: StudioColors.elevatedSurface,
-      ),
-    );
-  }
-
-  void _addSongToPlaylist(SongItem song) {
-    final slides = song.verses.map((v) {
-      return ProjectionSlide(
-        id: '${song.id}_${v.id}',
-        category: SlideCategory.song,
-        header: '${song.title} — ${v.label}',
-        body: v.rawLyrics,
-        footer: '${song.author} • Key: ${song.musicalKey}',
-        stanzaTag: v.tag,
-        showChords: widget.hub.liveSlide.showChords,
-        chordTransposeSemitones: widget.hub.liveSlide.chordTransposeSemitones,
-        background: widget.hub.liveSlide.background,
+    if (WindowsGlobalHotkeys.isSupported) {
+      _windowsGlobalHotkeys = WindowsGlobalHotkeys(
+        _shortcutController,
+        _handleBackgroundShortcut,
       );
-    }).toList();
+    }
 
-    _playlist.addItem(
-      PlaylistItem(
-        id: 'pl_${song.id}',
-        category: SlideCategory.song,
-        title: song.title,
-        subtitle: '${song.verses.length} verses • Key: ${song.musicalKey}',
-        slides: slides,
-      ),
-    );
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Added "${song.title}" to Service Order'),
-        duration: const Duration(seconds: 2),
-        backgroundColor: StudioColors.elevatedSurface,
-      ),
-    );
-  }
+    // Startup Session Restoration: Restore last active service plan if autosave enabled
+    if (widget.playlist == null &&
+        _settingsController.settings.autoSaveService) {
+      final lastId = _settingsController.settings.lastActiveServicePlanId;
+      ServicePlan? restoredPlan;
+      if (lastId != null && lastId.isNotEmpty) {
+        restoredPlan = widget.repository.loadServicePlan(lastId);
+      }
+      if (restoredPlan == null) {
+        final all = widget.repository.listServicePlans();
+        if (all.isNotEmpty) {
+          restoredPlan = widget.repository.loadServicePlan(all.first.id);
+        }
+      }
+      if (restoredPlan != null) {
+        restoredPlan.applyTo(_playlist);
+        _activePlanId = restoredPlan.id;
+        final report = ServicePlanAssetVerifier.detectMissingTranslations(
+          restoredPlan,
+          _bibleService,
+        );
+        if (report.hasMissing) {
+          _warningItemIndices = report.affectedItemIndices;
+        }
+      }
+    }
 
-  void _cueNextPlaylistItem() {
-    final slide = _playlist.advanceNext();
-    if (slide != null) {
-      widget.hub.projectSlide(slide);
+    _playlist.addListener(_onPlaylistModified);
+
+    // Sync initial shader background & eco mode from settings
+    widget.hub.setBackground(_defaultBroadcastBackground());
+    widget.hub.setEcoMode(_settingsController.isEcoMode);
+    widget.hub.setBroadcastLayout(_settingsController.settings.broadcastLayout);
+    widget.hub.setOverlayLayout(_settingsController.settings.overlayLayout);
+    _syncContentLayoutsToHub();
+    if (_formattingController.fontFamily !=
+        _settingsController.settings.defaultFontFamily) {
+      _formattingController.setFontFamily(
+        _settingsController.settings.defaultFontFamily,
+      );
+    }
+    _onFormattingChanged();
+
+    _activeItemIndex = _playlist.items.isNotEmpty ? 0 : -1;
+
+    final initialSlide = _currentSlide;
+    if (initialSlide != null) {
+      final nextSlide = _computeNextSlide(0, 0);
+      _formattingController.updateActiveSlideAnnotations(
+        initialSlide.annotations,
+      );
+      _projectPlaylistSlide(initialSlide, nextSlide: nextSlide);
+    }
+
+    _syncMarkdownOutput();
+
+    if (_settingsController.settings.ndiEnabled) {
+      final s = _settingsController.settings;
+      widget.hub.setNdiOutputEnabled(
+        true,
+        sourceName: s.ndiSourceName,
+        config: NdiVideoConfig(
+          width: s.ndiResolutionWidth,
+          height: s.ndiResolutionHeight,
+          frameRateNumerator: s.ndiFrameRate,
+          outputMode: s.ndiOutputMode == 'transparentLowerThird'
+              ? NdiOutputMode.transparentLowerThird
+              : NdiOutputMode.fullScreen,
+        ),
+      );
     }
   }
 
-  void _cuePreviousPlaylistItem() {
-    final slide = _playlist.advancePrevious();
-    if (slide != null) {
-      widget.hub.projectSlide(slide);
-    }
+  void _onPlaylistModified() {
+    if (!_settingsController.settings.autoSaveService) return;
+    _autosaveTimer?.cancel();
+    _autosaveTimer = Timer(const Duration(milliseconds: 800), _performAutosave);
   }
 
-  Future<void> _showImportArchiveDialog() async {
-    final textController = TextEditingController();
-    final result = await showDialog<String>(
+  void _performAutosave() {
+    if (!mounted) return;
+    final now = DateTime.now();
+    final plan = ServicePlan(
+      id: _activePlanId ?? 'plan_${now.microsecondsSinceEpoch}',
+      title: _playlist.name,
+      items: List.of(_playlist.items),
+      createdAt: now,
+      updatedAt: now,
+    );
+    widget.repository.saveServicePlan(plan);
+    _activePlanId = plan.id;
+    _settingsController.updateSettings(
+      _settingsController.settings.copyWith(lastActiveServicePlanId: plan.id),
+    );
+  }
+
+  void _showServicePlanManagerDialog() {
+    ServicePlanManagerDialog.show(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: StudioColors.panelSurface,
-        title: const Row(
-          children: [
-            Icon(Icons.file_upload_rounded, color: StudioColors.accentCyan),
-            SizedBox(width: 8),
-            Text('Import VideoPsalm (.vpc / .json)', style: TextStyle(fontSize: 16)),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Enter the full path to a VideoPsalm Songbook or Bible (.vpc archive or .json file):',
-              style: TextStyle(fontSize: 12.5, color: StudioColors.textSecondary),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: textController,
-              autofocus: true,
-              style: const TextStyle(fontSize: 13),
-              decoration: const InputDecoration(
-                hintText: r'C:\Users\...\SongBook.vpc',
-                filled: true,
-                fillColor: StudioColors.background,
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, textController.text.trim()),
-            child: const Text('Import'),
-          ),
-        ],
-      ),
-    );
-
-    if (result != null && result.isNotEmpty && mounted) {
-      final file = File(result);
-      if (!file.existsSync()) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('File not found: $result'),
-            backgroundColor: Colors.redAccent,
+      repository: widget.repository,
+      playlist: _playlist,
+      bibleService: _bibleService,
+      activePlanId: _activePlanId,
+      onPlanLoaded: (plan) {
+        setState(() {
+          _activePlanId = plan.id;
+          _activeItemIndex = _playlist.items.isNotEmpty ? 0 : -1;
+          _activeSlideIndex = 0;
+        });
+        _settingsController.updateSettings(
+          _settingsController.settings.copyWith(
+            lastActiveServicePlanId: plan.id,
           ),
         );
-        return;
-      }
+      },
+      onWarningIndicesChanged: (indices) {
+        setState(() {
+          _warningItemIndices = indices;
+        });
+      },
+    );
+  }
 
-      final importRes = await VpcImporter.importFile(
-        file: file,
-        database: widget.repository.database,
+  void _handleNewServicePlan() {
+    if (_settingsController.settings.autoSaveService &&
+        _playlist.items.isNotEmpty) {
+      _performAutosave();
+    }
+    final now = DateTime.now();
+    final newId = 'plan_${now.microsecondsSinceEpoch}';
+    _playlist.replaceWith('Sunday Morning Worship', const []);
+    _activePlanId = newId;
+    setState(() {
+      _activeItemIndex = -1;
+      _activeSlideIndex = 0;
+      _warningItemIndices = const {};
+    });
+    _settingsController.updateSettings(
+      _settingsController.settings.copyWith(lastActiveServicePlanId: newId),
+    );
+    _toasts.show('Created new service plan');
+  }
+
+  void _handleSaveServicePlan() {
+    final now = DateTime.now();
+    final planId = _activePlanId ?? 'plan_${now.microsecondsSinceEpoch}';
+    final plan = ServicePlan(
+      id: planId,
+      title: _playlist.name,
+      items: List.of(_playlist.items),
+      createdAt: now,
+      updatedAt: now,
+    );
+    widget.repository.saveServicePlan(plan);
+    _activePlanId = plan.id;
+    _settingsController.updateSettings(
+      _settingsController.settings.copyWith(lastActiveServicePlanId: plan.id),
+    );
+    _toasts.show('Saved "${plan.title}"');
+  }
+
+  Future<void> _handleSavePlanAs() async {
+    final controller = TextEditingController(text: _playlist.name);
+    final title = await showDialog<String>(
+      context: context,
+      builder: (ctx) {
+        final colors = ctx.studioColors;
+        return AlertDialog(
+          backgroundColor: colors.card,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: BorderSide(color: colors.borderLight),
+          ),
+          title: Text(
+            'Save Plan As...',
+            style: TextStyle(color: colors.textPrimary),
+          ),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            style: TextStyle(color: colors.textPrimary),
+            decoration: InputDecoration(
+              filled: true,
+              fillColor: colors.panel,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(6),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(
+                'Cancel',
+                style: TextStyle(color: colors.textSecondary),
+              ),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: colors.lime,
+                foregroundColor: colors.limeDark,
+              ),
+              child: const Text('Save'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (title != null && title.isNotEmpty) {
+      final now = DateTime.now();
+      final newPlan = ServicePlan(
+        id: 'plan_${now.microsecondsSinceEpoch}',
+        title: title,
+        items: List.of(_playlist.items),
+        createdAt: now,
+        updatedAt: now,
+      );
+      widget.repository.saveServicePlan(newPlan);
+      _playlist.setName(title);
+      _activePlanId = newPlan.id;
+      _settingsController.updateSettings(
+        _settingsController.settings.copyWith(
+          lastActiveServicePlanId: newPlan.id,
+        ),
+      );
+      if (mounted) {
+        _toasts.show('Saved plan as "$title"');
+      }
+    }
+  }
+
+  Future<void> _handleRenameServicePlan() async {
+    final controller = TextEditingController(text: _playlist.name);
+    final newTitle = await showDialog<String>(
+      context: context,
+      builder: (ctx) {
+        final colors = ctx.studioColors;
+        return AlertDialog(
+          backgroundColor: colors.card,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: BorderSide(color: colors.borderLight),
+          ),
+          title: Text(
+            'Rename Service',
+            style: TextStyle(color: colors.textPrimary),
+          ),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            style: TextStyle(color: colors.textPrimary),
+            decoration: InputDecoration(
+              filled: true,
+              fillColor: colors.panel,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(6),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(
+                'Cancel',
+                style: TextStyle(color: colors.textSecondary),
+              ),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: colors.lime,
+                foregroundColor: colors.limeDark,
+              ),
+              child: const Text('Rename'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (newTitle != null && newTitle.isNotEmpty) {
+      _playlist.setName(newTitle);
+      if (_settingsController.settings.autoSaveService) {
+        _performAutosave();
+      }
+      setState(() {});
+    }
+  }
+
+  Future<void> _handleSelectRecentPlan(String planId) async {
+    final plan = widget.repository.loadServicePlan(planId);
+    if (plan == null) return;
+
+    final report = ServicePlanAssetVerifier.detectMissingTranslations(
+      plan,
+      _bibleService,
+    );
+
+    if (report.hasMissing && mounted) {
+      final res = await MissingTranslationsDialog.show(
+        context: context,
+        missing: report.missingTranslations,
         bibleService: _bibleService,
       );
 
-      if (mounted) {
-        if (importRes.success) {
-          setState(() {
-            final songs = widget.repository.searchSongs('');
-            if (songs.isNotEmpty) _selectedSong = songs.first;
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Successfully imported ${importRes.contentType == ImportedContentType.bible ? 'Bible' : 'Songbook'} "${importRes.title}" (${importRes.itemCount} items) in ${importRes.durationMs}ms!',
-              ),
-              backgroundColor: StudioColors.previewGreen,
-            ),
-          );
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Import failed: ${importRes.errorMessage}'),
-              backgroundColor: Colors.redAccent,
-            ),
-          );
+      if (res == MissingTranslationResolution.cancel) return;
+
+      plan.applyTo(_playlist);
+      _activePlanId = plan.id;
+      _settingsController.updateSettings(
+        _settingsController.settings.copyWith(lastActiveServicePlanId: plan.id),
+      );
+      setState(() {
+        _activeItemIndex = _playlist.items.isNotEmpty ? 0 : -1;
+        _activeSlideIndex = 0;
+        _warningItemIndices = res == MissingTranslationResolution.loadAnyway
+            ? report.affectedItemIndices
+            : const {};
+      });
+    } else {
+      plan.applyTo(_playlist);
+      _activePlanId = plan.id;
+      _settingsController.updateSettings(
+        _settingsController.settings.copyWith(lastActiveServicePlanId: plan.id),
+      );
+      setState(() {
+        _activeItemIndex = _playlist.items.isNotEmpty ? 0 : -1;
+        _activeSlideIndex = 0;
+        _warningItemIndices = const {};
+      });
+    }
+  }
+
+  void _onFormattingChanged() {
+    widget.hub.setTypography(
+      BroadcastTypographySpec(
+        fontFamily: _formattingController.fontFamily,
+        fontSize: _formattingController.fontSize,
+        outlineThickness: _settingsController.settings.outlineThickness,
+        isBold: _formattingController.isBold,
+        isItalic: _formattingController.isItalic,
+        isStrikethrough: _formattingController.isStrikethrough,
+        textAlign: _formattingController.textAlign,
+        customTextColor: _formattingController.customTextColor,
+      ),
+    );
+  }
+
+  BackgroundSpec _defaultBroadcastBackground() {
+    final settings = _settingsController.settings;
+    final id = settings.defaultCustomShaderId;
+    return (id == null ? null : widget.repository.getCustomShaderById(id))
+            ?.toBackgroundSpec() ??
+        BackgroundSpec.forShaderPreset(settings.defaultShaderPreset);
+  }
+
+  void _onSettingsChanged() {
+    final s = _settingsController.settings;
+    final active = widget.hub.activeBackground;
+    final configuredShader = (s.defaultShaderPreset, s.defaultCustomShaderId);
+    if (_configuredShader != configuredShader) {
+      _configuredShader = configuredShader;
+      final targetBg = _defaultBroadcastBackground();
+      if (active.selectionKey != targetBg.selectionKey) {
+        widget.hub.setBackground(targetBg);
+      }
+    }
+    if (_formattingController.fontFamily != s.defaultFontFamily) {
+      _formattingController.setFontFamily(s.defaultFontFamily);
+    } else {
+      widget.hub.setTypography(
+        widget.hub.typography.copyWith(outlineThickness: s.outlineThickness),
+      );
+    }
+    widget.hub.setEcoMode(_settingsController.isEcoMode);
+    widget.hub.setBroadcastLayout(s.broadcastLayout);
+    widget.hub.setOverlayLayout(s.overlayLayout);
+    _syncContentLayoutsToHub();
+    _syncMarkdownOutput();
+    final rawShortcuts = s.customShortcutsJson;
+    if (rawShortcuts != null && rawShortcuts.trim().isNotEmpty) {
+      if (_shortcutController.toRawJson() != rawShortcuts) {
+        _shortcutController.loadFromRawJson(rawShortcuts);
+      }
+    } else if (_shortcutController.isAnyCustomized) {
+      _shortcutController.resetAllToDefaults();
+    }
+  }
+
+  void _syncContentLayoutsToHub() {
+    final s = _settingsController.settings;
+    widget.hub.setContentLayouts(
+      songBroadcast: s.findLayoutTemplateById(
+        s.songBroadcastLayoutId,
+        overlay: false,
+      ),
+      bibleBroadcast: s.findLayoutTemplateById(
+        s.bibleBroadcastLayoutId,
+        overlay: false,
+      ),
+      songOverlay: s.findLayoutTemplateById(
+        s.songOverlayLayoutId,
+        overlay: true,
+      ),
+      bibleOverlay: s.findLayoutTemplateById(
+        s.bibleOverlayLayoutId,
+        overlay: true,
+      ),
+    );
+  }
+
+  void _syncMarkdownOutput() {
+    final settings = _settingsController.settings;
+    widget.hub.configureMarkdownHttp(settings.markdownHttpEnabled);
+    widget.hub.configureMarkdownOutput(
+      settings.markdownOutputEnabled
+          ? _settingsController.markdownOutputDestination
+          : null,
+    );
+  }
+
+  Future<void> _selectBroadcastBackground(BackgroundSpec background) async {
+    widget.hub.setBackground(background);
+    if (background.presetIdOrPath != null) {
+      await _settingsController.updateSettings(
+        _settingsController.settings.copyWith(
+          defaultShaderPreset: background.presetIdOrPath,
+          defaultCustomShaderId: background.customShaderId,
+        ),
+      );
+    }
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  /// Calculates upcoming slide preview for Stage Confidence Monitors.
+  ProjectionSlide? _computeNextSlide(int itemIndex, int slideIndex) {
+    if (_standalonePreviewItem != null) {
+      final item = _standalonePreviewItem!;
+      if (slideIndex + 1 < item.slides.length) {
+        return item.slides[slideIndex + 1];
+      }
+      return null;
+    }
+    if (itemIndex < 0 || itemIndex >= _playlist.items.length) return null;
+    final item = _playlist.items[itemIndex];
+    if (slideIndex + 1 < item.slides.length) {
+      return item.slides[slideIndex + 1];
+    }
+    if (itemIndex + 1 < _playlist.items.length) {
+      final nextItem = _playlist.items[itemIndex + 1];
+      if (nextItem.slides.isNotEmpty) {
+        return nextItem.slides.first;
+      }
+    }
+    return null;
+  }
+
+  void _openSettings() => _openWorkspace(StudioWorkspace.settings);
+
+  void _openOutputLayoutDesigner() => _openWorkspace(StudioWorkspace.layouts);
+
+  void _openWorkspace(StudioWorkspace workspace) {
+    setState(() => _workspace = workspace);
+    // Keep keyboard focus anchored inside StudioShell's Shortcuts subtree
+    // when the previous workspace's focused widgets unmount.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (!_shellFocusScopeNode.hasFocus &&
+          !FocusSafeStudioAction.isTextInputFocused()) {
+        _shellFocusNode.requestFocus();
+      }
+    });
+  }
+
+  void _toggleProjector() {
+    ProjectorWindowLauncher.toggle(
+      context: context,
+      hub: widget.hub,
+      displayManager: _displayManager,
+    );
+    final slide = _currentSlide;
+    if (slide != null) {
+      final nextSlide = _computeNextSlide(_activeItemIndex, _activeSlideIndex);
+      _projectPlaylistSlide(slide, nextSlide: nextSlide);
+    }
+    setState(() {});
+  }
+
+  void _openProjectorPreview() {
+    ProjectorWindowLauncher.showPreviewDialog(
+      context: context,
+      hub: widget.hub,
+      displayManager: _displayManager,
+    );
+  }
+
+  Future<void> _toggleNdiStream() async {
+    final next = !widget.hub.ndiOutputEnabled;
+    final settings = _settingsController.settings;
+    final config = NdiVideoConfig(
+      width: settings.ndiResolutionWidth,
+      height: settings.ndiResolutionHeight,
+      frameRateNumerator: settings.ndiFrameRate,
+      outputMode: settings.ndiOutputMode == 'transparentLowerThird'
+          ? NdiOutputMode.transparentLowerThird
+          : NdiOutputMode.fullScreen,
+    );
+    await widget.hub.setNdiOutputEnabled(
+      next,
+      sourceName: settings.ndiSourceName,
+      config: config,
+    );
+    await _settingsController.setNdiConfig(enabled: next);
+    setState(() {});
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeEarlyKeyEventHandler(_handleGlobalKey);
+    _toasts.dispose();
+    _autosaveTimer?.cancel();
+    _playlist.removeListener(_onPlaylistModified);
+    _settingsController.removeListener(_onSettingsChanged);
+    _formattingController.removeListener(_onFormattingChanged);
+    _searchFocusNode.dispose();
+    _shellFocusNode.dispose();
+    _shellFocusScopeNode.dispose();
+    _searchController.dispose();
+    _windowsGlobalHotkeys?.dispose();
+    _shortcutController.dispose();
+    _formattingController.dispose();
+    super.dispose();
+  }
+
+  void _selectLibraryTab(int index) {
+    if (_selectedLibraryTab == index) return;
+    setState(() => _selectedLibraryTab = index);
+    final query = _searchQuery;
+    if (_searchController.text == query) return;
+    _searchController.value = TextEditingValue(
+      text: query,
+      selection: TextSelection.collapsed(offset: query.length),
+    );
+  }
+
+  void _changeLibrarySearchQuery(String query) {
+    if (_searchQuery == query) {
+      if (_selectedLibraryTab == _bibleTab) _previewBibleReference(query);
+      return;
+    }
+    setState(() {
+      if (_selectedLibraryTab == _bibleTab) {
+        _bibleSearchQuery = query;
+        _submittedBibleKeywords = null;
+        _bibleSearchMessage = null;
+      } else {
+        _otherLibrarySearchQuery = query;
+      }
+    });
+    if (_selectedLibraryTab == _bibleTab) _previewBibleReference(query);
+  }
+
+  bool _previewBibleReference(String query) {
+    final passage = ScripturePassage.fromQuery(query, _bibleService);
+    if (passage == null) return false;
+    final verses = passage.verses;
+    final first = verses.first;
+    final label = passage.isChapter
+        ? '${passage.book.name} ${passage.chapter}'
+        : verses.length == 1
+        ? first.reference
+        : '${first.reference}-${verses.last.verse}';
+    _previewBibleResults(
+      verses,
+      label: label,
+      key: 'reference:${first.translationId}:$label',
+    );
+    return true;
+  }
+
+  void _submitBibleSearch(String input) {
+    final query = input.trim();
+    if (query.isEmpty || _previewBibleReference(query)) return;
+    final parsed = SmartSearchParser.parse(
+      query,
+      referenceParser: _bibleService.referenceParser,
+    );
+    if (parsed.type == SearchIntentType.scriptureReference ||
+        SmartSearchParser.suggestBooks(query).isNotEmpty) {
+      if (!parsed.isBookOnly && parsed.chapter != null) {
+        setState(() => _bibleSearchMessage = 'No verses match this reference.');
+      }
+      return;
+    }
+    _submittedBibleKeywords = query;
+    final verses = _bibleService.searchVerses(query);
+    setState(() {
+      _bibleSearchMessage = verses.isEmpty ? 'No matching verses.' : null;
+    });
+    if (verses.isEmpty) return;
+    _previewBibleResults(
+      verses,
+      label: 'Matches for “$query”',
+      key: 'keywords:${verses.first.translationId}:${query.toLowerCase()}',
+    );
+  }
+
+  void _changeBibleSearchTranslation() {
+    if (_submittedBibleKeywords case final query?) {
+      _submitBibleSearch(query);
+    } else {
+      setState(() => _bibleSearchMessage = null);
+      _previewBibleReference(_bibleSearchQuery);
+    }
+  }
+
+  void _previewBibleResults(
+    List<BibleVerseItem> verses, {
+    required String label,
+    required String key,
+  }) {
+    final previous = _lastBibleSearchPreview;
+    if (previous?.key == key && previous?.item == _currentPlaylistItem) return;
+    final item = PlaylistItem.fromVerses(verses, label: label);
+    _lastBibleSearchPreview = (key: key, item: item);
+    _previewLibraryItem(item);
+  }
+
+  void _previewLibraryItem(PlaylistItem item) {
+    _formattingController.clearSelection();
+    setState(() {
+      _standalonePreviewItem = item;
+      _activeItemIndex = -1;
+      _activeSlideIndex = 0;
+    });
+    if (item.slides.isNotEmpty) {
+      _formattingController.updateActiveSlideAnnotations(
+        item.slides.first.annotations,
+      );
+    }
+  }
+
+  void _addCurrentPreviewItemToService() {
+    final item = _standalonePreviewItem;
+    if (item == null) return;
+    _playlist.addItem(item);
+    final newIdx = _playlist.items.length - 1;
+    setState(() {
+      _standalonePreviewItem = null;
+      _activeItemIndex = newIdx;
+    });
+    _toasts.show('Added "${item.title}" to Service Plan');
+  }
+
+  void _selectPlaylistItem(int itemIndex) {
+    if (itemIndex < 0 || itemIndex >= _playlist.items.length) return;
+    _formattingController.clearSelection();
+    setState(() {
+      _standalonePreviewItem = null;
+      _activeItemIndex = itemIndex;
+      _activeSlideIndex = 0;
+    });
+    final slide = _currentSlide;
+    if (slide != null) {
+      final nextSlide = _computeNextSlide(itemIndex, 0);
+      _formattingController.updateActiveSlideAnnotations(slide.annotations);
+      _projectPlaylistSlide(slide, nextSlide: nextSlide);
+    }
+  }
+
+  void _selectSlide(int slideIndex) {
+    final item = _currentPlaylistItem;
+    if (item == null || slideIndex < 0 || slideIndex >= item.slides.length) {
+      return;
+    }
+    _formattingController.clearSelection();
+    setState(() {
+      _activeSlideIndex = slideIndex;
+    });
+    final slide = item.slides[slideIndex];
+    final nextSlide = _computeNextSlide(_activeItemIndex, slideIndex);
+    _formattingController.updateActiveSlideAnnotations(slide.annotations);
+    _projectPlaylistSlide(slide, nextSlide: nextSlide);
+  }
+
+  void _stepSlide(int delta) {
+    final item = _currentPlaylistItem;
+    if (item == null || item.slides.isEmpty) return;
+
+    final currentSlide = _currentSlide;
+    // Handle progressive bullet reveal within current slide
+    if (currentSlide != null &&
+        (currentSlide.isProgressiveReveal || currentSlide.visibleStep > 0) &&
+        currentSlide.hasBullets) {
+      if (delta > 0 && currentSlide.visibleStep < currentSlide.totalSteps) {
+        final updatedSlide = currentSlide.copyWith(
+          visibleStep: currentSlide.visibleStep + 1,
+        );
+        _updateSlideAtIndex(_activeSlideIndex, updatedSlide);
+        _projectPlaylistSlide(
+          updatedSlide,
+          nextSlide: _computeNextSlide(_activeItemIndex, _activeSlideIndex),
+        );
+        setState(() {});
+        return;
+      } else if (delta < 0 && currentSlide.visibleStep > 1) {
+        final updatedSlide = currentSlide.copyWith(
+          visibleStep: currentSlide.visibleStep - 1,
+        );
+        _updateSlideAtIndex(_activeSlideIndex, updatedSlide);
+        _projectPlaylistSlide(
+          updatedSlide,
+          nextSlide: _computeNextSlide(_activeItemIndex, _activeSlideIndex),
+        );
+        setState(() {});
+        return;
+      }
+    }
+
+    final targetIndex = _activeSlideIndex + delta;
+    if (targetIndex >= 0 && targetIndex < item.slides.length) {
+      final targetSlide = item.slides[targetIndex];
+      if (targetSlide.isProgressiveReveal && targetSlide.hasBullets) {
+        final preparedSlide = targetSlide.copyWith(
+          visibleStep: delta > 0 ? 1 : targetSlide.totalSteps,
+        );
+        _updateSlideAtIndex(targetIndex, preparedSlide);
+      }
+      _selectSlide(targetIndex);
+    } else if (_standalonePreviewItem == null) {
+      if (targetIndex >= item.slides.length &&
+          _activeItemIndex + 1 < _playlist.items.length) {
+        _selectPlaylistItem(_activeItemIndex + 1);
+      } else if (targetIndex < 0 && _activeItemIndex - 1 >= 0) {
+        _formattingController.clearSelection();
+        final prevItem = _playlist.items[_activeItemIndex - 1];
+        final newSlideIdx = prevItem.slides.isNotEmpty
+            ? prevItem.slides.length - 1
+            : 0;
+        setState(() {
+          _activeItemIndex = _activeItemIndex - 1;
+          _activeSlideIndex = newSlideIdx;
+        });
+        final slide = _currentSlide;
+        if (slide != null) {
+          final nextSlide = _computeNextSlide(_activeItemIndex, newSlideIdx);
+          _projectPlaylistSlide(slide, nextSlide: nextSlide);
         }
       }
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.escape):
-            widget.hub.clearAnnotations,
-        const SingleActivator(LogicalKeyboardKey.pageDown): _cueNextPlaylistItem,
-        const SingleActivator(LogicalKeyboardKey.pageUp): _cuePreviousPlaylistItem,
-      },
-      child: Focus(
-        autofocus: true,
-        child: ListenableBuilder(
-          listenable: Listenable.merge([widget.hub, _bibleService, _playlist]),
-          builder: (context, _) {
-            // Smart Search Analysis
-            final searchResult = SmartSearchParser.executeSearch(
-              rawQuery: _searchQuery,
-              bibleService: _bibleService,
-              repository: widget.repository,
+  void _updateSlideAtIndex(int slideIndex, ProjectionSlide updatedSlide) {
+    if (_standalonePreviewItem != null) {
+      final updatedSlides = List<ProjectionSlide>.from(
+        _standalonePreviewItem!.slides,
+      );
+      if (slideIndex >= 0 && slideIndex < updatedSlides.length) {
+        updatedSlides[slideIndex] = updatedSlide;
+        _standalonePreviewItem = _standalonePreviewItem!.copyWith(
+          slides: updatedSlides,
+        );
+      }
+    } else if (_activeItemIndex >= 0 &&
+        _activeItemIndex < _playlist.items.length) {
+      _playlist.updateSlide(_activeItemIndex, slideIndex, updatedSlide);
+    }
+  }
+
+  void _handleAnnotationsUpdated(List<VerseAnnotation> annotations) {
+    final index =
+        _formattingController.selectionSlideIndex ?? _activeSlideIndex;
+    final item = _currentPlaylistItem;
+    if (item == null || index < 0 || index >= item.slides.length) return;
+    final slide = item.slides[index];
+    final updatedSlide = slide.copyWith(annotations: annotations);
+    _updateSlideAtIndex(index, updatedSlide);
+    if (widget.hub.liveSlide.id == slide.id) {
+      widget.hub.replaceLiveAnnotations(annotations);
+    }
+    _formattingController.updateActiveSlideAnnotations(annotations);
+    setState(() {});
+  }
+
+  void _toggleFormatEmphasis(EmphasisType type) {
+    if (_formattingController.hasActiveSelection) {
+      final updated = _formattingController.toggleEmphasisForSelection(type);
+      if (updated != null) {
+        _handleAnnotationsUpdated(updated);
+      }
+    } else {
+      if (type == EmphasisType.bold) {
+        _formattingController.toggleBold();
+      } else if (type == EmphasisType.italic) {
+        _formattingController.toggleItalic();
+      }
+    }
+  }
+
+  void _applyHighlightColor(int colorIndex) {
+    if (!_formattingController.hasActiveSelection) return;
+    final updated = switch (colorIndex) {
+      1 => _formattingController.setHighlightColorForSelection(
+        StudioColors.highlightGoldArgb,
+      ),
+      2 => _formattingController.setTextColorForSelection(
+        StudioColors.textGoldArgb,
+      ),
+      3 => _formattingController.setTextColorForSelection(
+        StudioColors.textCyanArgb,
+      ),
+      4 => _formattingController.toggleEmphasisForSelection(
+        EmphasisType.spotlightDim,
+      ),
+      _ => null,
+    };
+    if (updated != null) _handleAnnotationsUpdated(updated);
+  }
+
+  void _togglePastorSpotlight() {
+    if (_formattingController.hasActiveSelection) {
+      final updated = _formattingController.toggleEmphasisForSelection(
+        EmphasisType.spotlightDim,
+      );
+      if (updated != null) {
+        _handleAnnotationsUpdated(updated);
+        return;
+      }
+    }
+    widget.hub.toggleSpotlightOnActiveAnnotations();
+    final updatedAnnotations = widget.hub.liveSlide.annotations;
+    _handleAnnotationsUpdated(updatedAnnotations);
+  }
+
+  void _handleBackgroundShortcut(StudioAction action) {
+    if (!mounted ||
+        _recordingSettingsShortcut ||
+        _quickJumpOpen ||
+        _cheatsheetOpen ||
+        ModalRoute.of(context)?.isCurrent == false) {
+      return;
+    }
+    _handleStudioAction(StudioActionIntent(action));
+  }
+
+  void _handleStudioAction(StudioActionIntent intent) {
+    switch (intent.action) {
+      // Navigation
+      case StudioAction.nextSlide:
+        _stepSlide(1);
+        break;
+      case StudioAction.previousSlide:
+        _stepSlide(-1);
+        break;
+      case StudioAction.nextItem:
+        if (_activeItemIndex + 1 < _playlist.items.length) {
+          _selectPlaylistItem(_activeItemIndex + 1);
+        }
+        break;
+      case StudioAction.previousItem:
+        if (_activeItemIndex > 0) {
+          _selectPlaylistItem(_activeItemIndex - 1);
+        }
+        break;
+      case StudioAction.firstSlide:
+        if ((_currentPlaylistItem?.slides.length ?? 0) > 0) {
+          _selectSlide(0);
+        }
+        break;
+      case StudioAction.lastSlide:
+        final count = _currentPlaylistItem?.slides.length ?? 0;
+        if (count > 0) {
+          _selectSlide(count - 1);
+        }
+        break;
+
+      // Panic Overrides
+      case StudioAction.blackout:
+        widget.hub.setDisplayState(ScreenDisplayState.blackScreen);
+        setState(() {});
+        break;
+      case StudioAction.clearText:
+        widget.hub.setDisplayState(ScreenDisplayState.textCleared);
+        setState(() {});
+        break;
+      case StudioAction.freeze:
+        widget.hub.setDisplayState(ScreenDisplayState.frozen);
+        setState(() {});
+        break;
+      case StudioAction.logo:
+        widget.hub.setDisplayState(ScreenDisplayState.logoScreen);
+        setState(() {});
+        break;
+
+      // Live Formatting & Highlighting
+      case StudioAction.bold:
+        _toggleFormatEmphasis(EmphasisType.bold);
+        break;
+      case StudioAction.italic:
+        _toggleFormatEmphasis(EmphasisType.italic);
+        break;
+      case StudioAction.underline:
+        _toggleFormatEmphasis(EmphasisType.underline);
+        break;
+      case StudioAction.highlightColor1:
+        _applyHighlightColor(1);
+        break;
+      case StudioAction.highlightColor2:
+        _applyHighlightColor(2);
+        break;
+      case StudioAction.highlightColor3:
+        _applyHighlightColor(3);
+        break;
+      case StudioAction.highlightColor4:
+        _applyHighlightColor(4);
+        break;
+      case StudioAction.pastorSpotlight:
+        _togglePastorSpotlight();
+        break;
+
+      // Broadcast & Outputs
+      case StudioAction.toggleProjector:
+        _toggleProjector();
+        break;
+      case StudioAction.toggleNdi:
+        _toggleNdiStream();
+        break;
+      case StudioAction.toggleOverlay:
+        _openOutputLayoutDesigner();
+        break;
+      case StudioAction.presentLive:
+        if (!_displayManager.isProjectorLive) {
+          _toggleProjector();
+        } else {
+          final slide = _currentSlide;
+          if (slide != null) {
+            final nextSlide = _computeNextSlide(
+              _activeItemIndex,
+              _activeSlideIndex,
             );
+            _projectPlaylistSlide(slide, nextSlide: nextSlide);
+          }
+        }
+        break;
 
-            final verses = _searchQuery.isEmpty
-                ? widget.repository.searchVerses('')
-                : searchResult.bibleVerses;
+      // Workspace & Search
+      case StudioAction.globalSearch:
+        setState(() {
+          _workspace = StudioWorkspace.live;
+        });
+        _selectLibraryTab(0);
+        _focusLibrarySearch();
+        _searchController.selection = TextSelection(
+          baseOffset: 0,
+          extentOffset: _searchController.text.length,
+        );
+        break;
+      case StudioAction.newPresentation:
+        _showCreateCustomSlideDialog();
+        break;
+      case StudioAction.saveServicePlan:
+        _handleSaveServicePlan();
+        break;
+      case StudioAction.openSettings:
+        _openSettings();
+        break;
+    }
+  }
 
-            final songs = _searchQuery.isEmpty
-                ? widget.repository.searchSongs('')
-                : searchResult.songs;
+  void _showSongbookCatalogDialog() {
+    SongbookCatalogDialog.show(
+      context: context,
+      repository: widget.repository,
+      bibleService: _bibleService,
+      settingsController: _settingsController,
+      onLibraryChanged: () => setState(() {}),
+    );
+  }
 
-            return Scaffold(
-              body: Column(
-                children: [
-                  _StudioTopBar(
-                    hub: widget.hub,
-                    onImportPressed: _showImportArchiveDialog,
-                    onCuePrevPressed: _cuePreviousPlaylistItem,
-                    onCueNextPressed: _cueNextPlaylistItem,
-                  ),
-                  Expanded(
-                    child: Row(
-                      children: [
-                        // PANE 1: Instant Search & Library Browser / Service Order
-                        SizedBox(
-                          width: 360,
-                          child: _LibraryPane(
-                            selectedTab: _selectedLibraryTab,
-                            onTabChanged: (idx) =>
-                                setState(() => _selectedLibraryTab = idx),
-                            onSearchChanged: (q) =>
-                                setState(() => _searchQuery = q),
-                            searchQuery: _searchQuery,
-                            parsedQuery: searchResult.parsedQuery,
-                            verses: verses,
-                            songs: songs,
-                            selectedSong: _selectedSong,
-                            activeSlideId: widget.hub.liveSlide.id,
-                            bibleService: _bibleService,
-                            playlist: _playlist,
-                            onVerseTap: _projectBibleVerse,
-                            onAddVerseToService: _addVerseToPlaylist,
-                            onSongTap: (song) {
-                              setState(() => _selectedSong = song);
-                              if (song.verses.isNotEmpty) {
-                                _projectSongVerse(song, song.verses.first);
-                              }
-                            },
-                            onAddSongToService: _addSongToPlaylist,
-                            onPlaylistItemTap: (item) {
-                              widget.hub.projectSlide(item.primarySlide);
-                            },
-                          ),
-                        ),
-                        const VerticalDivider(width: 1, thickness: 1),
+  void _showImportDialog() {
+    ImportArchiveDialog.show(
+      context: context,
+      repository: widget.repository,
+      bibleService: _bibleService,
+      onImportSuccess: () => setState(() {}),
+    );
+  }
 
-                        // PANE 2: Active Deck / Stanzas & Visual Background Selector
-                        Expanded(
-                          flex: 5,
-                          child: _CenterDeckPane(
-                            hub: widget.hub,
-                            selectedTab: _selectedLibraryTab,
-                            verses: verses,
-                            selectedSong: _selectedSong,
-                            playlist: _playlist,
-                            onVerseSelect: _projectBibleVerse,
-                            onSongVerseSelect: _projectSongVerse,
-                          ),
-                        ),
-                        const VerticalDivider(width: 1, thickness: 1),
+  void _showManageBiblesDialog() {
+    BibleTranslationsDialog.show(
+      context: context,
+      bibleService: _bibleService,
+      repository: widget.repository,
+      settings: _settingsController,
+      hub: widget.hub,
+    ).then((_) {
+      if (mounted) {
+        setState(() {});
+      }
+    });
+  }
 
-                        // PANE 3: Live Broadcast Monitors + Interactive Verse Highlighter
-                        Expanded(
-                          flex: 6,
-                          child: _LiveMonitorPane(hub: widget.hub),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            );
+  void _showShaderStudioDialog({CustomShaderSpec? shader}) {
+    showDialog<CustomShaderSpec>(
+      context: context,
+      barrierDismissible: true,
+      builder: (context) => ShaderBuilderDialog(
+        initialShader: shader,
+        savedShaders: widget.repository.getAllCustomShaders(),
+        onTakeLive: (liveShader) {
+          widget.repository.saveCustomShader(liveShader);
+          _selectBroadcastBackground(liveShader.toBackgroundSpec());
+          setState(() {});
+        },
+      ),
+    ).then((saved) {
+      if (saved != null && mounted) {
+        widget.repository.saveCustomShader(saved);
+        setState(() {});
+      }
+    });
+  }
+
+  void _showCreateCustomSlideDialog({String? presentationId}) {
+    setState(() {
+      _editorDeck = presentationId == null
+          ? null
+          : widget.repository.loadPresentation(presentationId);
+      _editorSession++;
+      _workspace = StudioWorkspace.slides;
+    });
+  }
+
+  void _handleShareNetworkUrls() {
+    final port = _settingsController.settings.broadcastPort;
+    final urlSummary =
+        'Stage Monitor: http://localhost:$port/stage | OBS Overlay: http://localhost:$port/overlay';
+    Clipboard.setData(ClipboardData(text: urlSummary));
+    _toasts.show('Copied broadcast endpoints ($urlSummary)');
+  }
+
+  void _handleClearServicePlan() {
+    _playlist.clear();
+    _formattingController.clearSelection();
+    setState(() {
+      _activeItemIndex = -1;
+      _activeSlideIndex = 0;
+    });
+    widget.hub.projectSlide(
+      const ProjectionSlide(
+        id: 'standby',
+        category: SlideCategory.custom,
+        header: '',
+        body: '',
+        footer: '',
+      ),
+    );
+  }
+
+  void _addItemToPlan(PlaylistItem item) {
+    final wasEmpty = _playlist.items.isEmpty;
+    _playlist.addItem(item);
+    if (wasEmpty && _standalonePreviewItem == null) _selectPlaylistItem(0);
+    _toast('Added "${item.title}" to Service Plan');
+  }
+
+  void _toast(String message) {
+    _toasts.show(message);
+  }
+
+  void _projectPlaylistSlide(
+    ProjectionSlide slide, {
+    ProjectionSlide? nextSlide,
+  }) {
+    widget.hub.projectSlide(
+      slide,
+      nextSlide: nextSlide,
+      fromDeck: _currentPlaylistItem?.category == SlideCategory.presentation,
+    );
+  }
+
+  void _cueSelected() {
+    final slide = _currentSlide;
+    if (slide == null) return;
+    _projectPlaylistSlide(slide);
+    widget.hub.setNextSlide(
+      _computeNextSlide(_activeItemIndex, _activeSlideIndex),
+    );
+  }
+
+  void _deletePlanItem(int index) {
+    if (index < 0 || index >= _playlist.items.length) return;
+    setState(() {
+      _playlist.removeItem(index);
+      if (_playlist.items.isEmpty) {
+        _activeItemIndex = -1;
+        _activeSlideIndex = 0;
+      } else if (index == _activeItemIndex) {
+        _activeItemIndex = index.clamp(0, _playlist.items.length - 1);
+        _activeSlideIndex = 0;
+      } else if (index < _activeItemIndex) {
+        _activeItemIndex--;
+      }
+    });
+  }
+
+  bool _cheatsheetOpen = false;
+
+  KeyEventResult _handleGlobalKey(KeyEvent event) {
+    if (event is! KeyDownEvent || _recordingSettingsShortcut) {
+      return KeyEventResult.ignored;
+    }
+    final keyboard = HardwareKeyboard.instance;
+    final route = ModalRoute.of(context);
+    if (route?.isCurrent == false) {
+      return KeyEventResult.ignored;
+    }
+    if (ShortcutBinding.opensQuickJump(
+      event.logicalKey,
+      control: keyboard.isControlPressed,
+      meta: keyboard.isMetaPressed,
+      alt: keyboard.isAltPressed,
+    )) {
+      if (_quickJumpOpen) return KeyEventResult.ignored;
+      _openQuickJump();
+      return KeyEventResult.handled;
+    }
+
+    // Open live Keyboard Shortcuts Cheat Sheet on F1 (unless rebound) or '?'
+    final noPrimaryMod =
+        !keyboard.isControlPressed &&
+        !keyboard.isMetaPressed &&
+        !keyboard.isAltPressed;
+    final isF1 =
+        event.logicalKey == LogicalKeyboardKey.f1 &&
+        noPrimaryMod &&
+        !keyboard.isShiftPressed &&
+        _shortcutController.findConflict(
+              const ShortcutBinding.single(LogicalKeyboardKey.f1),
+            ) ==
+            null;
+    final isQuestionMark =
+        noPrimaryMod &&
+        !FocusSafeStudioAction.isTextInputFocused() &&
+        (event.character == '?' ||
+            (event.logicalKey == LogicalKeyboardKey.slash &&
+                keyboard.isShiftPressed));
+    if ((isF1 || isQuestionMark) && !_quickJumpOpen && !_cheatsheetOpen) {
+      _openShortcutCheatsheet();
+      return KeyEventResult.handled;
+    }
+
+    // Fallback when focus has escaped outside StudioShell's FocusScope (e.g.
+    // after unmounting a focused widget or clicking a non-focusable surface),
+    // ensuring panic & navigation shortcuts stay responsive on the first press.
+    if (!_quickJumpOpen &&
+        !_cheatsheetOpen &&
+        !_shellFocusScopeNode.hasFocus &&
+        !FocusSafeStudioAction.isTextInputFocused()) {
+      final matched = _shortcutController.matchKeyEvent(event);
+      if (matched != null) {
+        _shellFocusNode.requestFocus();
+        _handleStudioAction(StudioActionIntent(matched));
+        return KeyEventResult.handled;
+      }
+    }
+    return KeyEventResult.ignored;
+  }
+
+  Future<void> _openShortcutCheatsheet() async {
+    if (_cheatsheetOpen) return;
+    _cheatsheetOpen = true;
+    try {
+      await ShortcutCheatsheetDialog.show(
+        context: context,
+        controller: _shortcutController,
+        onOpenShortcutSettings: () => _openWorkspace(StudioWorkspace.settings),
+      );
+    } finally {
+      _cheatsheetOpen = false;
+    }
+  }
+
+  Future<void> _openQuickJump() async {
+    if (_quickJumpOpen) return;
+    _quickJumpOpen = true;
+    final focus = FocusManager.instance.primaryFocus;
+    try {
+      final command = await showDialog<StudioCommand>(
+        context: context,
+        builder: (_) => CommandPaletteDialog(search: _commands),
+      );
+      if (!mounted) return;
+      if (focus?.context != null) focus!.requestFocus();
+      command?.run();
+    } finally {
+      _quickJumpOpen = false;
+    }
+  }
+
+  List<StudioCommand> _commands(String query) {
+    final input = query.trim().toLowerCase();
+    final commands = <StudioCommand>[
+      for (final workspace in StudioWorkspace.values)
+        StudioCommand(
+          workspace.label,
+          'Workspaces',
+          () => _openWorkspace(workspace),
+        ),
+      for (final action in const [
+        StudioAction.blackout,
+        StudioAction.clearText,
+        StudioAction.freeze,
+        StudioAction.logo,
+        StudioAction.toggleProjector,
+        StudioAction.toggleNdi,
+      ])
+        StudioCommand(
+          action.label,
+          'Broadcast Actions',
+          () => _handleStudioAction(StudioActionIntent(action)),
+          shortcutHint: _shortcutController.getShortcutHint(action),
+        ),
+      StudioCommand(
+        'Keyboard Shortcuts Cheat Sheet',
+        'System',
+        _openShortcutCheatsheet,
+        shortcutHint: 'F1 / ?',
+      ),
+      StudioCommand(
+        'Rename Service Plan',
+        'Service Plans',
+        _handleRenameServicePlan,
+      ),
+      StudioCommand(
+        'Songbook Catalog & Feeds',
+        'Library',
+        _showSongbookCatalogDialog,
+      ),
+      StudioCommand(
+        'Projector Preview',
+        'Broadcast Actions',
+        _openProjectorPreview,
+      ),
+      StudioCommand(
+        'Copy network URLs',
+        'Broadcast Actions',
+        _handleShareNetworkUrls,
+      ),
+      StudioCommand(
+        'Collapse or expand rail',
+        'Broadcast Actions',
+        _toggleRail,
+      ),
+      for (final mode in const ['dark', 'light', 'system'])
+        StudioCommand(
+          '${mode[0].toUpperCase()}${mode.substring(1)} Theme',
+          'Broadcast Actions',
+          () => _settingsController.setThemeMode(mode),
+        ),
+      for (final background in const [
+        BackgroundSpec.shaderAurora,
+        BackgroundSpec.shaderWarmBokeh,
+        BackgroundSpec.shaderLightRays,
+        BackgroundSpec.shaderDeepOcean,
+        BackgroundSpec.shaderParticles,
+      ])
+        StudioCommand(
+          ShaderPreset.fromId(background.presetIdOrPath).displayName,
+          'Live Backdrops',
+          () => _selectBroadcastBackground(background),
+        ),
+      for (final shader in widget.repository.getAllCustomShaders())
+        StudioCommand(
+          shader.name,
+          'Live Backdrops',
+          () => _selectBroadcastBackground(shader.toBackgroundSpec()),
+        ),
+    ];
+    if (input.isEmpty) {
+      return [
+        StudioCommand(
+          'Browse Scripture & Hymns',
+          'Scripture & Hymns',
+          _focusLibrarySearch,
+        ),
+        ...commands,
+      ];
+    }
+    return [
+      for (final verse in SmartSearchParser.executeSearch(
+        rawQuery: input,
+        bibleService: _bibleService,
+        repository: widget.repository,
+      ).bibleVerses.take(6))
+        StudioCommand(
+          '${verse.reference} · ${verse.translationAbbrev}',
+          'Scripture',
+          () {
+            _bibleSearchQuery = verse.reference;
+            if (_selectedLibraryTab == _bibleTab) {
+              _searchController.text = _bibleSearchQuery;
+            }
+            _cueCommandItem(PlaylistItem.fromVerse(verse));
           },
         ),
+      for (final song in widget.repository.searchSongs(input).take(6))
+        StudioCommand(
+          song.title,
+          'Songs',
+          () => _cueCommandItem(
+            PlaylistItem.fromSong(
+              song,
+              songFooterFormat: _settingsController.settings.songFooterFormat,
+            ),
+          ),
+        ),
+      for (final deck
+          in widget.repository.listPresentations(query: input).take(6))
+        StudioCommand(deck.title, 'Slide Decks', () {
+          final item = widget.repository.loadPresentation(deck.id);
+          if (item != null) _cueCommandItem(item.toPlaylistItem());
+        }),
+      ...commands.where(
+        (command) =>
+            '${command.title} ${command.group}'.toLowerCase().contains(input),
       ),
-    );
+    ].take(18).toList();
   }
-}
 
-class _StudioTopBar extends StatelessWidget {
-  final BroadcastHub hub;
-  final VoidCallback onImportPressed;
-  final VoidCallback onCuePrevPressed;
-  final VoidCallback onCueNextPressed;
+  void _cueCommandItem(PlaylistItem item) {
+    _openWorkspace(StudioWorkspace.live);
+    _previewLibraryItem(item);
+    _cueSelected();
+  }
 
-  const _StudioTopBar({
-    required this.hub,
-    required this.onImportPressed,
-    required this.onCuePrevPressed,
-    required this.onCueNextPressed,
-  });
+  void _focusLibrarySearch() {
+    _openWorkspace(StudioWorkspace.live);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _searchFocusNode.requestFocus();
+    });
+  }
+
+  void _toggleRail() => setState(() => _railCollapsed = !_railCollapsed);
+
+  static const _layoutPresets = OutputLayoutEditor.presets;
+
+  void _applyProgramLayout(OutputLayoutConfig? layout) {
+    if (layout == null) return;
+    widget.hub.setBroadcastLayout(layout);
+    _settingsController.setBroadcastLayout(layout);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final state = hub.displayState;
-
-    return Container(
-      height: 52,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      decoration: const BoxDecoration(
-        color: StudioColors.panelSurface,
-        border: Border(
-          bottom: BorderSide(color: StudioColors.borderSubtle),
-        ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 10,
-            height: 10,
-            decoration: const BoxDecoration(
-              color: StudioColors.liveProgramRed,
-              shape: BoxShape.circle,
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        _shortcutController,
+        widget.hub,
+        _displayManager,
+        _settingsController,
+        _playlist,
+        _bibleService,
+      ]),
+      builder: (context, _) => Shortcuts(
+        shortcuts: {
+          const SingleActivator(LogicalKeyboardKey.escape):
+              const _ClearCueEmphasisIntent(),
+          ..._shortcutController.buildShortcutsMap(),
+        },
+        child: Actions(
+          actions: {
+            StudioActionIntent: FocusSafeStudioAction(
+              onInvokeAction: _handleStudioAction,
+              isSuppressed: () =>
+                  _recordingSettingsShortcut ||
+                  _quickJumpOpen ||
+                  _cheatsheetOpen,
             ),
-          ),
-          const SizedBox(width: 10),
-          Text(
-            AppBranding.displayName,
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.3,
-              color: StudioColors.textPrimary,
+            _ClearCueEmphasisIntent: CallbackAction<_ClearCueEmphasisIntent>(
+              onInvoke: (_) {
+                if (_formattingController.hasActiveSelection &&
+                    !FocusSafeStudioAction.isTextInputFocused()) {
+                  _handleAnnotationsUpdated(const []);
+                }
+                return null;
+              },
             ),
-          ),
-          const SizedBox(width: 10),
-          if (AppBranding.isPlaceholderName)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-              decoration: BoxDecoration(
-                color: StudioColors.accentAmber.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(4),
-                border: Border.all(
-                  color: StudioColors.accentAmber.withValues(alpha: 0.45),
-                ),
-              ),
-              child: const Text(
-                AppBranding.codenameBadge,
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.5,
-                  color: StudioColors.accentAmber,
-                ),
-              ),
-            ),
-
-          const SizedBox(width: 16),
-          // Import Archive Button
-          _PanicButton(
-            label: 'Import .vpc',
-            icon: Icons.file_upload_outlined,
-            isActive: false,
-            activeColor: StudioColors.accentCyan,
-            onPressed: onImportPressed,
-          ),
-          const SizedBox(width: 8),
-          // Service Order Cue Controls
-          _PanicButton(
-            label: 'Prev [PgUp]',
-            icon: Icons.skip_previous_rounded,
-            isActive: false,
-            activeColor: StudioColors.accentCyan,
-            onPressed: onCuePrevPressed,
-          ),
-          const SizedBox(width: 4),
-          _PanicButton(
-            label: 'Next [PgDn]',
-            icon: Icons.skip_next_rounded,
-            isActive: false,
-            activeColor: StudioColors.previewGreen,
-            onPressed: onCueNextPressed,
-          ),
-
-          const Spacer(),
-
-          // Panic / Live Screen Override Controls
-          _PanicButton(
-            label: 'Freeze [F]',
-            icon: Icons.ac_unit_rounded,
-            isActive: state == ScreenDisplayState.frozen,
-            activeColor: StudioColors.accentCyan,
-            onPressed: () => hub.setDisplayState(ScreenDisplayState.frozen),
-          ),
-          const SizedBox(width: 6),
-          _PanicButton(
-            label: 'Logo [L]',
-            icon: Icons.auto_awesome_rounded,
-            isActive: state == ScreenDisplayState.logoScreen,
-            activeColor: StudioColors.accentBlue,
-            onPressed: () =>
-                hub.setDisplayState(ScreenDisplayState.logoScreen),
-          ),
-          const SizedBox(width: 6),
-          _PanicButton(
-            label: 'Clear Text [C]',
-            icon: Icons.format_clear_rounded,
-            isActive: state == ScreenDisplayState.textCleared,
-            activeColor: StudioColors.accentAmber,
-            onPressed: () =>
-                hub.setDisplayState(ScreenDisplayState.textCleared),
-          ),
-          const SizedBox(width: 6),
-          _PanicButton(
-            label: 'Blackout [B]',
-            icon: Icons.visibility_off_rounded,
-            isActive: state == ScreenDisplayState.blackScreen,
-            activeColor: StudioColors.liveProgramRed,
-            onPressed: () =>
-                hub.setDisplayState(ScreenDisplayState.blackScreen),
-          ),
-          const SizedBox(width: 14),
-
-          // NDI Toggle
-          _PanicButton(
-            label: hub.ndiOutputEnabled ? 'NDI: ON (60fps RGBA)' : 'NDI: OFF',
-            icon: Icons.cast_connected_rounded,
-            isActive: hub.ndiOutputEnabled,
-            activeColor: StudioColors.previewGreen,
-            onPressed: hub.toggleNdiOutput,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PanicButton extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final bool isActive;
-  final Color activeColor;
-  final VoidCallback onPressed;
-
-  const _PanicButton({
-    required this.label,
-    required this.icon,
-    required this.isActive,
-    required this.activeColor,
-    required this.onPressed,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onPressed,
-      borderRadius: BorderRadius.circular(6),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: isActive
-              ? activeColor.withValues(alpha: 0.2)
-              : StudioColors.cardSurface,
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(
-            color: isActive ? activeColor : StudioColors.borderSubtle,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 14,
-              color: isActive ? activeColor : StudioColors.textSecondary,
-            ),
-            const SizedBox(width: 5),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: isActive ? activeColor : StudioColors.textPrimary,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _LibraryPane extends StatelessWidget {
-  final int selectedTab;
-  final ValueChanged<int> onTabChanged;
-  final ValueChanged<String> onSearchChanged;
-  final String searchQuery;
-  final ParsedSearchQuery parsedQuery;
-  final List<BibleVerseItem> verses;
-  final List<SongItem> songs;
-  final SongItem? selectedSong;
-  final String activeSlideId;
-  final BibleService bibleService;
-  final ServicePlaylist playlist;
-  final ValueChanged<BibleVerseItem> onVerseTap;
-  final ValueChanged<BibleVerseItem> onAddVerseToService;
-  final ValueChanged<SongItem> onSongTap;
-  final ValueChanged<SongItem> onAddSongToService;
-  final ValueChanged<PlaylistItem> onPlaylistItemTap;
-
-  const _LibraryPane({
-    required this.selectedTab,
-    required this.onTabChanged,
-    required this.onSearchChanged,
-    required this.searchQuery,
-    required this.parsedQuery,
-    required this.verses,
-    required this.songs,
-    required this.selectedSong,
-    required this.activeSlideId,
-    required this.bibleService,
-    required this.playlist,
-    required this.onVerseTap,
-    required this.onAddVerseToService,
-    required this.onSongTap,
-    required this.onAddSongToService,
-    required this.onPlaylistItemTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: StudioColors.panelSurface,
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextField(
-                  onChanged: onSearchChanged,
-                  style: const TextStyle(fontSize: 13),
-                  decoration: InputDecoration(
-                    hintText: 'Smart search (e.g. Jn 3:16, #2, grace)...',
-                    hintStyle: const TextStyle(
-                      color: StudioColors.textMuted,
-                      fontSize: 12.5,
-                    ),
-                    prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                    filled: true,
-                    fillColor: StudioColors.background,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(6),
-                      borderSide:
-                          const BorderSide(color: StudioColors.borderSubtle),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(6),
-                      borderSide:
-                          const BorderSide(color: StudioColors.borderFocused),
-                    ),
-                  ),
-                ),
-                if (searchQuery.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  _SearchIntentBadge(parsed: parsedQuery),
-                ],
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _TabPill(
-                        title: 'Bible (${verses.length})',
-                        icon: Icons.menu_book_rounded,
-                        selected: selectedTab == 0,
-                        onTap: () => onTabChanged(0),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: _TabPill(
-                        title: 'Songs (${songs.length})',
-                        icon: Icons.music_note_rounded,
-                        selected: selectedTab == 1,
-                        onTap: () => onTabChanged(1),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: _TabPill(
-                        title: 'Service (${playlist.items.length})',
-                        icon: Icons.queue_play_next_rounded,
-                        selected: selectedTab == 2,
-                        onTap: () => onTabChanged(2),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-
-          // Scripture Header with Physical Bible Version Dropdown
-          if (selectedTab == 0) ...[
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              color: StudioColors.elevatedSurface,
-              child: Row(
-                children: [
-                  const Icon(Icons.description_outlined,
-                      size: 14, color: StudioColors.textSecondary),
-                  const SizedBox(width: 6),
-                  const Text(
-                    'FILE:',
-                    style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String>(
-                        isDense: true,
-                        isExpanded: true,
-                        value: bibleService.activeVersion?.id,
-                        dropdownColor: StudioColors.panelSurface,
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          color: StudioColors.accentCyan,
+          },
+          child: FocusScope(
+            node: _shellFocusScopeNode,
+            autofocus: true,
+            child: Focus(
+              focusNode: _shellFocusNode,
+              autofocus: true,
+              child: Scaffold(
+              backgroundColor: context.studioPalette.page,
+              body: StudioToastOverlay(
+                controller: _toasts,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final compact = constraints.maxWidth <= 1200;
+                    final narrow = constraints.maxWidth <= 1024;
+                    return Stack(
+                      children: [
+                        SafeArea(
+                          child: Column(
+                            children: [
+                              BroadcastHeaderBar(
+                                compact: compact,
+                                hub: widget.hub,
+                                plans: widget.repository.listServicePlans(),
+                                activePlanId: _activePlanId,
+                                playlistName: _playlist.name,
+                                projectorLive: _displayManager.isProjectorLive,
+                                broadcastPort:
+                                    _settingsController.settings.broadcastPort,
+                                themeMode:
+                                    _settingsController.settings.themeMode,
+                                shortcutController: _shortcutController,
+                                onSelectPlan: _handleSelectRecentPlan,
+                                onOpenPlans: _showServicePlanManagerDialog,
+                                onOpenQuickJump: _openQuickJump,
+                                onToggleProjector: _toggleProjector,
+                                onToggleNdi: _toggleNdiStream,
+                                onToggleObs: () => widget.hub.toggleObsServer(
+                                  port: _settingsController
+                                      .settings
+                                      .broadcastPort,
+                                ),
+                                onTriggerPanic: (action) => _handleStudioAction(
+                                  StudioActionIntent(action),
+                                ),
+                                onThemeChanged: _settingsController.setThemeMode,
+                              ),
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(
+                                    StudioSpacing.bayGap,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      StudioWorkspaceRail(
+                                        value: _workspace,
+                                        compact: compact,
+                                        collapsed: _railCollapsed,
+                                        onSelect: _openWorkspace,
+                                        onToggle: _toggleRail,
+                                      ),
+                                      const SizedBox(
+                                        width: StudioSpacing.bayGap,
+                                      ),
+                                      Expanded(
+                                        child: _buildWorkspace(context, narrow),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              StatusTelemetryBar(
+                                hub: widget.hub,
+                                projectorActive:
+                                    _displayManager.isProjectorLive,
+                              ),
+                            ],
+                          ),
                         ),
-                        items: bibleService.installedVersions.map((v) {
-                          return DropdownMenuItem(
-                            value: v.id,
-                            child: Text(
-                              '${v.abbreviation} • ${v.name}',
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          );
-                        }).toList(),
-                        onChanged: (val) {
-                          if (val != null) bibleService.setActiveVersion(val);
-                        },
+                        NdiFrameCapturer(
+                          hub: widget.hub,
+                          sender: widget.hub.ndiSender,
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+      ),
+    );
+  }
+
+  Widget _buildWorkspace(BuildContext context, bool narrow) =>
+      switch (_workspace) {
+        StudioWorkspace.live => _buildLiveStudio(context, narrow),
+        StudioWorkspace.stage => StageMonitorWorkspace(
+          hub: widget.hub,
+          port: _settingsController.settings.broadcastPort,
+          step: _stepSlide,
+        ),
+        StudioWorkspace.slides => FloatingBayContainer(
+          padding: EdgeInsets.zero,
+          child: SlideStudioModal(
+            key: ValueKey(_editorSession),
+            embedded: true,
+            repository: widget.repository,
+            bibleService: _bibleService,
+            initialDeck: _editorDeck,
+            onSaveToService: _addItemToPlan,
+            onCueLive: (slide) =>
+                widget.hub.projectSlide(slide, fromDeck: true),
+            onLiveEdit: (slide) =>
+                widget.hub.updateLiveSlide(slide, fromDeck: true),
+          ),
+        ),
+        StudioWorkspace.layouts => FloatingBayContainer(
+          title: 'Output Layouts',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: StudioSegmentedControl<bool>(
+                  labels: const {
+                    false: 'Unified Broadcast',
+                    true: 'OBS Lower-Third Overlay',
+                  },
+                  value: _overlayLayout,
+                  onChanged: (overlay) =>
+                      setState(() => _overlayLayout = overlay),
+                ),
+              ),
+              const SizedBox(height: StudioSpacing.sm),
+              Expanded(
+                child: _overlayLayout
+                    ? OverlayLayoutDialog(
+                        embedded: true,
+                        hub: widget.hub,
+                        settingsController: _settingsController,
+                      )
+                    : BroadcastOutputLayoutDialog(
+                        embedded: true,
+                        hub: widget.hub,
+                        settingsController: _settingsController,
                       ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-
-          const Divider(height: 1),
-
-          // Content List according to Tab
-          Expanded(
-            child: _buildTabContent(context),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTabContent(BuildContext context) {
-    if (selectedTab == 0) {
-      // Bible Verses
-      return ListView.separated(
-        itemCount: verses.length,
-        separatorBuilder: (_, _) => const Divider(height: 1),
-        itemBuilder: (context, index) {
-          final verse = verses[index];
-          final isLive = activeSlideId == verse.id;
-          return ListTile(
-            dense: true,
-            selected: isLive,
-            selectedTileColor:
-                StudioColors.accentBlue.withValues(alpha: 0.14),
-            onTap: () => onVerseTap(verse),
-            title: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    verse.fullHeader,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: isLive
-                          ? StudioColors.accentCyan
-                          : StudioColors.textPrimary,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.playlist_add_rounded, size: 16),
-                  tooltip: 'Add to Service Order',
-                  color: StudioColors.textMuted,
-                  onPressed: () => onAddVerseToService(verse),
-                ),
-              ],
-            ),
-            subtitle: Text(
-              verse.text,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 12,
-                color: StudioColors.textSecondary,
-              ),
-            ),
-          );
-        },
-      );
-    } else if (selectedTab == 1) {
-      // Songs
-      return ListView.separated(
-        itemCount: songs.length,
-        separatorBuilder: (_, _) => const Divider(height: 1),
-        itemBuilder: (context, index) {
-          final song = songs[index];
-          final isSelected = selectedSong?.id == song.id;
-          return ListTile(
-            dense: true,
-            selected: isSelected,
-            selectedTileColor:
-                StudioColors.accentBlue.withValues(alpha: 0.14),
-            onTap: () => onSongTap(song),
-            title: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    song.number != null
-                        ? '#${song.number} ${song.title}'
-                        : song.title,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.playlist_add_rounded, size: 16),
-                  tooltip: 'Add to Service Order',
-                  color: StudioColors.textMuted,
-                  onPressed: () => onAddSongToService(song),
-                ),
-              ],
-            ),
-            subtitle: Text(
-              '${song.author} • Key: ${song.musicalKey}',
-              style: const TextStyle(
-                fontSize: 11.5,
-                color: StudioColors.textSecondary,
-              ),
-            ),
-          );
-        },
-      );
-    } else {
-      // Service Order Queue (Reorderable)
-      if (playlist.items.isEmpty) {
-        return const Center(
-          child: Padding(
-            padding: EdgeInsets.all(16),
-            child: Text(
-              'Service Order is empty.\nClick "+ Add to Service" on any song or scripture verse.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 12,
-                color: StudioColors.textMuted,
-                height: 1.5,
-              ),
-            ),
-          ),
-        );
-      }
-
-      return ReorderableListView.builder(
-        itemCount: playlist.items.length,
-        onReorder: playlist.reorderItem,
-        itemBuilder: (context, index) {
-          final item = playlist.items[index];
-          final isCurrent = playlist.currentItemIndex == index;
-
-          return Container(
-            key: ValueKey(item.id),
-            color: isCurrent
-                ? StudioColors.liveProgramRed.withValues(alpha: 0.12)
-                : Colors.transparent,
-            child: ListTile(
-              dense: true,
-              leading: Text(
-                '${index + 1}.',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: StudioColors.textMuted,
-                ),
-              ),
-              title: Text(
-                item.title,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: isCurrent
-                      ? StudioColors.accentCyan
-                      : StudioColors.textPrimary,
-                ),
-              ),
-              subtitle: Text(
-                item.subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 11,
-                  color: StudioColors.textSecondary,
-                ),
-              ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline_rounded, size: 16),
-                    color: StudioColors.textMuted,
-                    onPressed: () => playlist.removeItem(index),
-                  ),
-                  const Icon(Icons.drag_handle_rounded,
-                      size: 16, color: StudioColors.textMuted),
-                ],
-              ),
-              onTap: () {
-                playlist.selectItem(index);
-                onPlaylistItemTap(item);
-              },
-            ),
-          );
-        },
-      );
-    }
-  }
-}
-
-class _SearchIntentBadge extends StatelessWidget {
-  final ParsedSearchQuery parsed;
-
-  const _SearchIntentBadge({required this.parsed});
-
-  @override
-  Widget build(BuildContext context) {
-    Color badgeColor;
-    IconData icon;
-
-    switch (parsed.type) {
-      case SearchIntentType.scriptureReference:
-        badgeColor = StudioColors.previewGreen;
-        icon = Icons.auto_stories_rounded;
-      case SearchIntentType.songNumber:
-        badgeColor = StudioColors.accentAmber;
-        icon = Icons.tag_rounded;
-      case SearchIntentType.fullTextSearch:
-        badgeColor = StudioColors.accentCyan;
-        icon = Icons.manage_search_rounded;
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: badgeColor.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: badgeColor.withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 12, color: badgeColor),
-          const SizedBox(width: 5),
-          Text(
-            parsed.summaryLabel,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: badgeColor,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TabPill extends StatelessWidget {
-  final String title;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _TabPill({
-    required this.title,
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(6),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
-        decoration: BoxDecoration(
-          color: selected ? StudioColors.elevatedSurface : Colors.transparent,
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(
-            color: selected
-                ? StudioColors.borderFocused
-                : StudioColors.borderSubtle,
-          ),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              icon,
-              size: 14,
-              color: selected
-                  ? StudioColors.accentCyan
-                  : StudioColors.textSecondary,
-            ),
-            const SizedBox(width: 4),
-            Flexible(
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: selected
-                      ? StudioColors.textPrimary
-                      : StudioColors.textSecondary,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _CenterDeckPane extends StatelessWidget {
-  final BroadcastHub hub;
-  final int selectedTab;
-  final List<BibleVerseItem> verses;
-  final SongItem? selectedSong;
-  final ServicePlaylist playlist;
-  final ValueChanged<BibleVerseItem> onVerseSelect;
-  final void Function(SongItem, SongVerseItem) onSongVerseSelect;
-
-  const _CenterDeckPane({
-    required this.hub,
-    required this.selectedTab,
-    required this.verses,
-    required this.selectedSong,
-    required this.playlist,
-    required this.onVerseSelect,
-    required this.onSongVerseSelect,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final slide = hub.liveSlide;
-
-    return ColoredBox(
-      color: StudioColors.background,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Background Theme & Musician Chord Bar
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: const BoxDecoration(
-              color: StudioColors.panelSurface,
-              border: Border(
-                bottom: BorderSide(color: StudioColors.borderSubtle),
-              ),
-            ),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                const Text(
-                  'BACKGROUND:',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.5,
-                    color: StudioColors.textSecondary,
-                  ),
-                ),
-                _BgSwatchButton(
-                  label: 'Royal Sanctuary',
-                  spec: BackgroundSpec.royalSanctuary,
-                  current: slide.background,
-                  onTap: () =>
-                      hub.setBackground(BackgroundSpec.royalSanctuary),
-                ),
-                _BgSwatchButton(
-                  label: 'Warm Gold',
-                  spec: BackgroundSpec.warmGoldGlow,
-                  current: slide.background,
-                  onTap: () => hub.setBackground(BackgroundSpec.warmGoldGlow),
-                ),
-                _BgSwatchButton(
-                  label: 'Deep Ocean',
-                  spec: BackgroundSpec.deepOcean,
-                  current: slide.background,
-                  onTap: () => hub.setBackground(BackgroundSpec.deepOcean),
-                ),
-                const SizedBox(width: 8),
-                _PanicButton(
-                  label: slide.showChords
-                      ? 'Chords: ON (${slide.chordTransposeSemitones >= 0 ? '+${slide.chordTransposeSemitones}' : slide.chordTransposeSemitones})'
-                      : 'Chords: OFF',
-                  icon: Icons.piano_rounded,
-                  isActive: slide.showChords,
-                  activeColor: StudioColors.accentAmber,
-                  onPressed: hub.toggleShowChords,
-                ),
-                if (slide.showChords) ...[
-                  _PanicButton(
-                    label: '-1',
-                    icon: Icons.remove_rounded,
-                    isActive: false,
-                    activeColor: StudioColors.accentAmber,
-                    onPressed: () => hub.transposeChords(-1),
-                  ),
-                  _PanicButton(
-                    label: '+1',
-                    icon: Icons.add_rounded,
-                    isActive: false,
-                    activeColor: StudioColors.accentAmber,
-                    onPressed: () => hub.transposeChords(1),
-                  ),
-                ],
-              ],
-            ),
-          ),
-
-          // Slide Cards Grid
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: _buildDeckList(),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDeckList() {
-    if (selectedTab == 0) {
-      // Bible Verses
-      return ListView.separated(
-        itemCount: verses.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 10),
-        itemBuilder: (context, index) {
-          final v = verses[index];
-          final isLive = hub.liveSlide.id == v.id;
-          return _SlideDeckCard(
-            badge: v.reference,
-            body: v.text,
-            isLive: isLive,
-            onTap: () => onVerseSelect(v),
-          );
-        },
-      );
-    } else if (selectedTab == 1) {
-      // Songs
-      if (selectedSong == null) {
-        return const Center(child: Text('Select a song'));
-      }
-      return ListView.separated(
-        itemCount: selectedSong!.verses.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 10),
-        itemBuilder: (context, index) {
-          final stanza = selectedSong!.verses[index];
-          final slideId = '${selectedSong!.id}_${stanza.id}';
-          final isLive = hub.liveSlide.id == slideId;
-          return _SlideDeckCard(
-            badge: '${stanza.tag} • ${stanza.label}',
-            body: stanza.cleanLyrics,
-            subtitle: 'Chords: ${stanza.rawLyrics.replaceAll('\n', ' / ')}',
-            isLive: isLive,
-            onTap: () => onSongVerseSelect(selectedSong!, stanza),
-          );
-        },
-      );
-    } else {
-      // Service Order active item stanzas
-      final cued = playlist.currentItem;
-      if (cued == null) {
-        return const Center(
-          child: Text('Select an item in the Service Order to cue its slides'),
-        );
-      }
-
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Row(
-              children: [
-                const Icon(Icons.playlist_play_rounded,
-                    size: 18, color: StudioColors.accentCyan),
-                const SizedBox(width: 6),
-                Text(
-                  'CUED SETLIST ITEM: ${cued.title}',
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
-                    color: StudioColors.accentCyan,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: ListView.separated(
-              itemCount: cued.slides.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 10),
-              itemBuilder: (context, index) {
-                final s = cued.slides[index];
-                final isLive = hub.liveSlide.id == s.id;
-                return _SlideDeckCard(
-                  badge: s.header,
-                  body: s.body,
-                  subtitle: s.footer,
-                  isLive: isLive,
-                  onTap: () => hub.projectSlide(s),
-                );
-              },
-            ),
-          ),
-        ],
-      );
-    }
-  }
-}
-
-class _BgSwatchButton extends StatelessWidget {
-  final String label;
-  final BackgroundSpec spec;
-  final BackgroundSpec current;
-  final VoidCallback onTap;
-
-  const _BgSwatchButton({
-    required this.label,
-    required this.spec,
-    required this.current,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final selected = current.presetIdOrPath == spec.presetIdOrPath;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(5),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-        decoration: BoxDecoration(
-          color: StudioColors.cardSurface,
-          borderRadius: BorderRadius.circular(5),
-          border: Border.all(
-            color: selected
-                ? StudioColors.accentCyan
-                : StudioColors.borderSubtle,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 12,
-              height: 12,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [spec.primaryColor, spec.accentColor],
-                ),
-                borderRadius: BorderRadius.circular(3),
-              ),
-            ),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SlideDeckCard extends StatelessWidget {
-  final String badge;
-  final String body;
-  final String? subtitle;
-  final bool isLive;
-  final VoidCallback onTap;
-
-  const _SlideDeckCard({
-    required this.badge,
-    required this.body,
-    this.subtitle,
-    required this.isLive,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: StudioColors.cardSurface,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: isLive
-                ? StudioColors.liveProgramRed
-                : StudioColors.borderSubtle,
-            width: isLive ? 1.5 : 1.0,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: isLive
-                        ? StudioColors.liveProgramRed
-                        : StudioColors.elevatedSurface,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    isLive ? 'LIVE • $badge' : badge,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              body,
-              style: const TextStyle(
-                fontSize: 13.5,
-                height: 1.4,
-                color: StudioColors.textPrimary,
-              ),
-            ),
-            if (subtitle != null) ...[
-              const SizedBox(height: 6),
-              Text(
-                subtitle!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 11,
-                  color: StudioColors.textMuted,
-                ),
               ),
             ],
+          ),
+        ),
+        StudioWorkspace.shaders => FloatingBayContainer(
+          padding: EdgeInsets.zero,
+          child: MediaManagerView(
+            hub: widget.hub,
+            repository: widget.repository,
+            mediaService: _mediaStorageService,
+            onAddItemToService: _addItemToPlan,
+            onOpenShaderStudio: _showShaderStudioDialog,
+            onSelectShader: _selectBroadcastBackground,
+            onBackToService: () => _openWorkspace(StudioWorkspace.live),
+          ),
+        ),
+        StudioWorkspace.settings => SettingsWorkspace(
+          settingsController: _settingsController,
+          displayManager: _displayManager,
+          hub: widget.hub,
+          shortcutController: _shortcutController,
+          onFeedback: _toast,
+          bibleService: _bibleService,
+          licenseController: widget.licenseController,
+          onRecordingChanged: (recording) =>
+              _recordingSettingsShortcut = recording,
+        ),
+      };
+
+  Widget _buildLiveStudio(BuildContext context, bool narrow) {
+    const gap = SizedBox(height: StudioSpacing.bayGap);
+    final library = FloatingBayContainer(
+      title: 'Library',
+      padding: EdgeInsets.zero,
+      child: ContentLibraryPanel(
+        repository: widget.repository,
+        bibleService: _bibleService,
+        selectedTabIndex: _selectedLibraryTab,
+        searchQuery: _searchQuery,
+        searchController: _searchController,
+        searchFocusNode: _searchFocusNode,
+        searchShortcutHint: _shortcutController.getShortcutHint(
+          StudioAction.globalSearch,
+        ),
+        onTabSelected: _selectLibraryTab,
+        onSearchQueryChanged: _changeLibrarySearchQuery,
+        onBibleSearchSubmitted: _submitBibleSearch,
+        onBibleTranslationChanged: _changeBibleSearchTranslation,
+        bibleSearchMessage: _bibleSearchMessage,
+        onClearSearch: () => _changeLibrarySearchQuery(''),
+        onPreviewItem: _previewLibraryItem,
+        onAddItemToService: _addItemToPlan,
+        onImportPressed: _showImportDialog,
+        onOpenSongbookCatalog: _showSongbookCatalogDialog,
+        onManageBiblesPressed: _showManageBiblesDialog,
+        onOpenSlideStudio: _showCreateCustomSlideDialog,
+        onOpenShaderLab: () => _openWorkspace(StudioWorkspace.shaders),
+        onSelectBackground: _selectBroadcastBackground,
+        pinnedBibleVersions: _settingsController.settings.pinnedBibleVersions,
+        songFooterFormat: _settingsController.settings.songFooterFormat,
+      ),
+    );
+    final plan = FloatingBayContainer(
+      padding: EdgeInsets.zero,
+      child: RunOfShowPanel(
+        warningItemIndices: _warningItemIndices,
+        onNewPlan: _handleNewServicePlan,
+        onOpenPlanManager: _showServicePlanManagerDialog,
+        onSavePlan: _handleSaveServicePlan,
+        onSavePlanAs: _handleSavePlanAs,
+        playlist: _playlist,
+        activeItemIndex: _activeItemIndex,
+        onItemSelected: _selectPlaylistItem,
+        onAddItemPressed: _showCreateCustomSlideDialog,
+        onClearServicePressed: _handleClearServicePlan,
+        onItemDeleted: _deletePlanItem,
+      ),
+    );
+    final cueDeck = _buildCueDeck(context);
+    final program = DarkCalibratedMonitorScope(
+      child: FloatingBayContainer(
+        title: 'Program',
+        child: ListView(
+          children: [
+            StudioProgramPreview(
+              hub: widget.hub,
+              projectorActive: _displayManager.isProjectorLive,
+            ),
+            const SizedBox(height: StudioSpacing.sm),
+            StudioTransport(
+              step: _stepSlide,
+              previousHint: _shortcutController.getShortcutHint(
+                StudioAction.previousSlide,
+              ),
+              nextHint: _shortcutController.getShortcutHint(
+                StudioAction.nextSlide,
+              ),
+            ),
+            StudioDropdown<OutputLayoutConfig>(
+              isExpanded: true,
+              value: _layoutPresets
+                  .where((preset) => preset.id == widget.hub.broadcastLayout.id)
+                  .firstOrNull,
+              hint: const Text('Custom output layout'),
+              items: [
+                for (final preset in _layoutPresets)
+                  DropdownMenuItem(
+                    value: preset,
+                    child: Text(
+                      preset.isLowerThird ? 'Lower-Third' : preset.name,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: _applyProgramLayout,
+            ),
+            StudioCapsule(
+              padding: const EdgeInsets.symmetric(
+                horizontal: StudioSpacing.sm,
+                vertical: StudioSpacing.xs,
+              ),
+              child: Text(
+                'Up Next · ${widget.hub.nextSlide?.header ?? 'End of current cue list'}',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
           ],
         ),
       ),
     );
+    final secondary = DarkCalibratedMonitorScope(
+      child: FloatingBayContainer(
+        title: 'Secondary Feed',
+        child: SecondaryFeedPreview(hub: widget.hub),
+      ),
+    );
+    if (narrow) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final columns = constraints.maxWidth >= 580;
+          return SingleChildScrollView(
+            child: Column(
+              children: [
+                if (columns)
+                  SizedBox(
+                    height: 320,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: program),
+                        const SizedBox(width: StudioSpacing.bayGap),
+                        Expanded(child: secondary),
+                      ],
+                    ),
+                  )
+                else ...[
+                  SizedBox(height: 300, child: program),
+                  gap,
+                  SizedBox(height: 250, child: secondary),
+                ],
+                gap,
+                if (columns)
+                  SizedBox(
+                    height: 370,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: library),
+                        const SizedBox(width: StudioSpacing.bayGap),
+                        Expanded(child: plan),
+                      ],
+                    ),
+                  )
+                else ...[
+                  SizedBox(height: 380, child: library),
+                  gap,
+                  SizedBox(height: 280, child: plan),
+                ],
+                gap,
+                SizedBox(height: 540, child: cueDeck),
+              ],
+            ),
+          );
+        },
+      );
+    }
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          flex: 88,
+          child: Column(
+            children: [
+              Expanded(flex: 61, child: library),
+              gap,
+              Expanded(flex: 39, child: plan),
+            ],
+          ),
+        ),
+        const SizedBox(width: StudioSpacing.bayGap),
+        Expanded(flex: 140, child: cueDeck),
+        const SizedBox(width: StudioSpacing.bayGap),
+        Expanded(
+          flex: 100,
+          child: Column(
+            children: [
+              Expanded(flex: 56, child: program),
+              gap,
+              Expanded(flex: 44, child: secondary),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCueDeck(BuildContext context) {
+    final item = _currentPlaylistItem;
+    final palette = context.studioPalette;
+    return FloatingBayContainer(
+      title: item == null ? 'Cue Deck' : 'Cue Deck · ${item.title}',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: StudioSpacing.sm,
+            runSpacing: StudioSpacing.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              StudioSegmentedControl<int>(
+                labels: const {0: 'S', 1: 'M', 2: 'L'},
+                value: _cueScale,
+                onChanged: (scale) => setState(() => _cueScale = scale),
+              ),
+              StudioSegmentedControl<TextAlign>(
+                labels: const {
+                  TextAlign.left: 'Left',
+                  TextAlign.center: 'Center',
+                  TextAlign.right: 'Right',
+                },
+                value: _cueAlignment,
+                onChanged: (align) => setState(() => _cueAlignment = align),
+              ),
+              StudioSegmentedControl<bool>(
+                labels: const {true: 'Grid', false: 'List'},
+                value: _gridCues,
+                onChanged: (grid) => setState(() => _gridCues = grid),
+              ),
+              FilterChip(
+                label: const Text('Compact'),
+                selected: _compactCues,
+                onSelected: (value) => setState(() => _compactCues = value),
+              ),
+              StudioButton(
+                label: 'Cue Selected Live',
+                dense: true,
+                variant: StudioButtonVariant.danger,
+                onPressed: item == null ? null : _cueSelected,
+              ),
+              if (_standalonePreviewItem != null)
+                StudioButton(
+                  label: 'Add to Plan',
+                  dense: true,
+                  onPressed: _addCurrentPreviewItemToService,
+                ),
+              if (item?.category == SlideCategory.song)
+                SongChordControlsBar(
+                  chordsEnabled: _currentSlide?.showChords == true,
+                  transposeSemitones:
+                      _currentSlide?.chordTransposeSemitones ?? 0,
+                  capoHint: _capoHint(),
+                  onToggleChords: _toggleChords,
+                  onTranspose: _transpose,
+                ),
+            ],
+          ),
+          Divider(color: palette.border),
+          Expanded(
+            child: item == null || item.slides.isEmpty
+                ? SingleChildScrollView(
+                    child: EmptyWorkspaceState(
+                      songCount: widget.repository.database.songCount,
+                      installedBiblesCount:
+                          _bibleService.installedVersions.length,
+                      onImportSongbook: _showImportDialog,
+                      onManageBibles: _showManageBiblesDialog,
+                      onCreateCustomSlide: _showCreateCustomSlideDialog,
+                    ),
+                  )
+                : SlideSequenceList(
+                    key: _lastBibleSearchPreview?.item == item
+                        ? ValueKey(item.id)
+                        : null,
+                    slides: item.slides,
+                    activeSlideIndex: _activeSlideIndex,
+                    controller: _formattingController,
+                    onSlideSelected: _selectSlide,
+                    grid: _gridCues,
+                    compact: _compactCues,
+                    textAlign: _cueAlignment,
+                    textScale: [0.85, 1.0, 1.25][_cueScale],
+                    liveSlideId: widget.hub.liveSlide.id,
+                    onAnnotationsUpdated: _handleAnnotationsUpdated,
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String? _capoHint() {
+    final cue = _currentSlide;
+    if (cue == null) return null;
+    final chords = ChordParser.parseLine(
+      cue.body,
+      transposeSemitones: cue.chordTransposeSemitones,
+    );
+    for (final segment in chords) {
+      final chord = segment.chord;
+      if (chord == null) continue;
+      final root = RegExp(r'^[A-G][#b]?').stringMatch(chord);
+      if (root == null) continue;
+      for (var capo = 0; capo <= 6; capo++) {
+        final shape = ChordParser.transposeChord(root, -capo);
+        if (const {'G', 'C', 'D', 'E', 'A'}.contains(shape)) {
+          return capo == 0 ? 'Open $shape' : 'Capo $capo · $shape shape';
+        }
+      }
+      break;
+    }
+    return null;
+  }
+
+  void _toggleChords() {
+    final slide = _currentSlide;
+    if (slide != null) {
+      _updateCurrentChords(slide.copyWith(showChords: !slide.showChords));
+    }
+  }
+
+  void _transpose(int delta) {
+    final slide = _currentSlide;
+    if (slide == null) return;
+    _updateCurrentChords(
+      slide.copyWith(
+        showChords: true,
+        chordTransposeSemitones: (slide.chordTransposeSemitones + delta).clamp(
+          -6,
+          6,
+        ),
+      ),
+    );
+  }
+
+  void _updateCurrentChords(ProjectionSlide slide) {
+    _updateSlideAtIndex(_activeSlideIndex, slide);
+    widget.hub.updateLiveSlide(slide);
+    setState(() {});
   }
 }
 
-class _LiveMonitorPane extends StatelessWidget {
-  final BroadcastHub hub;
-
-  const _LiveMonitorPane({required this.hub});
-
-  @override
-  Widget build(BuildContext context) {
-    final isFrozen = hub.displayState == ScreenDisplayState.frozen;
-
-    return ColoredBox(
-      color: StudioColors.panelSurface,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // 1. Main Projector Output Monitor (16:9 VirtualSlideCanvas)
-            Row(
-              children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: isFrozen
-                        ? StudioColors.accentCyan
-                        : StudioColors.liveProgramRed,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  isFrozen
-                      ? 'MAIN PROJECTOR OUTPUT (FROZEN ON LIVE SCREEN)'
-                      : 'MAIN PROJECTOR OUTPUT (10000×10000 VIRTUAL CANVAS)',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.6,
-                    color: StudioColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: isFrozen
-                      ? StudioColors.accentCyan
-                      : StudioColors.liveProgramRed.withValues(alpha: 0.7),
-                  width: 1.5,
-                ),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: VirtualSlideCanvas(
-                slide: hub.projectedSlide,
-                style: SlideStyle.fullScreenDefault,
-                displayState: hub.displayState,
-              ),
-            ),
-            const SizedBox(height: 14),
-
-            // 2. Interactive Live Scripture Highlighter & Formatter
-            InteractiveVerseHighlighter(hub: hub),
-            const SizedBox(height: 14),
-
-            // 3. NDI / OBS Lower-Third Transparent Stream Preview
-            const Row(
-              children: [
-                Icon(
-                  Icons.layers_rounded,
-                  size: 14,
-                  color: StudioColors.previewGreen,
-                ),
-                SizedBox(width: 6),
-                Text(
-                  'SIMULTANEOUS NDI / OBS LOWER-THIRD OVERLAY (ALPHA RGBA)',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.6,
-                    color: StudioColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Container(
-              decoration: BoxDecoration(
-                color: const Color(0xFF141B24),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: StudioColors.borderSubtle),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: VirtualSlideCanvas(
-                slide: hub.projectedSlide,
-                style: SlideStyle.lowerThirdDefault,
-                displayState: hub.displayState,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+class _ClearCueEmphasisIntent extends Intent {
+  const _ClearCueEmphasisIntent();
 }

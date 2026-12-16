@@ -46,3 +46,11 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Multi-agent workspace
+.agents/
+.dartServerTemp/
+
+# Local-only reference notes & design scratch
+VIDEO_PSALM_ARCHITECTURE.md
+Ui-redesign/

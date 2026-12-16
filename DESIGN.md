@@ -1,4 +1,4 @@
-# DESIGN.md: VidPsalm Studio (Placeholder Codename for Kēryx)
+# DESIGN.md: Zestage Studio
 
 ## Design Read & Liveliness Dials
 
