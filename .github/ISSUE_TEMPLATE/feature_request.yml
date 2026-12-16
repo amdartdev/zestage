@@ -1,0 +1,58 @@
+name: Feature Request
+description: Suggest a new capability or workflow improvement for Zestage.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        We welcome practical ideas from church media operators, worship leaders, pastors, and developers!
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area of Zestage
+      options:
+        - Bibles & Live Emphasis
+        - Songs, Chords & Songbook Catalog
+        - Service Plans & Run of Show
+        - Slide & Sermon Notes Studio
+        - Layouts, Typography & Shaders
+        - Broadcast (Projector / OBS / NDI / Markdown)
+        - Stage Confidence Monitor
+        - Shortcuts & Hardware Control (Deckboard / Stream Deck)
+        - Documentation / Installer
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What booth or live-service problem does this solve?
+      description: Describe the real-world workflow or pain point first.
+      placeholder: Example: During bilingual services, our operator needs to display two Bible translations side by side...
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed Solution
+      description: How should this work from the operator's perspective?
+      placeholder: Describe the ideal UI, shortcut, or behavior.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Current Workaround or Alternatives
+      description: How are you handling this today (if at all)?
+
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contribution
+      options:
+        - label: I would like to help implement this in a Pull Request
