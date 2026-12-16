@@ -20,12 +20,9 @@ Use **Songs → Catalog** to install public-domain starter hymnals offline, subs
 
 ## Documentation Index
 
-All architectural research, specifications, and engineering guides for the project are organized below:
+All architectural specifications and engineering guides for the project are organized below:
 
-### 0. Legacy Baseline Research
-* **[VIDEO_PSALM_ARCHITECTURE.md](./VIDEO_PSALM_ARCHITECTURE.md)** — Static reverse-engineering report of legacy Windows VideoPsalm (`v1.29.0.25050`), detailing its `.NET Framework 4.0` WinForms/WPF hybrid pipeline, `10000 × 10000` virtual canvas, `OutlinedText` geometry renderer, and `.vpc` songbook storage format.
-
-### 1. Next-Gen Engineering Specifications (`docs/`)
+### Engineering Specifications (`docs/`)
 1. **[01 — Product Vision & Requirements](./docs/01_PRODUCT_VISION_AND_REQUIREMENTS.md)**
    * Performance targets (`~25–30 MB` installer, `<150 MB` RAM, `<2ms` search, low-end 4GB PC guarantee) and the 5 core functional pillars.
 2. **[02 — System Architecture & Technology Stack](./docs/02_SYSTEM_ARCHITECTURE_AND_STACK.md)**
