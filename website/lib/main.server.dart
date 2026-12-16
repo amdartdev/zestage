@@ -6,6 +6,7 @@ library;
 import 'package:jaspr/server.dart';
 import 'package:jaspr_content/components/callout.dart';
 import 'package:jaspr_content/components/code_block.dart';
+import 'package:jaspr_content/components/github_button.dart';
 import 'package:jaspr_content/components/header.dart';
 import 'package:jaspr_content/components/image.dart';
 import 'package:jaspr_content/components/sidebar.dart';
@@ -42,6 +43,7 @@ void main() {
             logo: '/images/logo.svg',
             items: [
               ThemeToggle(),
+              GitHubButton(repo: 'amdartdev/zestage'),
             ],
           ),
           sidebar: Sidebar(

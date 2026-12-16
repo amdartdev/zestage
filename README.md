@@ -20,7 +20,7 @@ Zestage is designed for church media booths, worship teams, and live speakers ru
 
 ## Quick Start (Windows)
 
-1. Download the latest **`ZestageSetup-*-x64.exe`** installer (or **`Zestage-*-windows-portable.zip`** for USB / portable use) from **Releases**.
+1. Download the latest **`ZestageSetup-*-x64.exe`** installer (or **`Zestage-*-windows-portable.zip`** for USB / portable use) from [GitHub Releases](https://github.com/amdartdev/zestage/releases).
 2. Launch **Zestage Studio** and connect your secondary projector or OBS output.
 3. Open **Library → Bibles** to install your preferred Bible translations and **Songs → Catalog** for public-domain starter hymnals.
 4. Click any verse, song stanza, or slide to preview, then take it **Live**.
@@ -29,7 +29,7 @@ Zestage is designed for church media booths, worship teams, and live speakers ru
 
 ## End-User Documentation (Jaspr Docs Site)
 
-The full operator manual lives in [`website/`](./website) (built with [Jaspr](https://jaspr.site) + `jaspr_content` in pure Dart):
+Read the full operator manual online at **[amdartdev.github.io/zestage](https://amdartdev.github.io/zestage/)**, or preview it locally from [`website/`](./website) (built with [Jaspr](https://jaspr.site) + `jaspr_content` in pure Dart):
 
 ```bash
 cd website
