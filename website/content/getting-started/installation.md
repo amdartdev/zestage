@@ -40,3 +40,12 @@ The portable ZIP includes a `portable.dat` marker file so Zestage keeps its conf
 
 - **Installer users:** Download and run the new `ZestageSetup` installer. Your existing SQLite library and settings are preserved automatically.
 - **Portable users:** Extract the new portable ZIP and copy your existing library database (`zestage_library.db`) and settings into the updated folder.
+
+## Evaluation & Offline Licensing
+
+Zestage uses a church-friendly **perpetual evaluation** model:
+
+- Every feature works offline from day one with **zero watermarks and zero feature lockouts**.
+- After 40 days of evaluation, a single dismissible reminder appears once on startup (never on your projector, OBS overlay, NDI stream, or Stage Monitor).
+- To activate a purchased license offline, open **Settings → License & About**, paste your `ZESTAGE-LIC1...` key (or click **Load .zlic File**), and click **Activate License**.
+

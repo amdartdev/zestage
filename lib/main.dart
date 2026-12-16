@@ -7,6 +7,7 @@ import 'broadcast/broadcast_hub.dart';
 import 'broadcast/display_manager.dart';
 import 'core/config/app_branding.dart';
 import 'core/fonts/font_manager.dart';
+import 'core/licensing/license_controller.dart';
 import 'core/theme/studio_theme.dart';
 import 'data/database/app_database.dart';
 import 'data/database/bible_service.dart';
@@ -28,9 +29,11 @@ Future<void> main(List<String> args) async {
   await ProceduralShaderManager.instance.prewarmAll();
   await FontManager().initialize();
 
-  // 1. Initialize Settings Service
+  // 1. Initialize Settings & Offline License Services
   final settingsController = SettingsController();
   await settingsController.initialize();
+  final licenseController = LicenseController();
+  await licenseController.initialize();
 
   // 2. Open Disk-backed SQLite3 FTS5 Database (Songs, Stanzas, FTS5 index)
   final database = await AppDatabase.openDiskDatabase();
@@ -90,6 +93,7 @@ Future<void> main(List<String> args) async {
       playlist: playlist,
       displayManager: displayManager,
       settingsController: settingsController,
+      licenseController: licenseController,
     ),
   );
 }
@@ -101,6 +105,7 @@ class ZestageStudioApp extends StatelessWidget {
   final ServicePlaylist? playlist;
   final DisplayManager? displayManager;
   final SettingsController? settingsController;
+  final LicenseController? licenseController;
 
   const ZestageStudioApp({
     super.key,
@@ -110,6 +115,7 @@ class ZestageStudioApp extends StatelessWidget {
     this.playlist,
     this.displayManager,
     this.settingsController,
+    this.licenseController,
   });
 
   @override
@@ -134,6 +140,7 @@ class ZestageStudioApp extends StatelessWidget {
                   playlist: playlist,
                   displayManager: displayManager,
                   settingsController: settingsController,
+                  licenseController: licenseController,
                 ),
               );
             },
@@ -155,6 +162,7 @@ class ZestageStudioApp extends StatelessWidget {
         playlist: playlist,
         displayManager: displayManager,
         settingsController: settingsController,
+        licenseController: licenseController,
       ),
     );
   }
