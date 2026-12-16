@@ -12,7 +12,9 @@ This walkthrough gets a new media volunteer ready to run a live service in five 
 3. Open **Settings → Displays** (or press `F5`) to open the borderless **Live Projector Output** window on your secondary display.
 
 <Info>
+
 If your projector is not connected yet, you can still rehearse everything using the built-in **Preview** and **Program (Live)** monitors at the top of Zestage Studio.
+
 </Info>
 
 ## Step 2: Install a Bible & Starter Songbook
@@ -46,5 +48,7 @@ Keep these four single-key controls handy during every service:
 | `F` | **Freeze** | Hold the current live slide on the projector while you search or fix something behind the scenes. |
 
 <Warning>
+
 Single-letter shortcuts (`B`, `C`, `F`, `L`, `Space`) automatically pause while your cursor is inside a search box or text field, so typing will never accidentally blackout the projector.
+
 </Warning>

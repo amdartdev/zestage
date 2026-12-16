@@ -22,5 +22,7 @@ When OBS Studio and Zestage run on the same computer, clicking inside OBS takes 
    - **Deckboard Desktop Touch Mode (same PC):** Use **Multi Actions** with a single **Keypress** step instead of a plain Keypress action so Windows receives the proper scan code.
 
 <Warning>
+
 Background shortcuts start **off** for every binding. Any key you enable for background use is reserved system-wide while Zestage is running—including ordinary typing keys—so prefer function keys or modifier combinations (like `Ctrl+Alt+...` or `F13–F24` / `Ctrl+Shift+...`) if you also type in other apps during the service. If Windows or another app already reserves a combination, Zestage displays a registration message next to that action.
+
 </Warning>

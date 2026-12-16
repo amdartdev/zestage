@@ -21,7 +21,9 @@ Zestage is engineered to run smoothly on modest church computers:
 Your Bibles, songbooks, service plans, and settings are stored safely in your Windows user profile (`%APPDATA%`), so upgrading to a newer release keeps your entire library intact.
 
 <Info>
+
 Because Zestage is an open-source release without a paid commercial code-signing certificate, Windows SmartScreen may show *"Windows protected your PC"* on first run. Click **More info → Run anyway** after verifying the file's SHA-256 hash against `SHA256SUMS.txt` on the Releases page.
+
 </Info>
 
 ## Option 2: Portable Mode (USB Drive or Shared Laptop)

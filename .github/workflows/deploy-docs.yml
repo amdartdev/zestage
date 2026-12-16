@@ -42,6 +42,35 @@ jobs:
         working-directory: website
         run: dart pub global run jaspr_cli:jaspr build
 
+      - name: Configure GitHub Pages subpath & .nojekyll
+        env:
+          REPO_NAME: ${{ github.event.repository.name }}
+          REPO_OWNER: ${{ github.repository_owner }}
+        run: |
+          touch website/build/jaspr/.nojekyll
+          # Rewrite root-relative paths for standard project sites (https://<user>.github.io/<repo>/).
+          # Skip if deploying to a user/org root site (<owner>.github.io) or if a custom CNAME is present.
+          if [ "${REPO_NAME,,}" != "${REPO_OWNER,,}.github.io" ] && [ ! -f website/build/jaspr/CNAME ]; then
+            python3 - <<'PY'
+          import os, pathlib, re
+
+          prefix = "/" + os.environ["REPO_NAME"].strip("/")
+          root = pathlib.Path("website/build/jaspr")
+
+          for html_file in root.rglob("*.html"):
+              text = html_file.read_text(encoding="utf-8")
+              # Prefix root-relative href="/..." and src="/..." (including <base href="/"/>)
+              # while leaving protocol-relative // and external URLs untouched.
+              text = re.sub(
+                  r'(href|src)="/(?!/)',
+                  lambda m: f'{m.group(1)}="{prefix}/',
+                  text,
+              )
+              html_file.write_text(text, encoding="utf-8")
+          print(f"Rewrote GitHub Pages base path to {prefix}/")
+          PY
+          fi
+
       - name: Configure Pages
         uses: actions/configure-pages@v5
 

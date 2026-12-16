@@ -6,7 +6,9 @@ description: Printable default keyboard shortcuts reference for Zestage Studio o
 All shortcuts below are the **Zestage Default** profile and can be customized anytime in **Settings → Shortcuts** (`Ctrl+,`). On macOS, replace `Ctrl` with `Cmd`.
 
 <Info>
+
 Unmodified single-key shortcuts (`Space`, `B`, `C`, `F`, `L`, `S`, `1`–`4`, arrows) automatically pause while typing inside a search box or text field. Function keys (`F5`–`F8`) and modifier shortcuts (`Ctrl+...`) remain active.
+
 </Info>
 
 ## Slide & Service Navigation

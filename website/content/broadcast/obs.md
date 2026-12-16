@@ -17,7 +17,9 @@ Use this method if you want Zestage's styled lower-thirds, typography, and live 
 5. Press `F7` in Zestage anytime to toggle the OBS lower-third overlay.
 
 <Info>
+
 Because `/overlay` renders on a transparent background, your lower-third lyrics and scriptures sit cleanly over your live camera feed.
+
 </Info>
 
 ## Method 2: Markdown Text Output (Native OBS Text Sources)

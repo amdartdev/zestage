@@ -6,7 +6,9 @@ description: Fast, reliable worship and live presentation studio for church medi
 **Zestage** is a lightweight worship and live presentation studio built for Windows, Linux, and macOS. It is designed to start in under a second and run smoothly even on older sanctuary laptops, while giving your media team modern broadcast tools for projectors, OBS Studio, NDI, and stage confidence monitors.
 
 <Info>
+
 New to the media booth? Jump straight to the [5-Minute Sunday Quickstart](/getting-started/quickstart) to go from a fresh install to projecting your first song and scripture.
+
 </Info>
 
 ## What You Can Do With Zestage
