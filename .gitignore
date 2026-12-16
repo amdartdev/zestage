@@ -50,3 +50,7 @@ app.*.map.json
 # Multi-agent workspace
 .agents/
 .dartServerTemp/
+
+# Local-only reference notes & design scratch
+VIDEO_PSALM_ARCHITECTURE.md
+Ui-redesign/
