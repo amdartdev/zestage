@@ -21,6 +21,7 @@ import '../broadcast/display_manager.dart';
 import '../broadcast/ndi/ndi_frame_capturer.dart';
 import '../broadcast/ndi/ndi_sender_service.dart';
 import '../broadcast/projector_output_window.dart';
+import '../core/licensing/license_controller.dart';
 import '../core/shortcuts/shortcut_binding.dart';
 import '../core/shortcuts/shortcut_controller.dart';
 import '../core/shortcuts/studio_action.dart';
@@ -44,6 +45,7 @@ import 'components/library/bible_translations_dialog.dart';
 import 'components/library/content_library_panel.dart';
 import 'components/library/scripture_passage.dart';
 import 'components/library/songbook_catalog_dialog.dart';
+import 'components/licensing/evaluation_reminder_dialog.dart';
 import 'components/media/media_manager_view.dart';
 import 'components/sequence/empty_workspace_state.dart';
 import 'components/sequence/slide_sequence_list.dart';
@@ -66,6 +68,7 @@ class StudioShell extends StatefulWidget {
   final ServicePlaylist? playlist;
   final DisplayManager? displayManager;
   final SettingsController? settingsController;
+  final LicenseController? licenseController;
 
   const StudioShell({
     super.key,
@@ -75,6 +78,7 @@ class StudioShell extends StatefulWidget {
     this.playlist,
     this.displayManager,
     this.settingsController,
+    this.licenseController,
   });
 
   @override
@@ -157,6 +161,18 @@ class _StudioShellState extends State<StudioShell> {
     return item.slides[slideIdx];
   }
 
+  void _scheduleEvaluationReminderIfNeeded() {
+    final controller = widget.licenseController;
+    if (controller == null || !controller.state.shouldPromptOnStartup) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !controller.state.shouldPromptOnStartup) return;
+      EvaluationReminderDialog.show(
+        context: context,
+        licenseController: controller,
+      );
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -172,6 +188,7 @@ class _StudioShellState extends State<StudioShell> {
         widget.settingsController ??
         SettingsController(displayManager: _displayManager);
     _settingsController.attachDisplayManager(_displayManager);
+    _scheduleEvaluationReminderIfNeeded();
     final settings = _settingsController.settings;
     _configuredShader = (
       settings.defaultShaderPreset,
@@ -1751,6 +1768,7 @@ class _StudioShellState extends State<StudioShell> {
           shortcutController: _shortcutController,
           onFeedback: _toast,
           bibleService: _bibleService,
+          licenseController: widget.licenseController,
           onRecordingChanged: (recording) =>
               _recordingSettingsShortcut = recording,
         ),

@@ -24,6 +24,7 @@ dependencies:
   screen_retriever: ^0.3.0
   window_manager: ^0.2.3
   crypto: ^3.0.3
+  cryptography: ^2.7.0
   ffi: ^2.1.4
   bible_json_db:
     path: ../bible-db/Bible-json-main

@@ -80,3 +80,14 @@ To build the Windows release installer and portable ZIP:
 - [Coding Conventions](./docs/CODING_CONVENTIONS.md)
 - [Markdown Text Output Guide](./docs/MARKDOWN_TEXT_OUTPUT.md) & [OBS Markdown Reader](./docs/OBS_MARKDOWN_READER.md)
 - [Songbook Catalog & Custom Feeds Spec](./docs/SONGBOOK_CATALOG_AND_FEEDS.md)
+
+---
+
+## License & Support
+
+Zestage follows a church-friendly **perpetual evaluation (WinRAR-style)** model under the [Zestage License](./LICENSE):
+
+- **40-day silent evaluation** with 100% of features unlocked and zero watermarks.
+- After 40 days, a single dismissible reminder appears once on startup—never during live projection.
+- Purchase a one-time license and activate offline in **Settings → License & About** (by pasting your `ZESTAGE-LIC1...` key or loading a `.zlic` file) to remove the reminder permanently.
+

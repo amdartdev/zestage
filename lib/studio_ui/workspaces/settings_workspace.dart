@@ -8,6 +8,7 @@ import '../../broadcast/broadcast_hub.dart';
 import '../../broadcast/display_manager.dart';
 import '../../broadcast/markdown_text_output.dart';
 import '../../broadcast/server/local_broadcast_server.dart';
+import '../../core/licensing/license_controller.dart';
 import '../../core/shortcuts/shortcut_controller.dart';
 import '../../core/theme/studio_theme.dart';
 import '../../data/database/bible_service.dart';
@@ -16,6 +17,7 @@ import '../../settings/ui/slide_font_options.dart';
 import '../components/common/studio_button.dart';
 import '../components/common/studio_primitives.dart';
 import '../components/library/bible_translations_dialog.dart';
+import 'settings_license.dart';
 import 'settings_shortcuts.dart';
 
 enum _Section {
@@ -43,6 +45,11 @@ enum _Section {
     'Keyboard Shortcuts',
     Icons.keyboard_outlined,
     'Select a key, then press its replacement.',
+  ),
+  license(
+    'License & About',
+    Icons.verified_user_outlined,
+    'View evaluation status, activate an offline license key, and check version info.',
   );
 
   const _Section(this.label, this.icon, this.description);
@@ -61,6 +68,7 @@ class SettingsWorkspace extends StatefulWidget {
     required this.bibleService,
     required this.onFeedback,
     required this.onRecordingChanged,
+    this.licenseController,
   });
 
   final SettingsController settingsController;
@@ -70,6 +78,7 @@ class SettingsWorkspace extends StatefulWidget {
   final BibleService bibleService;
   final ValueChanged<String> onFeedback;
   final ValueChanged<bool> onRecordingChanged;
+  final LicenseController? licenseController;
 
   @override
   State<SettingsWorkspace> createState() => _SettingsWorkspaceState();
@@ -78,10 +87,15 @@ class SettingsWorkspace extends StatefulWidget {
 class _SettingsWorkspaceState extends State<SettingsWorkspace> {
   final _compactScroll = ScrollController();
   _Section _section = _Section.bibles;
+  LicenseController? _ownedLicenseController;
+
+  LicenseController get _licenseController =>
+      widget.licenseController ?? (_ownedLicenseController ??= LicenseController());
 
   @override
   void dispose() {
     _compactScroll.dispose();
+    _ownedLicenseController?.dispose();
     super.dispose();
   }
 
@@ -240,6 +254,10 @@ class _SettingsWorkspaceState extends State<SettingsWorkspace> {
                     controller: widget.shortcutController,
                     onSaved: settings.updateCustomShortcuts,
                     onRecordingChanged: widget.onRecordingChanged,
+                  ),
+                  _Section.license => SettingsLicenseSection(
+                    controller: _licenseController,
+                    onFeedback: widget.onFeedback,
                   ),
                   _Section.bibles => const SizedBox.shrink(),
                 },
