@@ -49,7 +49,7 @@ CREATE VIRTUAL TABLE fts_bible_verses USING fts5(
 ```
 
 ### 2.2 Core Songbook & Song Tables
-Mirrors the domain hierarchy reverse-engineered in [VIDEO_PSALM_ARCHITECTURE.md](../VIDEO_PSALM_ARCHITECTURE.md) (`SongBook` $\rightarrow$ `Song` $\rightarrow$ `SongVerse`):
+Uses a normalized three-level songbook domain hierarchy (`SongBook` $\rightarrow$ `Song` $\rightarrow$ `SongVerse`):
 
 ```sql
 CREATE TABLE songbooks (
@@ -133,7 +133,7 @@ The unified search bar in the Operator Studio automatically detects whether the 
 
 ## 4. Legacy VideoPsalm (`.vpc` / `.json`) Importer Specification
 
-As revealed in Section 4 of [VIDEO_PSALM_ARCHITECTURE.md](../VIDEO_PSALM_ARCHITECTURE.md), VideoPsalm stores songbooks and Bibles in `.vpc` archives (ZIP files created with `Ionic.Zip.Reduced.dll` containing a custom lightly-relaxed JSON file written by `VideoPsalmJSon`).
+Legacy `.vpc` songbook and Bible archives are ZIP containers holding a lightly-relaxed JSON payload.
 
 ### 4.1 `.vpc` Import Pipeline (Runs in Background `DbIsolate`)
 1. **Archive Inspection:**

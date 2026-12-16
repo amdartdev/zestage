@@ -10,7 +10,7 @@
 **VidPsalm (Next-Gen)** is a ground-up, cross-platform reimagining of the legacy Windows-only VideoPsalm worship and presentation software, engineered purely in **Flutter & Dart** for **Windows, Linux, and macOS** (with companion support for Web/OBS and Mobile/Tablet stage views).
 
 ### Why We Are Rebuilding It
-As documented in [VIDEO_PSALM_ARCHITECTURE.md](../VIDEO_PSALM_ARCHITECTURE.md), legacy VideoPsalm (`v1.29`) relies on a `.NET Framework 4.0` hybrid WinForms + WPF (`ElementHost`) architecture and ships with **~150 MB of DevExpress WinForms DLLs**. While feature-rich, it is locked to Windows, carries heavy UI framework dependencies, and lacks modern broadcast outputs (native NDI with alpha, OBS browser overlays, GPU fragment shaders, and real-time interactive scripture emphasis).
+Legacy Windows-only worship presentation apps often rely on heavy `.NET Framework` desktop UI frameworks and ship with large third-party UI libraries, leaving them locked to Windows and lacking modern broadcast outputs (native NDI with alpha, OBS browser overlays, GPU fragment shaders, and real-time interactive scripture emphasis).
 
 ### Core Engineering Targets
 | Metric | Legacy VideoPsalm (`v1.29`) | Next-Gen Target (Pure Flutter + Dart) |
