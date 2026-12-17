@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../../core/fonts/font_manager.dart';
 import '../../../core/theme/studio_theme.dart';
 import '../../../domain/models/verse_annotation.dart';

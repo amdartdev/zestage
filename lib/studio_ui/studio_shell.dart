@@ -13,7 +13,7 @@ import '../data/database/smart_search_parser.dart';
 import '../rendering/shaders/procedural_shader_manager.dart';
 import '../settings/ui/overlay_layout_designer_dialog.dart';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../broadcast/broadcast_hub.dart';
