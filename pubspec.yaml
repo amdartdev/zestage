@@ -2,7 +2,7 @@ name: zestage
 description: "Zestage: Next-Generation Worship & Stage Presentation Studio"
 publish_to: 'none'
 
-version: 1.0.0-rc.2+11
+version: 1.0.0+12
 
 environment:
   sdk: ^3.13.2
@@ -27,7 +27,7 @@ dependencies:
   cryptography: ^2.7.0
   ffi: ^2.1.4
   bible_json_db:
-    path: ../bible-db/Bible-json-main
+    path: packages/bible_json_db
   file_selector: ^1.0.3
   video_player: ^2.14.1
   video_player_win: ^3.3.1
