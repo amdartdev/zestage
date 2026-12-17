@@ -28,7 +28,7 @@ packages:
   bible_json_db:
     dependency: "direct main"
     description:
-      path: "../bible-db/Bible-json-main"
+      path: "packages/bible_json_db"
       relative: true
     source: path
     version: "1.1.0"
