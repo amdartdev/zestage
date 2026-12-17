@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Predefined slide layout templates for Built-In Slide & Sermon Notes Studio.
 enum SlideTemplate {

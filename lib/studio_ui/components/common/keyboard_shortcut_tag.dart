@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../../core/shortcuts/shortcut_controller.dart';
 import '../../../core/shortcuts/studio_action.dart';
 import '../../../core/theme/studio_theme.dart';

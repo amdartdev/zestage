@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../rendering/shaders/procedural_shader_manager.dart';
 import 'projection_slide.dart';

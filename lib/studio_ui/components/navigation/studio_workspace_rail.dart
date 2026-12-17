@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../broadcast/broadcast_hub.dart';
 import '../../../core/theme/studio_theme.dart';

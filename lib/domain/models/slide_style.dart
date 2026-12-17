@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Represents a rectangle inside the normalized `10000 x 10000` virtual canvas
 /// coordinate space (compatible with legacy VideoPsalm's `ScreenControl`).
