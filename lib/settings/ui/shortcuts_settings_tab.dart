@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../../core/shortcuts/shortcut_binding.dart';
 import '../../core/shortcuts/shortcut_controller.dart';

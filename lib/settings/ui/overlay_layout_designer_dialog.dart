@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../broadcast/broadcast_hub.dart';
 import '../../studio_ui/components/common/studio_primitives.dart';
