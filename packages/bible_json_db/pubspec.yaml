@@ -1,0 +1,13 @@
+name: bible_json_db
+description: Pure Dart hybrid online/offline lazy-loading Bible database, reference parser, parallel translation engine, and full-text search for VideoPsalm modernization in Flutter.
+version: 1.1.0
+publish_to: 'none'
+
+environment:
+  sdk: ^3.0.0
+
+dependencies:
+  crypto: ^3.0.3
+
+dev_dependencies:
+  test: ^1.25.0

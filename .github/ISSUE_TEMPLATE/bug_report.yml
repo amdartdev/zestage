@@ -1,0 +1,91 @@
+name: Bug Report
+description: Report a bug, crash, layout overflow, or broadcast/shortcut issue in Zestage.
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Detailed reports help us reproduce and fix issues quickly—especially anything affecting live services.
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: A clear, concise summary of the bug.
+      placeholder: Example: Pressing Blackout from Deckboard does not clear the projector while OBS has focus.
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Zestage Version
+      description: Check Settings -> License & About (e.g., 1.0.0-rc.2+11 or Installer vs Portable ZIP).
+      placeholder: "1.0.0-rc.2+11 (Windows Installer)"
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: Operating System & Hardware
+      description: OS version, display setup, and approximate RAM/GPU if relevant.
+      placeholder: "Windows 11 24H2, 1080p laptop + 1080p HDMI projector (Extended)"
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: outputs
+    attributes:
+      label: Active Outputs & Integrations
+      description: Select everything active when the bug occurred.
+      options:
+        - label: Secondary Projector / Extended Display
+        - label: OBS Browser Source (/overlay)
+        - label: OBS Markdown Text Output (zestage_markdown.lua)
+        - label: NDI Output (Live / Lower-Thirds RGBA)
+        - label: Stage Confidence Monitor (/stage)
+        - label: Deckboard / Stream Deck / Windows Background Shortcuts
+
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Live-Service Impact
+      options:
+        - Critical (blocks or interrupts live projection)
+        - High (major feature broken, workaround exists)
+        - Medium (annoying issue or visual glitch)
+        - Low (minor polish or edge case)
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: Exact step-by-step instructions so we can reproduce the issue.
+      value: |
+        1. Open Zestage Studio...
+        2. Go to...
+        3. Click / press...
+        4. Observe error...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected_vs_actual
+    attributes:
+      label: Expected vs. Actual Behavior
+      placeholder: |
+        Expected: ...
+        Actual: ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Screenshots, Error Messages, or Logs
+      description: Paste any error text or drag-and-drop screenshots/videos here.
+      placeholder: Attach screenshots or paste console output if available.
