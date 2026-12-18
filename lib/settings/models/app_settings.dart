@@ -30,6 +30,8 @@ class AppSettings {
 
   // Broadcast & Streaming Hub (Milestone 3)
   final int broadcastPort;
+  /// Empty means automatically use the host machine's current IPv4 address.
+  final String broadcastHost;
   final String? markdownOutputPath;
   final bool markdownOutputEnabled;
   final bool markdownHttpEnabled;
@@ -88,6 +90,7 @@ class AppSettings {
     this.targetProjectorDisplayId,
     this.autoLaunchProjectorOnStartup = false,
     this.broadcastPort = 7777,
+    this.broadcastHost = '',
     this.markdownOutputPath,
     this.markdownOutputEnabled = false,
     this.markdownHttpEnabled = false,
@@ -218,6 +221,7 @@ class AppSettings {
     bool clearTargetProjectorDisplayId = false,
     bool? autoLaunchProjectorOnStartup,
     int? broadcastPort,
+    String? broadcastHost,
     String? markdownOutputPath,
     bool? markdownOutputEnabled,
     bool? markdownHttpEnabled,
@@ -275,6 +279,7 @@ class AppSettings {
       autoLaunchProjectorOnStartup:
           autoLaunchProjectorOnStartup ?? this.autoLaunchProjectorOnStartup,
       broadcastPort: broadcastPort ?? this.broadcastPort,
+      broadcastHost: broadcastHost ?? this.broadcastHost,
       markdownOutputPath: markdownOutputPath ?? this.markdownOutputPath,
       markdownOutputEnabled:
           markdownOutputEnabled ?? this.markdownOutputEnabled,
@@ -350,6 +355,7 @@ class AppSettings {
       'targetProjectorDisplayId': targetProjectorDisplayId,
       'autoLaunchProjectorOnStartup': autoLaunchProjectorOnStartup,
       'broadcastPort': broadcastPort,
+      'broadcastHost': broadcastHost,
       'markdownOutputPath': markdownOutputPath,
       'markdownOutputEnabled': markdownOutputEnabled,
       'markdownHttpEnabled': markdownHttpEnabled,
@@ -403,6 +409,7 @@ class AppSettings {
       autoLaunchProjectorOnStartup:
           json['autoLaunchProjectorOnStartup'] as bool? ?? false,
       broadcastPort: json['broadcastPort'] as int? ?? 7777,
+      broadcastHost: json['broadcastHost'] as String? ?? '',
       markdownOutputPath: json['markdownOutputPath'] as String?,
       markdownOutputEnabled: json['markdownOutputEnabled'] as bool? ?? false,
       markdownHttpEnabled: json['markdownHttpEnabled'] as bool? ?? false,

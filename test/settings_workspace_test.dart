@@ -217,7 +217,7 @@ void main() {
       expect(find.text('Applying…'), findsOneWidget);
       expect(fixture.server.requestedPorts, [9100]);
       expect(
-        find.text('http://localhost:$initialPort/overlay'),
+        find.text('http://192.168.1.25:$initialPort/overlay'),
         findsOneWidget,
       );
       fixture.server.portResult.complete(false);
@@ -235,7 +235,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(fixture.settings.settings.broadcastPort, 9100);
       expect(fixture.server.port, 9100);
-      expect(find.text('http://localhost:9100/stage'), findsOneWidget);
+      expect(find.text('http://192.168.1.25:9100/stage'), findsOneWidget);
       for (final label in ['OBS overlay', 'Stage feed']) {
         final copy = find.byTooltip('Copy $label URL');
         await tester.ensureVisible(copy);
@@ -243,8 +243,8 @@ void main() {
         await tester.pump();
       }
       expect(clipboard, [
-        'http://localhost:9100/overlay',
-        'http://localhost:9100/stage',
+        'http://192.168.1.25:9100/overlay',
+        'http://192.168.1.25:9100/stage',
       ]);
       expect(fixture.feedback, [
         'Copied OBS overlay URL',
@@ -252,6 +252,69 @@ void main() {
       ]);
     },
   );
+
+  testWidgets('broadcast host can use a detected IP, localhost or custom host', (
+    tester,
+  ) async {
+    final fixture = _Fixture();
+    final copied = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied.add((call.arguments as Map)['text'] as String);
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await fixture.pump(tester);
+    await _select(tester, 'Broadcast');
+    await tester.pumpAndSettle();
+    expect(find.text('http://192.168.1.25:7777/overlay'), findsOneWidget);
+    expect(find.text('http://192.168.1.25:7777/stage'), findsOneWidget);
+
+    Future<void> tap(String label) async {
+      final button = find.text(label);
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+    }
+
+    await tap('Use localhost');
+    expect(fixture.settings.settings.broadcastHost, 'localhost');
+    expect(find.text('http://localhost:7777/stage'), findsOneWidget);
+    final host = _field('Broadcast host');
+    final copy = find.byTooltip('Copy Stage feed URL');
+    await tester.ensureVisible(copy);
+    await tester.tap(copy);
+    await tester.pump();
+    expect(copied, ['http://localhost:7777/stage']);
+
+    await tester.ensureVisible(host);
+    await tester.enterText(host, 'http://invalid.local');
+    await tap('Apply host');
+    expect(find.text('Enter a valid IPv4 address or host name.'), findsOneWidget);
+    expect(fixture.settings.settings.broadcastHost, 'localhost');
+
+    await tester.enterText(host, 'booth.local');
+    await tap('Apply host');
+    expect(fixture.settings.settings.broadcastHost, 'booth.local');
+    expect(find.text('http://booth.local:7777/overlay'), findsOneWidget);
+
+    await tap('Automatic IP');
+    expect(fixture.settings.settings.broadcastHost, isEmpty);
+    expect(find.text('http://192.168.1.25:7777/stage'), findsOneWidget);
+    final detected = find.byTooltip('Choose detected address');
+    await tester.ensureVisible(detected);
+    await tester.tap(detected);
+    await tester.pumpAndSettle();
+    await tap('10.0.0.12');
+    expect(fixture.settings.settings.broadcastHost, '10.0.0.12');
+    expect(find.text('http://10.0.0.12:7777/overlay'), findsOneWidget);
+    expect(fixture.server.requestedPorts, isEmpty);
+    expect(fixture.server.isRunning, isTrue);
+  });
 
   testWidgets('Markdown output needs a destination and copies its path', (
     tester,
@@ -564,7 +627,9 @@ class _Fixture {
     isPrimary: false,
   );
 
-  final settings = SettingsController();
+  final settings = SettingsController(
+    broadcastAddressDiscovery: () async => ['192.168.1.25', '10.0.0.12'],
+  );
   final displays = DisplayManager();
   final shortcuts = ShortcutController();
   final server = _PortServer();

@@ -9,10 +9,9 @@ Zestage gives livestream teams two reliable ways to send lyrics and scripture in
 
 Use this method if you want Zestage's styled lower-thirds, typography, and live scripture highlights rendered automatically.
 
-1. In Zestage, make sure the local broadcast server is running (check the port in **Settings → Broadcast**, default `8080`).
+1. In Zestage, make sure the local broadcast server is running (default port `7777`).
 2. In **OBS Studio**, add a **Browser** source to your scene.
-3. Set the URL to:
-   `http://localhost:8080/overlay`
+3. In **Settings → Broadcast → Local feeds**, copy the **OBS overlay** URL into the browser source. Zestage automatically uses the booth computer's network IP. For OBS running on the same computer, select **Use localhost**. You can also enter a custom IPv4 address or host name and select **Apply host**.
 4. Set Width to `1920` and Height to `1080`.
 5. Press `F7` in Zestage anytime to toggle the OBS lower-third overlay.
 
