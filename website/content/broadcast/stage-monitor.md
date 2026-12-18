@@ -7,14 +7,14 @@ The **Stage Confidence Monitor** runs inside Zestage's built-in local web server
 
 ## Opening the Stage View
 
-1. Find your booth computer's local IP address (or use `localhost` on the same machine) and Zestage's broadcast port (default `8080`).
-2. Open one of these URLs on your stage display or tablet:
+1. Open **Settings → Broadcast → Local feeds** and copy the **Stage feed** URL. Zestage automatically selects the booth computer's current network IP and uses port `7777` by default. To select another network address, enter a host or choose a detected address. Use **Use localhost** when the stage browser runs on the booth computer.
+2. Open the URL on your stage display or tablet. Append a mode as shown below:
 
 | Mode | URL | Best For |
 | :--- | :--- | :--- |
-| **Default / Pulpit** | `http://<booth-ip>:8080/stage?mode=pulpit` | Pastors & speakers (current slide, private notes, countdown timer) |
-| **Musician** | `http://<booth-ip>:8080/stage?mode=musician` | Worship band (current lyrics with inline chords + Up Next preview) |
-| **Timer** | `http://<booth-ip>:8080/stage?mode=timer` | Large high-contrast clock & segment countdown |
+| **Default / Pulpit** | `http://<booth-ip>:7777/stage?mode=pulpit` | Pastors & speakers (current slide, private notes, countdown timer) |
+| **Musician** | `http://<booth-ip>:7777/stage?mode=musician` | Worship band (current lyrics with inline chords + Up Next preview) |
+| **Timer** | `http://<booth-ip>:7777/stage?mode=timer` | Large high-contrast clock & segment countdown |
 
 ## Countdown Timers & Presets
 

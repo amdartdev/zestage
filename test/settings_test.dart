@@ -16,6 +16,8 @@ void main() {
       expect(settings.churchName, equals('Grace Sanctuary'));
       expect(settings.lowSpecEcoMode, isFalse);
       expect(settings.broadcastPort, equals(7777));
+      expect(settings.broadcastHost, isEmpty);
+      expect(AppSettings.fromJson({}).broadcastHost, isEmpty);
       expect(settings.overscanMargins.left, equals(0.0));
       expect(settings.defaultShaderPreset, equals('aurora'));
       expect(settings.themeMode, equals('dark'));
@@ -33,6 +35,7 @@ void main() {
         overscanTop: 18.0,
         targetProjectorDisplayId: 'monitor_aud_2',
         broadcastPort: 8888,
+        broadcastHost: 'booth.local',
         defaultShaderPreset: 'bokeh',
         themeMode: 'light',
       );
@@ -48,6 +51,7 @@ void main() {
       expect(reloaded.overscanMargins.top, equals(18.0));
       expect(reloaded.targetProjectorDisplayId, equals('monitor_aud_2'));
       expect(reloaded.broadcastPort, equals(8888));
+      expect(reloaded.broadcastHost, equals('booth.local'));
       expect(reloaded.defaultShaderPreset, equals('bokeh'));
       expect(reloaded.themeMode, equals('light'));
       expect(reloaded.isLightMode, isTrue);
@@ -132,13 +136,50 @@ void main() {
       expect(controller2.settings.churchName, equals('New Hope Tabernacle'));
     });
 
+    test('broadcast host follows discovery until a valid override is saved', () async {
+      var addresses = ['192.168.1.25', '10.0.0.12'];
+      final controller = SettingsController(
+        broadcastAddressDiscovery: () async => addresses,
+      );
+      addTearDown(controller.dispose);
+      await controller.initialize(customDirectory: tempDir);
+      expect(controller.broadcastUrl('/stage'), 'http://192.168.1.25:7777/stage');
+      expect(controller.broadcastAddresses, addresses);
+
+      expect(await controller.setBroadcastHost(' LOCALHOST '), isTrue);
+      for (final invalid in ['http://host', 'host:7777', '0.0.0.0', '999.1.2.3', 'host/path']) {
+        expect(await controller.setBroadcastHost(invalid), isFalse);
+      }
+      addresses = ['192.168.1.26'];
+      await controller.refreshBroadcastAddresses();
+      expect(controller.broadcastUrl('/overlay'), 'http://localhost:7777/overlay');
+
+      final reloaded = SettingsController(
+        broadcastAddressDiscovery: () async => addresses,
+      );
+      addTearDown(reloaded.dispose);
+      await reloaded.initialize(customDirectory: tempDir);
+      expect(reloaded.settings.broadcastHost, 'localhost');
+      expect(await reloaded.setBroadcastHost(''), isTrue);
+      expect(reloaded.broadcastUrl('/overlay'), 'http://192.168.1.26:7777/overlay');
+      expect(await reloaded.setBroadcastHost('booth.local'), isTrue);
+      expect(reloaded.broadcastUrl('/stage'), 'http://booth.local:7777/stage');
+      await reloaded.setBroadcastHost('');
+      addresses = [];
+      await reloaded.refreshBroadcastAddresses();
+      expect(reloaded.broadcastUrl('/stage'), 'http://localhost:7777/stage');
+    });
+
     test('syncs overscan and target display with DisplayManager', () async {
       final displayManager = DisplayManager();
       const mon1 = DisplayInfo(id: 'm1', name: 'Mon 1', size: Size(1920, 1080), isPrimary: true);
       const mon2 = DisplayInfo(id: 'm2', name: 'Mon 2', size: Size(1920, 1080), isPrimary: false);
       displayManager.setMockDisplays([mon1, mon2]);
 
-      final controller = SettingsController(displayManager: displayManager);
+      final controller = SettingsController(
+        displayManager: displayManager,
+        broadcastAddressDiscovery: () async => ['192.168.1.25'],
+      );
       await controller.initialize(customDirectory: tempDir);
 
       await controller.setOverscanMargins(
@@ -265,7 +306,11 @@ void main() {
       const mon2 = DisplayInfo(id: 'm2', name: 'Sanctuary Projector', size: Size(1920, 1080), isPrimary: false);
       displayManager.setMockDisplays([mon1, mon2]);
 
-      final controller = SettingsController(displayManager: displayManager);
+      final controller = SettingsController(
+        displayManager: displayManager,
+        broadcastAddressDiscovery: () async => ['192.168.1.25'],
+      );
+      addTearDown(controller.dispose);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -312,8 +357,16 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('OBS Studio Lower-Third URL'), findsOneWidget);
+      expect(find.text('http://192.168.1.25:7777/overlay'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Stage Confidence Monitor URL'),
+        120,
+        scrollable: find.descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        ).first,
+      );
       expect(find.text('Stage Confidence Monitor URL'), findsOneWidget);
-      expect(find.text('http://localhost:7777/overlay'), findsOneWidget);
 
       // Tap Appearance tab
       await tester.tap(find.text('Appearance'));

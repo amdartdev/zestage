@@ -358,31 +358,37 @@ void main() {
       await tester.tap(broadcastTab);
       await tester.pumpAndSettle();
 
-      // Scroll down to reveal NDI section in ListView
-      await tester.drag(find.byType(ListView).last, const Offset(0, -350));
-      await tester.pumpAndSettle();
+      final scrollable = find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      ).first;
+      final heading = find.textContaining('NDI® Network Video Output');
+      await tester.scrollUntilVisible(heading, 120, scrollable: scrollable);
 
       // Verify NDI UI sections
-      expect(find.textContaining('NDI® Network Video Output'), findsOneWidget);
+      expect(heading, findsOneWidget);
       expect(find.textContaining('NDI Runtime Active'), findsOneWidget);
 
       final ndiSwitch = find.widgetWithText(SwitchListTile, 'Enable NDI® Video Output');
+      await tester.scrollUntilVisible(ndiSwitch, 120, scrollable: scrollable);
       expect(ndiSwitch, findsOneWidget);
 
       // Enable NDI Output
       await tester.tap(ndiSwitch);
       await tester.pumpAndSettle();
 
-      // Scroll further down if needed to see detail controls
-      await tester.drag(find.byType(ListView).last, const Offset(0, -250));
-      await tester.pumpAndSettle();
-
       // Verify detail controls appear: Source Name, Segmented Mode, Resolution, Frame Rate
-      expect(find.text('NDI Source Name (Shown in vMix / OBS)'), findsOneWidget);
-      expect(find.text('Full-Screen Presentation'), findsOneWidget);
-      expect(find.text('Transparent Lower-Third (Key+Fill)'), findsOneWidget);
-      expect(find.text('Stream Resolution'), findsOneWidget);
-      expect(find.text('Frame Rate'), findsOneWidget);
+      for (final label in [
+        'NDI Source Name (Shown in vMix / OBS)',
+        'Full-Screen Presentation',
+        'Transparent Lower-Third (Key+Fill)',
+        'Stream Resolution',
+        'Frame Rate',
+      ]) {
+        final control = find.text(label);
+        await tester.scrollUntilVisible(control, 100, scrollable: scrollable);
+        expect(control, findsOneWidget);
+      }
     });
 
     testWidgets('WorkspaceHeader renders NDI status badge and invokes onToggleNdi', (tester) async {

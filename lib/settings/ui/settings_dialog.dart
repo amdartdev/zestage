@@ -10,6 +10,7 @@ import '../models/app_settings.dart';
 import '../services/settings_controller.dart';
 import '../../core/shortcuts/shortcut_controller.dart';
 import 'shortcuts_settings_tab.dart';
+import 'broadcast_host_field.dart';
 import 'slide_font_options.dart';
 import 'output_layout_designer_dialog.dart';
 import 'overlay_layout_designer_dialog.dart';
@@ -614,10 +615,15 @@ class _SettingsDialogState extends State<SettingsDialog>
     );
   }
 
-  Widget _buildBroadcastTab(StudioPalette palette) {
-    final port = _draft.broadcastPort;
-    final obsUrl = 'http://localhost:$port/overlay';
-    final stageUrl = 'http://localhost:$port/stage';
+  Widget _buildBroadcastTab(StudioPalette palette) => ListenableBuilder(
+    listenable: widget.settingsController,
+    builder: (context, _) => _buildBroadcastTabContent(palette),
+  );
+
+  Widget _buildBroadcastTabContent(StudioPalette palette) {
+    final settings = widget.settingsController;
+    final obsUrl = settings.broadcastUrl('/overlay', settings: _draft);
+    final stageUrl = settings.broadcastUrl('/stage', settings: _draft);
 
     final ndiAvailable = NdiBindings.instance.isAvailable;
     final ndiVersion = NdiBindings.instance.getVersion();
@@ -638,6 +644,13 @@ class _SettingsDialogState extends State<SettingsDialog>
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 12),
+        BroadcastHostField(
+          settings: settings,
+          host: _draft.broadcastHost,
+          onChanged: (host) =>
+              setState(() => _draft = _draft.copyWith(broadcastHost: host)),
         ),
         const SizedBox(height: 12),
         _buildUrlCopyCard(
