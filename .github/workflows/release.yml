@@ -76,6 +76,15 @@ jobs:
         run: |
           .\packaging\windows\build_windows_release.ps1 -Version "${{ steps.meta.outputs.version }}"
 
+      - name: Include OBS Markdown reader
+        shell: pwsh
+        run: |
+          $output = "build/packaging/windows"
+          $archive = Join-Path $output "zestage_markdown.zip"
+          Copy-Item -LiteralPath "integrations/obs/zestage_markdown.zip" -Destination $archive
+          $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          Add-Content -LiteralPath (Join-Path $output "SHA256SUMS.txt") -Value "$hash  zestage_markdown.zip"
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -86,4 +95,5 @@ jobs:
           files: |
             build/packaging/windows/ZestageSetup-${{ steps.meta.outputs.version }}-x64.exe
             build/packaging/windows/Zestage-${{ steps.meta.outputs.version }}-windows-portable.zip
+            build/packaging/windows/zestage_markdown.zip
             build/packaging/windows/SHA256SUMS.txt
