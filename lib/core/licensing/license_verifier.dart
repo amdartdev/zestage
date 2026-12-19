@@ -11,18 +11,13 @@ import 'license_models.dart';
 /// `ZESTAGE-LIC1.<base64url(payloadJson)>.<base64url(ed25519Signature)>`
 ///
 /// Only the 32-byte Ed25519 **public key** is embedded in the application.
-/// Keep the corresponding 32-byte private seed offline (generated with
-/// `dart run tool/license_keygen.dart keygen`).
+/// The backend keeps the corresponding 32-byte private seed in secret storage.
 class LicenseVerifier {
   static const String keyPrefix = 'ZESTAGE-LIC1';
 
-  /// Default Ed25519 public key (32 bytes, base64-encoded).
-  ///
-  /// Before publishing a commercial release, generate your own secret keypair
-  /// with `dart run tool/license_keygen.dart keygen` and replace this constant
-  /// with your generated public key.
+  /// Production Ed25519 public key (32 bytes, base64-encoded).
   static const String defaultPublicKeyBase64 =
-      'm7r3P7V5l1xT8r2K0n4Qp9vW6sY1cF3hJ8dL5eR2tU0=';
+      'k2EO4gwwKsqONBNyxEH8K10Gd2LMKc3q7Qjd2XC6pzg=';
 
   final Ed25519 _algorithm;
   final String publicKeyBase64;

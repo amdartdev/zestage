@@ -48,4 +48,5 @@ Zestage uses a church-friendly **perpetual evaluation** model:
 - Every feature works offline from day one with **zero watermarks and zero feature lockouts**.
 - After 40 days of evaluation, a single dismissible reminder appears once on startup (never on your projector, OBS overlay, NDI stream, or Stage Monitor).
 - To activate a purchased license offline, open **Settings → License & About**, paste your `ZESTAGE-LIC1...` key (or click **Load .zlic File**), and click **Activate License**.
+- [Buy a Zestage license](/license) to receive your key by email after payment is confirmed.
 

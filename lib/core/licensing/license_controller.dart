@@ -15,7 +15,8 @@ import 'license_verifier.dart';
 /// or disables any application feature.
 class LicenseController extends ChangeNotifier {
   static const String licenseFileName = 'zestage_license.json';
-  static const String purchaseUrl = 'https://amdartdev.github.io/zestage/';
+  static const String purchaseUrl =
+      'https://amdartdev.github.io/zestage/license/';
 
   final LicenseVerifier _verifier;
   final DateTime Function() _clock;

@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 
 import '../../../core/config/app_branding.dart';
 import '../../../core/licensing/license_controller.dart';
@@ -7,6 +6,7 @@ import '../../../core/theme/studio_theme.dart';
 import '../common/studio_button.dart';
 import '../common/studio_primitives.dart';
 import '../common/studio_status_badge.dart';
+import 'license_purchase.dart';
 
 /// Polite, WinRAR-style evaluation reminder shown once on startup after the
 /// 40-day evaluation window has elapsed without a license key.
@@ -78,14 +78,12 @@ class _EvaluationReminderDialogState extends State<EvaluationReminderDialog> {
     });
   }
 
-  Future<void> _copyPurchaseLink() async {
-    await Clipboard.setData(
-      const ClipboardData(text: LicenseController.purchaseUrl),
-    );
-    if (!mounted) return;
+  Future<void> _openPurchase() async {
+    final opened = await openLicensePurchase();
+    if (!mounted || opened) return;
     StudioToastOverlay.show(
       context,
-      'Copied license page URL (${LicenseController.purchaseUrl})',
+      'Copied license checkout URL to clipboard.',
     );
   }
 
@@ -116,12 +114,14 @@ class _EvaluationReminderDialogState extends State<EvaluationReminderDialog> {
               onPressed: () => setState(() => _showKeyInput = true),
             ),
           StudioButton(
-            label: _showKeyInput ? 'Activate Key' : 'Copy License Link',
-            icon: _showKeyInput ? Icons.check_circle_outline : Icons.open_in_new,
+            label: _showKeyInput ? 'Activate Key' : 'Buy License',
+            icon: _showKeyInput
+                ? Icons.check_circle_outline
+                : Icons.open_in_new,
             variant: StudioButtonVariant.primary,
             onPressed: _activating
                 ? null
-                : (_showKeyInput ? _activate : _copyPurchaseLink),
+                : (_showKeyInput ? _activate : _openPurchase),
           ),
         ],
       ),
@@ -159,9 +159,8 @@ class _EvaluationReminderDialogState extends State<EvaluationReminderDialog> {
               '${AppBranding.displayName} regularly, please consider purchasing '
               'a one-time license to remove this reminder and support ongoing '
               'development.',
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: palette.textSecondary),
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: palette.textSecondary),
             ),
             if (_showKeyInput) ...[
               const SizedBox(height: StudioSpacing.md),
@@ -179,9 +178,8 @@ class _EvaluationReminderDialogState extends State<EvaluationReminderDialog> {
                 const SizedBox(height: StudioSpacing.xs),
                 Text(
                   _error!,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: palette.emergencyRed),
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: palette.emergencyRed),
                 ),
               ],
             ],
