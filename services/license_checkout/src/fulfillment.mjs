@@ -1,4 +1,4 @@
-﻿import { licensePayload, licenseTiers, signLicense } from './license.mjs';
+﻿import { licensePayload, licenseTiers, maxExtraCampuses, signLicense } from './license.mjs';
 import { productionPublicKeyBase64 } from './verification-key.mjs';
 
 async function licenseIdForOrder(orderId) {
@@ -49,6 +49,14 @@ export async function fulfillPaidOrder({
   if (!Object.hasOwn(licenseTiers, order.tier)) {
     throw new Error('Paid order has an unknown license tier.');
   }
+  if (order.tier === 'multi_campus') {
+    if (!Number.isSafeInteger(order.extraCampuses) ||
+        order.extraCampuses < 1 || order.extraCampuses > maxExtraCampuses) {
+      throw new Error('Multi-campus order is missing a valid additional campus count.');
+    }
+  } else if (order.extraCampuses != null) {
+    throw new Error('Only multi-campus orders include additional campuses.');
+  }
 
   const orderId = order.orderId.trim();
   let record = await store.get(orderId);
@@ -67,7 +75,7 @@ export async function fulfillPaidOrder({
       email: order.email.trim(),
       tier: order.tier,
       issuedAt: new Date(now()),
-      expiresAt: order.expiresAt ?? null,
+      extraCampuses: order.extraCampuses ?? null,
     });
     const licenseKey = await signLicense(payload, {
       seedBase64: env.LICENSE_PRIVATE_SEED_BASE64,

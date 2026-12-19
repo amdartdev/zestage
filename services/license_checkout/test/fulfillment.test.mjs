@@ -7,11 +7,11 @@ import { D1OrderStore } from '../src/d1-store.mjs';
 import { fulfillPaidOrder } from '../src/fulfillment.mjs';
 import { licenseEmail } from '../src/email-message.mjs';
 
-const schema = readFileSync(new URL('../migrations/0001_license_orders.sql', import.meta.url), 'utf8');
-
 function fixture() {
   const database = new DatabaseSync(':memory:');
-  database.exec(schema);
+  for (const file of ['0001_license_orders.sql', '0002_multi_campus_license.sql']) {
+    database.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
+  }
   const db = {
     prepare(sql) {
       const statement = database.prepare(sql);
@@ -39,6 +39,7 @@ function fixture() {
     licensee: 'Grace Church',
     email: 'buyer@example.com',
     tier: 'church',
+    extraCampuses: null,
   };
   const sent = [];
   const store = new D1OrderStore(db);
@@ -68,19 +69,40 @@ test('verified paid order issues and emails one durable license', async (t) => {
   assert.equal(sent.length, 1);
 });
 
-test('subscription orders embed the expiry in the signed license and email', async (t) => {
+test('multi-campus orders embed the campus count in the license and email', async (t) => {
   const { database, order, sent, input } = fixture();
   t.after(() => database.close());
-  const expiresAt = '2026-06-06T10:00:00.000Z';
   assert.equal(await fulfillPaidOrder({
     ...input,
-    order: { ...order, orderId: 'ref_sub_001', expiresAt },
+    order: { ...order, orderId: 'ref_campus_003', tier: 'multi_campus', extraCampuses: 2 },
   }), 'delivered');
-  assert.match(sent[0].text, /Active through: 2026-06-06/);
+  assert.match(sent[0].text, /Campuses covered: 3 \(1 base \+ 2 additional\)\./);
+  assert.match(sent[0].text, /License: Multi-Campus \/ Ministry/);
+  assert.match(sent[0].text, /This is a one-time purchase\. Your license is perpetual/);
+  assert.doesNotMatch(sent[0].text, /Active through|expiresAt/);
   const key = sent[0].attachment.content.trim();
   const encoded = key.split('.')[1].replaceAll('-', '+').replaceAll('_', '/');
   const payload = JSON.parse(Buffer.from(encoded, 'base64').toString('utf8'));
-  assert.equal(payload.expiresAt, expiresAt);
+  assert.equal(payload.tier, 'multi_campus');
+  assert.equal(payload.extraCampuses, 2);
+  assert.equal(payload.expiresAt, undefined);
+});
+
+test('multi-campus orders require a valid additional campus count', async (t) => {
+  const { database, order, store, sent, input } = fixture();
+  t.after(() => database.close());
+  for (const extraCampuses of [null, 0, 51, 1.5]) {
+    await assert.rejects(fulfillPaidOrder({
+      ...input,
+      order: { ...order, tier: 'multi_campus', extraCampuses },
+    }), /campus count|additional campuses/);
+  }
+  await assert.rejects(fulfillPaidOrder({
+    ...input,
+    order: { ...order, extraCampuses: 1 },
+  }), /Only multi-campus/);
+  assert.equal(await store.get(order.orderId), null);
+  assert.deepEqual(sent, []);
 });
 
 test('invalid order details fail closed before issuing a license', async (t) => {

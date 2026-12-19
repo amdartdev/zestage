@@ -1,4 +1,4 @@
-﻿import { offers, productMarker } from '../offers.mjs';
+﻿import { offers, formatMoney, productMarker } from '../offers.mjs';
 
 const webhookEvents = new Set([
   'checkout.session.completed',
@@ -21,8 +21,9 @@ const stripeOfferConfig = Object.freeze({
 function configFor(tier) {
   const offer = offers[tier];
   const config = stripeOfferConfig[tier];
-  if (!offer || !config) return null;
-  return { ...offer, ...config };
+  const price = offer?.prices?.stripe;
+  if (!offer || !config || !price) return null;
+  return { ...offer, ...config, currency: price.currency, amount: price.amount };
 }
 
 export function isConfigured(env) {
@@ -33,15 +34,27 @@ export function isConfigured(env) {
     return false;
   }
   if (mode === 'test' && !env.TEST_RECIPIENT_EMAIL?.includes('@')) return false;
-  return Object.values(offers).every((offer) => {
-    const config = stripeOfferConfig[offer.tier];
-    return env[config.priceEnv]?.startsWith('price_') &&
-      env[config.linkEnv]?.startsWith('plink_');
-  });
+  return Object.values(offers)
+    .filter((offer) => offer.prices?.stripe)
+    .every((offer) => {
+      const config = stripeOfferConfig[offer.tier];
+      return env[config.priceEnv]?.startsWith('price_') &&
+        env[config.linkEnv]?.startsWith('plink_');
+    });
 }
 
 export function assertConfigured(env) {
   if (!isConfigured(env)) throw new Error('Stripe checkout is not configured.');
+}
+
+export function availableTiers() {
+  return Object.keys(offers).filter((tier) => offers[tier].prices?.stripe);
+}
+
+export function priceLabel(tier) {
+  const config = configFor(tier);
+  if (!config) return null;
+  return formatMoney(config.currency, config.amount);
 }
 
 export function paymentLinkParameters(offer) {
@@ -131,6 +144,8 @@ export function createProvider({ stripe, StripeSdk }) {
     isConfigured: (env) => isConfigured(env),
     assertConfigured: (env) => assertConfigured(env),
     testMode: (env) => env.STRIPE_MODE === 'test',
+    availableTiers: () => availableTiers(),
+    priceLabel: (tier) => priceLabel(tier),
     async getBuyUrl(tier, env) {
       const offer = configFor(tier);
       if (!offer) return null;

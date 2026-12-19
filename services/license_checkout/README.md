@@ -3,76 +3,89 @@
 The checkout service is split into two reusable parts:
 
 - **Checkout provider adapter** (`src/providers/*`): platform-specific checkout
-  URL resolution and webhook/payment verification. Stripe lives in
-  `src/providers/stripe.mjs`; Paystack subscriptions live in
-  `src/providers/paystack.mjs`.
+  URL resolution and webhook/payment verification. Paystack (default, one-time
+  NGN payments) lives in `src/providers/paystack.mjs`; Stripe (one-time USD
+  payments) lives in `src/providers/stripe.mjs`.
 - **Fulfillment core** (`src/fulfillment.mjs`): platform-agnostic paid-order
-  fulfillment. It issues a signed offline license, stores it idempotently in
-  D1, and emails the key + `.zlic` through the signed relay.
+  fulfillment. It issues a signed perpetual offline license, stores it
+  idempotently in D1, and emails the key + `.zlic` through the signed relay.
 
 This keeps payment collection swappable without rewriting license signing,
 storage, or delivery.
 
+## License model and prices
+
+Licenses are **perpetual** one-time purchases (WinRAR-style): they never expire,
+there are no renewals or subscriptions, and no feature is gated. The app has a
+40-day evaluation period followed by a dismissible reminder.
+
+Prices are defined in `src/offers.mjs`:
+
+| Tier | Paystack (NGN) | Stripe (USD) |
+| --- | --- | --- |
+| `church` — Church / Single Booth | ₦3,900 (`390000` kobo) | $39.00 (`3900`) |
+| `multi_campus` — Multi-Campus / Ministry | ₦3,900 base + ₦1,500 per additional campus | not offered |
+| `supporter` — Supporter | ₦1,500 (`150000` kobo) | $15.00 (`1500`) |
+
+Multi-Campus accepts `1`–`50` additional campuses in `extraCampuses`. The
+amount (`base + extraCampuses × flat rate`) is computed server-side only, sent
+to Paystack metadata, re-validated against the verified transaction, and
+recorded in the signed license payload (plus the email copy).
+
 ## Current modes
 
-### 1. Stripe provider
+### 1. Paystack provider (default)
 
-Set `CHECKOUT_PROVIDER=stripe` (default). The worker serves:
+Set `CHECKOUT_PROVIDER=paystack` (or leave it unset). The worker serves:
 
-- `GET /` and `GET /license` - simple checkout page
-- `GET /buy/church|supporter` - redirects to the configured Stripe Payment Link
-- `POST /stripe/webhook` - verifies Stripe event and fulfills the paid order
-
-### 2. Paystack subscriptions
-
-Set `CHECKOUT_PROVIDER=paystack`. The worker serves:
-
-- `GET /` and `GET /license` - checkout page (prices are read from the Paystack
-  Plans)
-- `GET /buy/church|supporter` - customer details form
-- `POST /checkout/church|supporter` - initializes a Paystack subscription
-  transaction and redirects to `authorization_url`
+- `GET /` and `GET /license` - checkout page listing all three offers
+- `GET /buy/church|multi_campus|supporter` - customer details form
+  (Multi-Campus includes the additional-campus count field)
+- `POST /checkout/church|multi_campus|supporter` - initializes a one-time
+  Paystack transaction (no `plan`, `currency: NGN`) and redirects to
+  `authorization_url`
 - `GET /paystack/callback` - "payment received" page after Paystack checkout
 - `POST /paystack/webhook` - verifies `charge.success` and fulfills the order
 
-Each successful charge (the first one and every renewal) produces a license
-whose `expiresAt` is `paid_at + plan interval + PAYSTACK_GRACE_DAYS`
-(default 5). When a subscription renews, the customer receives a fresh license
-key by email; activating it replaces the previous key. Cancelling a
-subscription simply stops future renewals, so the current license expires on
-its `expiresAt` date and the evaluation reminder returns.
-
 Paystack setup:
 
-1. Create two Plans in the Paystack dashboard (or via `POST /plan`), one per
-   tier, with the interval you want to bill on. Copy each `plan_code`
-   (`PLN_...`).
-2. Copy your secret key (`sk_test_...` or `sk_live_...`). Test/live mode is
-   derived from the key prefix.
-3. Under Developers > API configuration, generate a webhook signing secret
+1. Copy your secret key (`sk_test_...` or `sk_live_...`). Test/live mode is
+   derived from the key prefix. No Plans or subscriptions are needed.
+2. Under Developers > API configuration, generate a webhook signing secret
    (`whsec_...`) and set the webhook URL to
-   `https://<worker-host>/paystack/webhook`. Subscribe to `charge.success`
-   (renewal charges also emit `charge.success`).
-4. Set Worker secrets/vars:
+   `https://<worker-host>/paystack/webhook`. Subscribe to `charge.success`.
+3. Set Worker secrets/vars:
    - `CHECKOUT_PROVIDER=paystack` (in `wrangler.jsonc` `vars`, or `.dev.vars`
      locally)
    - `PAYSTACK_SECRET_KEY` (secret)
    - `PAYSTACK_WEBHOOK_SECRET` (secret)
-   - `PAYSTACK_PLAN_CHURCH`, `PAYSTACK_PLAN_SUPPORTER` (vars)
-   - `PAYSTACK_GRACE_DAYS` (optional var, default `5`)
    - `LICENSE_MODE=test|live`, `TEST_RECIPIENT_EMAIL` in test mode
 
 Webhook signatures: the adapter verifies `Paystack-Signature`
 (`t=<unix>,v1=<whk_key>:<hmac-sha512>`) using `PAYSTACK_WEBHOOK_SECRET`, with a
 300-second timestamp window, and still accepts the legacy
-`x-paystack-signature` HMAC header. Charges are re-verified with
-`GET /transaction/verify/:reference` and matched to the configured plan before
-any license is issued.
+`x-paystack-signature` HMAC header. Every charge is re-verified with
+`GET /transaction/verify/:reference` and matched to the offer (status,
+reference, domain/livemode, email, currency, amount, product marker, tier,
+licensee, and campus count) before any license is issued. Each paid transaction
+produces one perpetual license with no expiry.
+
+### 2. Stripe provider (optional fallback)
+
+Set `CHECKOUT_PROVIDER=stripe`. The worker serves:
+
+- `GET /` and `GET /license` - checkout page listing the Stripe offers
+- `GET /buy/church|supporter` - redirects to the configured Stripe Payment Link
+- `POST /stripe/webhook` - verifies Stripe event and fulfills the paid order
+
+Stripe currently offers the fixed-price `church` and `supporter` tiers only;
+Multi-Campus is Paystack-only because Payment Links cannot price a
+base-plus-quantity total.
 
 ### 3. No online checkout provider (manual/other platform)
 
 Set `CHECKOUT_PROVIDER=none` and configure `FULFILLMENT_SECRET` (32+ chars).
-The worker disables `/buy/*` and Stripe webhooks, but keeps fulfillment
+The worker disables `/buy/*` and provider webhooks, but keeps fulfillment
 available at:
 
 - `POST /v1/fulfill`
@@ -88,9 +101,10 @@ Authenticated request body:
 }
 ```
 
-Use this when funds are collected manually or by a platform that can call a
-secure webhook/API after payment confirmation. The fulfillment endpoint is
-idempotent by `orderId`.
+Multi-Campus manual fulfillment also requires `"extraCampuses": 2` (integer
+`1`–`50`). Use this when funds are collected manually or by a platform that can
+call a secure webhook/API after payment confirmation. The fulfillment endpoint
+is idempotent by `orderId`.
 
 ## Shared fulfillment setup
 
@@ -150,11 +164,11 @@ Add a new adapter under `src/providers/` implementing:
 - `webhookPath`
 - `isConfigured(env)` / `assertConfigured(env)`
 - `getBuyUrl(tier, env)` (for redirect-based checkout), or
-- `collectsCustomerDetails`, `createCheckout({ tier, email, licensee, env, baseUrl })`
+- `collectsCustomerDetails`, `createCheckout({ tier, email, licensee, extraCampuses, env, baseUrl })`
   and `callbackPath` (for hosted-form checkout)
 - `parseWebhook(request, env)` returning either an ignored/pending result or a
-  normalized paid order: `{ orderId, licensee, email, tier, expiresAt? }`
-- optional `priceLabel(tier, env)` and `checkoutNote`
+  normalized paid order: `{ orderId, licensee, email, tier, extraCampuses? }`
+- optional `availableTiers()`, `priceLabel(tier, env)` and `checkoutNote`
 
 Then wire it in `src/worker.mjs`. Do not duplicate signing, D1 idempotency, or
 email delivery logic.

@@ -10,7 +10,9 @@ import { productionPublicKeyBase64 } from '../src/verification-key.mjs';
 
 function testDb() {
   const db = new DatabaseSync(':memory:');
-  db.exec(readFileSync(new URL('../migrations/0001_license_orders.sql', import.meta.url), 'utf8'));
+  for (const file of ['0001_license_orders.sql', '0002_multi_campus_license.sql']) {
+    db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
+  }
   return {
     raw: db,
     DB: {
@@ -33,6 +35,7 @@ function testDb() {
 function baseEnv(db) {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   return {
+    CHECKOUT_PROVIDER: 'stripe',
     STRIPE_MODE: 'test',
     TEST_RECIPIENT_EMAIL: 'buyer@example.com',
     STRIPE_SECRET_KEY: 'sk_test_mock',
@@ -140,6 +143,39 @@ test('manual fulfillment endpoint issues a license without a checkout provider',
   assert.equal(deliveries, 1);
 });
 
+test('manual fulfillment supports multi-campus licenses and validates the campus count', async (t) => {
+  const { raw, DB } = testDb();
+  t.after(() => raw.close());
+  const env = {
+    ...baseEnv(DB),
+    CHECKOUT_PROVIDER: 'none',
+    FULFILLMENT_SECRET: 'manual-secret-at-least-32-characters-long',
+  };
+  delete env.STRIPE_SECRET_KEY;
+  delete env.STRIPE_WEBHOOK_SECRET;
+  const handle = createHandler({ makeMailer: () => ({ send: async () => {} }) });
+  const fulfill = (body) => handle(new Request('https://checkout.example/v1/fulfill', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Fulfillment-Secret': env.FULFILLMENT_SECRET,
+    },
+    body: JSON.stringify(body),
+  }), env);
+  const baseOrder = {
+    orderId: 'manual-campus-001',
+    licensee: 'Hope Fellowship',
+    email: 'buyer@example.com',
+    tier: 'multi_campus',
+  };
+  for (const extraCampuses of [undefined, 0, 51, 2.5, 'x']) {
+    assert.equal((await fulfill({ ...baseOrder, extraCampuses })).status, 400);
+  }
+  const ok = await fulfill({ ...baseOrder, extraCampuses: 2 });
+  assert.equal(ok.status, 200);
+  assert.deepEqual(await ok.json(), { ok: true, outcome: 'delivered' });
+});
+
 test('manual fulfillment rejects bad secrets and invalid payloads', async (t) => {
   const { raw, DB } = testDb();
   t.after(() => raw.close());
@@ -172,11 +208,15 @@ test('hosted checkout providers use the customer details flow and callback page'
     webhookPath: '/paystack/webhook',
     callbackPath: '/paystack/callback',
     collectsCustomerDetails: true,
-    checkoutNote: 'Recurring subscription note.',
+    checkoutNote: 'One-time payment. Your license is perpetual and never expires.',
     isConfigured: () => true,
     assertConfigured: () => {},
     testMode: () => true,
-    priceLabel: async (tier) => (tier === 'church' ? 'NGN 5000.00' : 'NGN 1500.00'),
+    priceLabel: async (tier) => ({
+      church: 'NGN 3,900.00',
+      multi_campus: 'NGN 3,900.00 + NGN 1,500.00 per additional campus',
+      supporter: 'NGN 1,500.00',
+    }[tier]),
     createCheckout: async (options) => {
       created = options;
       return 'https://checkout.paystack.com/test_code';
@@ -188,15 +228,29 @@ test('hosted checkout providers use the customer details flow and callback page'
     makeMailer: () => ({ send: async () => {} }),
   });
 
+  const page = await handle(new Request('https://checkout.example/license'), env);
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.match(html, /Church \/ Single Booth/);
+  assert.match(html, /Multi-Campus \/ Ministry/);
+  assert.match(html, /NGN 3,900\.00 \+ NGN 1,500\.00 per additional campus/);
+  assert.match(html, /NGN 1,500\.00/);
+
   const form = await handle(new Request('https://checkout.example/buy/church'), env);
   assert.equal(form.status, 200);
-  const html = await form.text();
-  assert.match(html, /NGN 5000\.00/);
-  assert.match(html, /Recurring subscription note/);
+  const formHtml = await form.text();
+  assert.match(formHtml, /NGN 3,900\.00/);
+  assert.match(formHtml, /One-time payment\. Your license is perpetual/);
 
   const supporter = await handle(new Request('https://checkout.example/buy/supporter'), env);
   assert.equal(supporter.status, 200);
-  assert.match(await supporter.text(), /NGN 1500\.00/);
+  assert.match(await supporter.text(), /NGN 1,500\.00/);
+
+  const campusForm = await handle(new Request('https://checkout.example/buy/multi_campus'), env);
+  assert.equal(campusForm.status, 200);
+  const campusHtml = await campusForm.text();
+  assert.match(campusHtml, /name="extraCampuses"/);
+  assert.match(campusHtml, /per additional campus/);
 
   const submitted = await handle(new Request('https://checkout.example/checkout/church', {
     method: 'POST',
@@ -208,7 +262,26 @@ test('hosted checkout providers use the customer details flow and callback page'
   assert.equal(created.tier, 'church');
   assert.equal(created.email, 'buyer@example.com');
   assert.equal(created.licensee, 'Grace Church');
+  assert.equal(created.extraCampuses, 0);
   assert.equal(created.baseUrl, 'https://checkout.example');
+
+  const campusSubmitted = await handle(new Request('https://checkout.example/checkout/multi_campus', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'licensee=Hope+Fellowship&email=buyer%40example.com&extraCampuses=2',
+  }), env);
+  assert.equal(campusSubmitted.status, 303);
+  assert.equal(created.tier, 'multi_campus');
+  assert.equal(created.extraCampuses, 2);
+
+  for (const invalidExtra of ['', '0', '51', '1.5', 'abc']) {
+    const badCampus = await handle(new Request('https://checkout.example/checkout/multi_campus', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: `licensee=Hope+Fellowship&email=buyer%40example.com&extraCampuses=${invalidExtra}`,
+    }), env);
+    assert.equal(badCampus.status, 400);
+  }
 
   const callback = await handle(
     new Request('https://checkout.example/paystack/callback?reference=abc'), env,
@@ -222,6 +295,34 @@ test('hosted checkout providers use the customer details flow and callback page'
     body: 'licensee=&email=nope',
   }), env);
   assert.equal(invalid.status, 400);
+});
+
+test('Paystack is the default checkout provider and lists all three offers', async (t) => {
+  const { raw, DB } = testDb();
+  t.after(() => raw.close());
+  const env = {
+    ...baseEnv(DB),
+    PAYSTACK_SECRET_KEY: 'sk_test_mock',
+    PAYSTACK_WEBHOOK_SECRET: 'whsec_test_secret',
+  };
+  delete env.CHECKOUT_PROVIDER;
+  const handle = createHandler({
+    makeMailer: () => ({ send: async () => {} }),
+  });
+  const page = await handle(new Request('https://checkout.example/'), env);
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.match(html, /Church \/ Single Booth/);
+  assert.match(html, /Multi-Campus \/ Ministry/);
+  assert.match(html, /NGN 3,900\.00/);
+  assert.match(html, /per additional campus/);
+  assert.match(html, /NGN 1,500\.00/);
+  assert.match(await (await handle(
+    new Request('https://checkout.example/buy/multi_campus'), env,
+  )).text(), /name="extraCampuses"/);
+  assert.equal((await handle(new Request('https://checkout.example/buy/church'), {
+    ...env, PAYSTACK_WEBHOOK_SECRET: '',
+  })).status, 503);
 });
 
 test('email relay signs the delivery and requires an affirmative response', async () => {

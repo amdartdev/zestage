@@ -52,9 +52,21 @@ test('rejects incomplete and unknown license details', () => {
     { licensee: '' },
     { email: ' ' },
     { tier: 'unknown' },
+    { tier: 'multi_campus' },
+    { tier: 'church', extraCampuses: 1 },
   ]) {
     assert.throws(() => licensePayload({ ...details, ...invalid }));
   }
+  for (const extraCampuses of [0, 51, 1.5]) {
+    assert.throws(() => licensePayload({
+      ...details, tier: 'multi_campus', extraCampuses,
+    }));
+  }
+  const campus = licensePayload({
+    ...details, tier: 'multi_campus', extraCampuses: 2,
+  });
+  assert.equal(campus.tier, 'multi_campus');
+  assert.equal(campus.extraCampuses, 2);
 });
 
 test('backend and Flutter share the public verification key and test fixture', async () => {

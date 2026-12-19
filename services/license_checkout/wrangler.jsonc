@@ -8,7 +8,7 @@
   "vars": {
     "STRIPE_MODE": "test",
     "LICENSE_MODE": "test",
-    "CHECKOUT_PROVIDER": "stripe"
+    "CHECKOUT_PROVIDER": "paystack"
   },
   "d1_databases": [
     {
@@ -24,7 +24,7 @@
       "vars": {
         "STRIPE_MODE": "live",
         "LICENSE_MODE": "live",
-        "CHECKOUT_PROVIDER": "stripe"
+        "CHECKOUT_PROVIDER": "paystack"
       },
       "d1_databases": [
         {

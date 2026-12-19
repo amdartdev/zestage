@@ -1,27 +1,12 @@
-﻿import { offers, productMarker } from '../offers.mjs';
+﻿import { offers, formatMoney, productMarker } from '../offers.mjs';
+import { maxExtraCampuses } from '../license.mjs';
 
 const apiBase = 'https://api.paystack.co';
 const signatureToleranceSeconds = 300;
-const planCacheTtlMs = 300_000;
-const planIntervals = new Set([
-  'hourly',
-  'daily',
-  'weekly',
-  'monthly',
-  'quarterly',
-  'biannually',
-  'annually',
-]);
 const webhookEvents = new Set(['charge.success']);
-const planCache = new Map();
 
 export const webhookPath = '/paystack/webhook';
 export const callbackPath = '/paystack/callback';
-
-/** Test helper: forget cached plan lookups. */
-export function resetPlanCache() {
-  planCache.clear();
-}
 
 function secretKey(env) {
   return env.PAYSTACK_SECRET_KEY ?? '';
@@ -34,16 +19,11 @@ function modeFor(env) {
   return null;
 }
 
-function planVariable(tier) {
-  return `PAYSTACK_PLAN_${tier.toUpperCase()}`;
-}
-
-export function offerConfig(tier, env) {
+export function offerConfig(tier) {
   const offer = offers[tier];
-  if (!offer) return null;
-  const plan = env[planVariable(tier)];
-  if (typeof plan !== 'string' || !/^PLN_[A-Za-z0-9]+$/.test(plan)) return null;
-  return { ...offer, plan };
+  const price = offer?.prices?.paystack;
+  if (!offer || !price) return null;
+  return { ...offer, currency: price.currency, amount: price.amount };
 }
 
 export function isConfigured(env) {
@@ -52,11 +32,39 @@ export function isConfigured(env) {
   if (env.PAYSTACK_MODE && env.PAYSTACK_MODE !== mode) return false;
   if (!/^whsec_[A-Za-z0-9_-]+$/.test(env.PAYSTACK_WEBHOOK_SECRET ?? '')) return false;
   if (mode === 'test' && !env.TEST_RECIPIENT_EMAIL?.includes('@')) return false;
-  return Object.keys(offers).every((tier) => offerConfig(tier, env) !== null);
+  return Object.keys(offers).every((tier) => offerConfig(tier) !== null);
 }
 
 export function assertConfigured(env) {
   if (!isConfigured(env)) throw new Error('Paystack checkout is not configured.');
+}
+
+export function availableTiers() {
+  return Object.keys(offers).filter((tier) => offers[tier].prices?.paystack);
+}
+
+export function amountFor(tier, extraCampuses = 0) {
+  const config = offerConfig(tier);
+  if (!config) throw new Error('Unknown Paystack license offer.');
+  if (config.extraCampus) {
+    if (!Number.isSafeInteger(extraCampuses) ||
+        extraCampuses < 1 || extraCampuses > maxExtraCampuses) {
+      throw new Error('Additional campus count is invalid.');
+    }
+    return config.amount + extraCampuses * config.extraCampus.amount;
+  }
+  if (extraCampuses !== 0 && extraCampuses != null) {
+    throw new Error('Additional campus count is not supported for this license.');
+  }
+  return config.amount;
+}
+
+export function priceLabel(tier) {
+  const config = offerConfig(tier);
+  if (!config) return null;
+  const base = formatMoney(config.currency, config.amount);
+  if (!config.extraCampus) return base;
+  return `${base} + ${formatMoney(config.extraCampus.currency, config.extraCampus.amount)} per additional campus`;
 }
 
 function sameToken(left, right) {
@@ -120,85 +128,6 @@ async function verifySignature(request, env, rawBody) {
   return false;
 }
 
-async function fetchPlan(env, planCode) {
-  const cacheKey = `${modeFor(env)}:${planCode}`;
-  const cached = planCache.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) return cached.plan;
-
-  const response = await fetch(`${apiBase}/plan/${encodeURIComponent(planCode)}`, {
-    headers: { Authorization: `Bearer ${secretKey(env)}` },
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!response.ok) throw new Error('Paystack plan lookup failed.');
-  const body = await response.json();
-  const plan = body?.data;
-  if (body?.status !== true || !plan || plan.plan_code !== planCode ||
-      !Number.isSafeInteger(plan.amount) || plan.amount <= 0 ||
-      typeof plan.currency !== 'string' || !/^[A-Z]{3}$/.test(plan.currency) ||
-      !planIntervals.has(plan.interval) ||
-      (plan.domain && plan.domain !== modeFor(env))) {
-    throw new Error('Paystack plan is invalid.');
-  }
-  planCache.set(cacheKey, { plan, expiresAt: Date.now() + planCacheTtlMs });
-  return plan;
-}
-
-export async function priceLabel(tier, env) {
-  const config = offerConfig(tier, env);
-  if (!config) return null;
-  const plan = await fetchPlan(env, config.plan);
-  return `${plan.currency} ${(plan.amount / 100).toFixed(2)}`;
-}
-
-function addMonths(date, months) {
-  const result = new Date(date.getTime());
-  const day = result.getUTCDate();
-  result.setUTCDate(1);
-  result.setUTCMonth(result.getUTCMonth() + months);
-  const daysInMonth = new Date(Date.UTC(
-    result.getUTCFullYear(), result.getUTCMonth() + 1, 0,
-  )).getUTCDate();
-  result.setUTCDate(Math.min(day, daysInMonth));
-  return result;
-}
-
-function addInterval(date, interval) {
-  const result = new Date(date.getTime());
-  switch (interval) {
-    case 'hourly': result.setUTCHours(result.getUTCHours() + 1); return result;
-    case 'daily': result.setUTCDate(result.getUTCDate() + 1); return result;
-    case 'weekly': result.setUTCDate(result.getUTCDate() + 7); return result;
-    case 'monthly': return addMonths(result, 1);
-    case 'quarterly': return addMonths(result, 3);
-    case 'biannually': return addMonths(result, 6);
-    case 'annually': result.setUTCFullYear(result.getUTCFullYear() + 1); return result;
-    default: throw new Error('Unsupported Paystack plan interval.');
-  }
-}
-
-function graceDaysFor(env) {
-  const raw = env.PAYSTACK_GRACE_DAYS;
-  const days = raw === undefined || raw === '' ? 5 : Number(raw);
-  if (!Number.isSafeInteger(days) || days < 0 || days > 60) {
-    throw new Error('Paystack grace period is not configured.');
-  }
-  return days;
-}
-
-function expiryFor(paidAt, interval, graceDays) {
-  const expiry = addInterval(new Date(paidAt), interval);
-  expiry.setUTCDate(expiry.getUTCDate() + graceDays);
-  return expiry.toISOString();
-}
-
-function tierForPlan(planCode, env) {
-  for (const tier of Object.keys(offers)) {
-    const config = offerConfig(tier, env);
-    if (config?.plan === planCode) return config;
-  }
-  return null;
-}
-
 function metadataObject(metadata) {
   if (metadata && typeof metadata === 'object') return metadata;
   if (typeof metadata === 'string') {
@@ -243,17 +172,26 @@ export async function resolvePaidOrder({ env, reference }) {
     return { ignored: 'ignored' };
   }
 
-  const planCode = typeof transaction.plan === 'string'
-    ? transaction.plan
-    : transaction.plan?.plan_code;
-  if (typeof planCode !== 'string' || !planCode) return { ignored: 'ignored' };
+  const metadata = metadataObject(transaction.metadata);
+  if (metadata.product !== productMarker) return { ignored: 'ignored' };
 
-  const config = tierForPlan(planCode, env);
-  if (!config) throw new Error('Paystack plan is not configured for this license.');
+  const tier = metadata.tier;
+  const config = offerConfig(tier);
+  if (!config) throw new Error('Paystack transaction does not match a license offer.');
 
-  const plan = await fetchPlan(env, planCode);
-  if (plan.plan_code !== config.plan || transaction.currency !== plan.currency) {
-    throw new Error('Paystack transaction does not match its license plan.');
+  const extraCampuses = config.extraCampus
+    ? Number(metadata.extraCampuses)
+    : 0;
+  let expectedAmount;
+  try {
+    expectedAmount = amountFor(tier, extraCampuses);
+  } catch {
+    throw new Error('Paystack transaction does not match its license offer.');
+  }
+  if (!Number.isSafeInteger(transaction.amount) ||
+      transaction.amount !== expectedAmount ||
+      transaction.currency !== config.currency) {
+    throw new Error('Paystack transaction does not match its license offer.');
   }
 
   const email = transaction.customer?.email?.trim();
@@ -265,29 +203,40 @@ export async function resolvePaidOrder({ env, reference }) {
     throw new Error('Test checkout email is not authorized.');
   }
 
-  const paidAt = transaction.paid_at ?? transaction.paidAt;
-  if (typeof paidAt !== 'string' || Number.isNaN(new Date(paidAt).getTime())) {
-    throw new Error('Paystack transaction has no payment date.');
-  }
-
-  const metadata = metadataObject(transaction.metadata);
   const licensee = typeof metadata.licensee === 'string' ? metadata.licensee.trim() : '';
+  if (!licensee || licensee.length > 120) {
+    throw new Error('Paystack transaction is missing a valid licensee.');
+  }
 
   return {
     order: {
       orderId: transaction.reference,
-      licensee: licensee || null,
+      licensee,
       email,
       tier: config.tier,
-      expiresAt: expiryFor(paidAt, plan.interval, graceDaysFor(env)),
+      extraCampuses: config.extraCampus ? extraCampuses : null,
     },
   };
 }
 
-export async function createCheckout({ tier, email, licensee, env, baseUrl }) {
-  const config = offerConfig(tier, env);
-  if (!config) throw new Error('Unknown Paystack license plan.');
-  const plan = await fetchPlan(env, config.plan);
+export async function createCheckout({
+  tier,
+  email,
+  licensee,
+  extraCampuses = 0,
+  env,
+  baseUrl,
+}) {
+  const config = offerConfig(tier);
+  if (!config) throw new Error('Unknown Paystack license offer.');
+  const amount = amountFor(tier, extraCampuses);
+  const metadata = {
+    product: productMarker,
+    tier: config.tier,
+    licensee,
+  };
+  if (config.extraCampus) metadata.extraCampuses = extraCampuses;
+
   const response = await fetch(`${apiBase}/transaction/initialize`, {
     method: 'POST',
     headers: {
@@ -296,15 +245,10 @@ export async function createCheckout({ tier, email, licensee, env, baseUrl }) {
     },
     body: JSON.stringify({
       email,
-      amount: plan.amount,
-      currency: plan.currency,
-      plan: config.plan,
+      amount,
+      currency: config.currency,
       callback_url: `${baseUrl}${callbackPath}`,
-      metadata: {
-        product: productMarker,
-        tier: config.tier,
-        licensee,
-      },
+      metadata,
     }),
     signal: AbortSignal.timeout(15_000),
   });
@@ -324,11 +268,12 @@ export function createProvider() {
     webhookPath,
     callbackPath,
     collectsCustomerDetails: true,
-    checkoutNote: 'This is a recurring subscription. You can cancel at any time from the Paystack receipt emailed to you.',
+    checkoutNote: 'One-time payment. Your license is perpetual and never expires.',
     isConfigured: (env) => isConfigured(env),
     assertConfigured: (env) => assertConfigured(env),
     testMode: (env) => modeFor(env) === 'test',
-    priceLabel: (tier, env) => priceLabel(tier, env),
+    availableTiers: () => availableTiers(),
+    priceLabel: (tier) => priceLabel(tier),
     createCheckout: (options) => createCheckout(options),
 
     async parseWebhook(request, env) {

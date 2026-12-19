@@ -10,6 +10,8 @@ export const licenseTiers = Object.freeze({
   supporter: 'Supporter',
 });
 
+export const maxExtraCampuses = 50;
+
 function decodeKey(value) {
   const bytes = Uint8Array.from(atob(value.trim()), (character) =>
     character.charCodeAt(0),
@@ -31,7 +33,7 @@ export function licensePayload({
   email,
   tier,
   issuedAt,
-  expiresAt = null,
+  extraCampuses = null,
 }) {
   if (
     typeof licenseId !== 'string' || !licenseId.trim() ||
@@ -49,12 +51,14 @@ export function licensePayload({
     tier,
     issuedAt: new Date(issuedAt).toISOString(),
   };
-  if (expiresAt != null) {
-    const expiry = new Date(expiresAt);
-    if (Number.isNaN(expiry.getTime())) {
-      throw new Error('License expiry is invalid.');
+  if (tier === 'multi_campus') {
+    if (!Number.isSafeInteger(extraCampuses) ||
+        extraCampuses < 1 || extraCampuses > maxExtraCampuses) {
+      throw new Error('Multi-campus licenses require a valid additional campus count.');
     }
-    payload.expiresAt = expiry.toISOString();
+    payload.extraCampuses = extraCampuses;
+  } else if (extraCampuses != null) {
+    throw new Error('Only multi-campus licenses include additional campuses.');
   }
   return payload;
 }

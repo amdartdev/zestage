@@ -1,8 +1,8 @@
 ﻿import { licenseTiers } from './license.mjs';
 
-function licenseExpiry(licenseKey) {
+function licenseDetails(licenseKey) {
   const match = /^ZESTAGE-LIC1\.([A-Za-z0-9_-]+)\./.exec(licenseKey ?? '');
-  if (!match) return null;
+  if (!match) return {};
   try {
     const unpadded = match[1].replaceAll('-', '+').replaceAll('_', '/');
     const padding = '='.repeat((4 - (unpadded.length % 4)) % 4);
@@ -10,16 +10,14 @@ function licenseExpiry(licenseKey) {
       character.charCodeAt(0),
     );
     const payload = JSON.parse(new TextDecoder().decode(bytes));
-    if (typeof payload.expiresAt !== 'string') return null;
-    const expiry = new Date(payload.expiresAt);
-    return Number.isNaN(expiry.getTime()) ? null : expiry.toISOString().slice(0, 10);
+    return payload && typeof payload === 'object' ? payload : {};
   } catch {
-    return null;
+    return {};
   }
 }
 
 export function licenseEmail(order) {
-  const expiresOn = licenseExpiry(order.licenseKey);
+  const details = licenseDetails(order.licenseKey);
   const lines = [
     `Hello ${order.licensee},`,
     '',
@@ -27,9 +25,10 @@ export function licenseEmail(order) {
     `License: ${licenseTiers[order.tier]}`,
     `License ID: ${order.licenseId}`,
   ];
-  if (expiresOn) {
+  if (Number.isSafeInteger(details.extraCampuses) && details.extraCampuses > 0) {
     lines.push(
-      `Active through: ${expiresOn}. Each successful subscription renewal emails an updated license key.`,
+      `Campuses covered: ${details.extraCampuses + 1} ` +
+      `(1 base + ${details.extraCampuses} additional).`,
     );
   }
   lines.push(
@@ -38,6 +37,7 @@ export function licenseEmail(order) {
     '',
     order.licenseKey,
     '',
+    'This is a one-time purchase. Your license is perpetual and never expires.',
     'You can activate offline. Keep the license file for future reinstallations.',
     'Thank you for helping us continue developing Zestage.',
   );

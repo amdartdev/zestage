@@ -186,6 +186,12 @@ class _SettingsLicenseSectionState extends State<SettingsLicenseSection> {
                             color: palette.textMuted,
                           ),
                         ),
+                        if (payload.extraCampuses != null)
+                          Text(
+                            'Campuses: ${payload.campusesCovered}',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: palette.textSecondary),
+                          ),
                         if (payload.email.isNotEmpty)
                           Text(
                             payload.email,
@@ -204,11 +210,7 @@ class _SettingsLicenseSectionState extends State<SettingsLicenseSection> {
                     ),
                   ] else ...[
                     Text(
-                      state.licenseExpired
-                          ? 'Your subscription license has expired. All features '
-                                'remain unlocked, but the evaluation reminder will '
-                                'return until you activate a renewed key.'
-                          : state.status == EvaluationStatus.evaluationEnded
+                      state.status == EvaluationStatus.evaluationEnded
                           ? 'Your ${state.evaluationDays}-day evaluation has ended. '
                                 'All features remain unlocked with zero watermarks.'
                           : 'Day ${state.daysElapsed + 1} of ${state.evaluationDays}-day '

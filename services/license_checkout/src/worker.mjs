@@ -2,7 +2,8 @@
 import { D1OrderStore } from './d1-store.mjs';
 import { createMailer } from './mailer.mjs';
 import { assertFulfillmentConfigured, fulfillPaidOrder } from './fulfillment.mjs';
-import { offers } from './offers.mjs';
+import { offers, formatMoney } from './offers.mjs';
+import { maxExtraCampuses } from './license.mjs';
 import { createProvider as createStripeProvider } from './providers/stripe.mjs';
 import { createProvider as createPaystackProvider } from './providers/paystack.mjs';
 
@@ -56,8 +57,8 @@ function sameToken(left, right) {
 }
 
 function selectedProviderName(env) {
-  const name = (env.CHECKOUT_PROVIDER ?? 'stripe').trim().toLowerCase();
-  return name || 'stripe';
+  const name = (env.CHECKOUT_PROVIDER ?? 'paystack').trim().toLowerCase();
+  return name || 'paystack';
 }
 
 async function assertReady(env) {
@@ -70,8 +71,13 @@ async function offerPriceText(tier, env, provider) {
     const label = await provider.priceLabel(tier, env);
     if (label) return label;
   }
-  const offer = offers[tier];
-  return `${offer.currency.toUpperCase()} ${(offer.amount / 100).toFixed(2)}`;
+  const price = offers[tier]?.prices?.paystack;
+  return price ? formatMoney(price.currency, price.amount) : '';
+}
+
+function providerTiers(provider, env) {
+  if (typeof provider.availableTiers === 'function') return provider.availableTiers(env);
+  return Object.keys(offers);
 }
 
 const pageStyle = `
@@ -80,7 +86,8 @@ const pageStyle = `
   h1{font-size:clamp(2rem,5vw,3rem);margin:0 0 12px}p{color:#cbd5e1;line-height:1.55}
   .plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;margin:30px 0}
   section{background:#1e293b;border:1px solid #475569;border-radius:12px;padding:24px}
-  h2{font-size:1.15rem;margin:0 0 16px}.price{font-size:2.25rem;font-weight:700;color:#f1f5f9}
+  h2{font-size:1.15rem;margin:0 0 16px}.price{font-size:clamp(1.35rem,3vw,2.25rem);font-weight:700;color:#f1f5f9;line-height:1.2}
+  .price-note{font-size:0.95rem;color:#cbd5e1}
   a.buy,button{display:block;width:100%;text-align:center;background:#bef264;color:#18210d;padding:12px 16px;border:0;border-radius:8px;font:inherit;font-weight:700;text-decoration:none;margin-top:20px;cursor:pointer}
   a{color:#bef264}.notice{color:#facc15}footer{border-top:1px solid #475569;margin-top:30px;padding-top:12px}
   label{display:block;margin-top:14px;font-weight:600}input{width:100%;box-sizing:border-box;margin-top:6px;padding:10px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#f1f5f9;font:inherit}
@@ -88,8 +95,15 @@ const pageStyle = `
 
 async function checkoutPage(testMode, env, provider) {
   const notice = testMode ? '<p class="notice">Test checkout - No real charges</p>' : '';
-  const churchPrice = await offerPriceText('church', env, provider);
-  const supporterPrice = await offerPriceText('supporter', env, provider);
+  const cards = [];
+  for (const tier of providerTiers(provider, env)) {
+    const offer = offers[tier];
+    if (!offer) continue;
+    const price = await offerPriceText(tier, env, provider);
+    cards.push(`<section><h2>${escapeHtml(offer.label)}</h2><div class="price">${escapeHtml(price)}</div>
+<p>${escapeHtml(offer.description ?? '')}</p>
+<a class="buy" href="/buy/${encodeURIComponent(tier)}">Buy ${escapeHtml(offer.shortLabel ?? offer.label)} License</a></section>`);
+  }
   return html(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -99,12 +113,8 @@ async function checkoutPage(testMode, env, provider) {
 <p>Choose a license. Your payment supports ongoing development, and your offline license removes the evaluation reminder.</p>
 ${notice}
 <div class="plans">
-<section><h2>Church / Single Booth</h2><div class="price">${escapeHtml(churchPrice)}</div>
-<p>For a church, ministry or presentation booth using Zestage regularly.</p>
-<a class="buy" href="/buy/church">Buy Church License</a></section>
-<section><h2>Supporter</h2><div class="price">${escapeHtml(supporterPrice)}</div>
-<p>For individuals who would like to support Zestage's development.</p>
-<a class="buy" href="/buy/supporter">Buy Supporter License</a></section></div>
+${cards.join('\n')}
+</div>
 <p>After payment is confirmed, we email your signed license key and .zlic file. Activate in <strong>Settings &gt; License &amp; About</strong>.</p>
 <footer><a href="https://amdartdev.github.io/zestage/getting-started/installation">Installation and license activation guide</a></footer>
 </main></body></html>`);
@@ -115,6 +125,11 @@ async function checkoutForm(tier, testMode, env, provider) {
   const notice = testMode ? '<p class="notice">Test checkout - No real charges</p>' : '';
   const price = await offerPriceText(tier, env, provider);
   const note = provider.checkoutNote ? `<p>${escapeHtml(provider.checkoutNote)}</p>` : '';
+  const extra = offer.extraCampus
+    ? `<label for="extraCampuses">Additional campuses (${escapeHtml(formatMoney(offer.extraCampus.currency, offer.extraCampus.amount))} each)</label>
+  <input id="extraCampuses" name="extraCampuses" type="number" min="1" max="${maxExtraCampuses}" step="1" value="1" required>
+  <p class="price-note">Includes the first campus. The total is calculated securely at checkout.</p>`
+    : '';
   return html(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -128,6 +143,7 @@ ${notice}
   <input id="licensee" name="licensee" maxlength="120" required autocomplete="organization">
   <label for="email">Email for license delivery</label>
   <input id="email" name="email" type="email" maxlength="254" required autocomplete="email">
+  ${extra}
   <button type="submit">Continue to secure checkout</button>
 </form>
 ${note}
@@ -142,7 +158,7 @@ function callbackPage() {
 <title>Payment received - Zestage</title>
 <style>${pageStyle}</style></head><body><main>
 <h1>Payment received</h1>
-<p>Thank you for supporting Zestage. Your signed license key and .zlic file will arrive by email once the payment is confirmed.</p>
+<p>Thank you for supporting Zestage. Your signed perpetual license key and .zlic file will arrive by email once the payment is confirmed.</p>
 <p>Open Zestage, go to <strong>Settings &gt; License &amp; About</strong>, and activate the key.</p>
 </main></body></html>`);
 }
@@ -171,6 +187,17 @@ async function handleManualFulfillment(request, env, mailerFactory) {
     return reply(400, 'Invalid email.');
   }
   if (!Object.hasOwn(offers, tier)) return reply(400, 'Invalid license tier.');
+  let extraCampuses = null;
+  if (offers[tier].extraCampus) {
+    const rawExtra = body?.extraCampuses;
+    extraCampuses = typeof rawExtra === 'number' || typeof rawExtra === 'string'
+      ? Number(rawExtra)
+      : NaN;
+    if (!Number.isSafeInteger(extraCampuses) ||
+        extraCampuses < 1 || extraCampuses > maxExtraCampuses) {
+      return reply(400, `Additional campuses must be between 1 and ${maxExtraCampuses}.`);
+    }
+  }
 
   try {
     await assertReady(env);
@@ -178,7 +205,13 @@ async function handleManualFulfillment(request, env, mailerFactory) {
       store: new D1OrderStore(env.DB),
       mailer: mailerFactory(env),
       env,
-      order: { orderId: orderId.trim(), licensee: licensee.trim(), email: email.trim(), tier },
+      order: {
+        orderId: orderId.trim(),
+        licensee: licensee.trim(),
+        email: email.trim(),
+        tier,
+        extraCampuses,
+      },
     });
     return json(200, { ok: true, outcome });
   } catch (error) {
@@ -191,12 +224,20 @@ async function readCheckoutFields(request) {
   const contentType = request.headers.get('content-type') ?? '';
   if (contentType.includes('application/json')) {
     const body = await request.json();
-    return { email: body?.email, licensee: body?.licensee };
+    return {
+      email: body?.email,
+      licensee: body?.licensee,
+      extraCampuses: body?.extraCampuses,
+    };
   }
   if (contentType.includes('application/x-www-form-urlencoded') ||
       contentType.includes('multipart/form-data')) {
     const form = await request.formData();
-    return { email: form.get('email'), licensee: form.get('licensee') };
+    return {
+      email: form.get('email'),
+      licensee: form.get('licensee'),
+      extraCampuses: form.get('extraCampuses'),
+    };
   }
   return {};
 }
@@ -278,11 +319,22 @@ export function createHandler({
       if (!licensee || licensee.length > 120) {
         return reply(400, 'Enter the name or church for the license.');
       }
+      let extraCampuses = 0;
+      if (offers[tier].extraCampus) {
+        const rawExtra = fields.extraCampuses;
+        extraCampuses = typeof rawExtra === 'string' || typeof rawExtra === 'number'
+          ? Number(rawExtra)
+          : NaN;
+        if (!Number.isSafeInteger(extraCampuses) ||
+            extraCampuses < 1 || extraCampuses > maxExtraCampuses) {
+          return reply(400, `Enter between 1 and ${maxExtraCampuses} additional campuses.`);
+        }
+      }
       try {
         provider.assertConfigured(env);
         await assertReady(env);
         const target = await provider.createCheckout({
-          tier, email, licensee, env, baseUrl: url.origin,
+          tier, email, licensee, extraCampuses, env, baseUrl: url.origin,
         });
         return Response.redirect(target, 303);
       } catch {

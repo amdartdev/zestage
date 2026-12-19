@@ -18,8 +18,9 @@ if url:
     ):
         raise ValueError("ZESTAGE_LICENSE_CHECKOUT_URL must be a public HTTPS origin.")
     links = (
-        f"[Buy Church License — $39 USD]({url}/buy/church)  \n"
-        f"[Buy Supporter License — $15 USD]({url}/buy/supporter)"
+        f"[Buy Church License — ₦3,900 NGN]({url}/buy/church)  \n"
+        f"[Buy Multi-Campus License — from ₦3,900 NGN]({url}/buy/multi_campus)  \n"
+        f"[Buy Supporter License — ₦1,500 NGN]({url}/buy/supporter)"
     )
 else:
     links = "Online checkout is being prepared."

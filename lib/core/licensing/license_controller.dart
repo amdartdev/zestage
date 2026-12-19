@@ -112,12 +112,6 @@ class LicenseController extends ChangeNotifier {
     if (!result.success || result.payload == null) {
       return result;
     }
-    if (result.payload!.isExpiredAt(_clock())) {
-      return LicenseActivationResult.failure(
-        'This license expired on ${_formatDate(result.payload!.expiresAt!)}. '
-        'Use the renewal key from your latest receipt.',
-      );
-    }
 
     final cleanedKey = rawKey.replaceAll(RegExp(r'\s+'), '').trim();
     _storedRawKey = cleanedKey;
@@ -188,10 +182,8 @@ class LicenseController extends ChangeNotifier {
   }) {
     final diffDays = now.difference(firstRunAt).inDays;
     final elapsed = diffDays < 0 ? 0 : diffDays;
-    final expired = payload != null && payload.isExpiredAt(now);
-    final activePayload = expired ? null : payload;
     final EvaluationStatus status;
-    if (activePayload != null) {
+    if (payload != null) {
       status = EvaluationStatus.licensed;
     } else if (elapsed >= evaluationDays) {
       status = EvaluationStatus.evaluationEnded;
@@ -200,18 +192,10 @@ class LicenseController extends ChangeNotifier {
     }
     return LicenseState(
       status: status,
-      payload: activePayload,
+      payload: payload,
       firstRunAt: firstRunAt,
       daysElapsed: elapsed,
       evaluationDays: evaluationDays,
-      licenseExpired: expired,
     );
-  }
-
-  static String _formatDate(DateTime date) {
-    final utc = date.toUtc();
-    final month = utc.month.toString().padLeft(2, '0');
-    final day = utc.day.toString().padLeft(2, '0');
-    return '${utc.year}-$month-$day';
   }
 }

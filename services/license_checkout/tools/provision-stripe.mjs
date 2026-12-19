@@ -19,14 +19,16 @@ if (mode === 'live' && !process.argv.includes('--confirm-live')) {
 const stripe = new Stripe(key);
 for (const offer of Object.values(offers)) {
   const config = stripeConfig[offer.tier];
-  const lookupKey = `zestage_${offer.tier}_${offer.currency}_${offer.amount}_v1`;
+  const offerPrice = offer.prices?.stripe;
+  if (!config || !offerPrice) continue;
+  const lookupKey = `zestage_${offer.tier}_${offerPrice.currency}_${offerPrice.amount}_v1`;
   const prices = await stripe.prices.list({ lookup_keys: [lookupKey], active: true });
   if (prices.data.length > 1) throw new Error('Multiple matching prices exist.');
   let price = prices.data[0];
   if (!price) {
     price = await stripe.prices.create({
-      currency: offer.currency,
-      unit_amount: offer.amount,
+      currency: offerPrice.currency,
+      unit_amount: offerPrice.amount,
       lookup_key: lookupKey,
       product_data: {
         name: `Zestage - ${offer.label}`,
@@ -34,8 +36,8 @@ for (const offer of Object.values(offers)) {
       },
     }, { idempotencyKey: `zestage-price-${lookupKey}` });
   }
-  if (price.type !== 'one_time' || price.currency !== offer.currency ||
-      price.unit_amount !== offer.amount) {
+  if (price.type !== 'one_time' || price.currency !== offerPrice.currency ||
+      price.unit_amount !== offerPrice.amount) {
     throw new Error('Existing Stripe price does not match the approved offer.');
   }
 

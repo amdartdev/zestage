@@ -56,6 +56,7 @@ Future<void> _runSign(List<String> args) async {
   final licensee = parsed['licensee'];
   final email = parsed['email'] ?? '';
   final tier = parsed['tier'] ?? 'church';
+  final extraCampuses = parsed['extra-campuses'];
   final licenseId =
       parsed['id'] ??
       'ZST-${DateTime.now().toUtc().millisecondsSinceEpoch.toRadixString(36).toUpperCase()}';
@@ -75,6 +76,23 @@ Future<void> _runSign(List<String> args) async {
     );
     exit(64);
   }
+  int? parsedExtraCampuses;
+  if (tier == 'multi_campus') {
+    parsedExtraCampuses = int.tryParse(extraCampuses ?? '');
+    if (parsedExtraCampuses == null ||
+        parsedExtraCampuses < 1 ||
+        parsedExtraCampuses > 50) {
+      stderr.writeln(
+        'Error: --extra-campuses <1-50> is required for multi_campus.',
+      );
+      exit(64);
+    }
+  } else if (extraCampuses != null) {
+    stderr.writeln(
+      'Error: --extra-campuses is only valid with --tier multi_campus.',
+    );
+    exit(64);
+  }
 
   final seedBytes = base64Decode(seedBase64.trim());
   if (seedBytes.length != 32) {
@@ -89,6 +107,7 @@ Future<void> _runSign(List<String> args) async {
     'email': email.trim(),
     'tier': tier,
     'issuedAt': DateTime.now().toUtc().toIso8601String(),
+    'extraCampuses': ?parsedExtraCampuses,
   };
 
   final algorithm = Ed25519();
@@ -141,6 +160,7 @@ void _printUsage() {
   print('  --licensee <name>        Church or organization name (required)');
   print('  --email <email>          Buyer email (optional)');
   print('  --tier <tier>            church | multi_campus | supporter');
+  print('  --extra-campuses <n>    Additional campuses (1-50, required for multi_campus)');
   print('  --id <id>                Custom license ID (optional)');
   print('  --out <path.zlic>        Write signed key to a .zlic file (optional)');
 }
