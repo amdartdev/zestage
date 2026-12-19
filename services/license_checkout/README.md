@@ -54,10 +54,12 @@ Paystack setup:
    `https://<worker-host>/paystack/webhook`. Subscribe to `charge.success`
    (renewal charges also emit `charge.success`).
 4. Set Worker secrets/vars:
-   - `PAYSTACK_SECRET_KEY`
-   - `PAYSTACK_WEBHOOK_SECRET`
-   - `PAYSTACK_PLAN_CHURCH`, `PAYSTACK_PLAN_SUPPORTER`
-   - `PAYSTACK_GRACE_DAYS` (optional, default `5`)
+   - `CHECKOUT_PROVIDER=paystack` (in `wrangler.jsonc` `vars`, or `.dev.vars`
+     locally)
+   - `PAYSTACK_SECRET_KEY` (secret)
+   - `PAYSTACK_WEBHOOK_SECRET` (secret)
+   - `PAYSTACK_PLAN_CHURCH`, `PAYSTACK_PLAN_SUPPORTER` (vars)
+   - `PAYSTACK_GRACE_DAYS` (optional var, default `5`)
    - `LICENSE_MODE=test|live`, `TEST_RECIPIENT_EMAIL` in test mode
 
 Webhook signatures: the adapter verifies `Paystack-Signature`

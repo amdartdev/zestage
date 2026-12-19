@@ -6,7 +6,9 @@
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
   "vars": {
-    "STRIPE_MODE": "test"
+    "STRIPE_MODE": "test",
+    "LICENSE_MODE": "test",
+    "CHECKOUT_PROVIDER": "stripe"
   },
   "d1_databases": [
     {
@@ -20,7 +22,9 @@
     "production": {
       "name": "zestage-license-checkout",
       "vars": {
-        "STRIPE_MODE": "live"
+        "STRIPE_MODE": "live",
+        "LICENSE_MODE": "live",
+        "CHECKOUT_PROVIDER": "stripe"
       },
       "d1_databases": [
         {
