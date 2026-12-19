@@ -12,6 +12,15 @@ export class D1OrderStore {
     ).bind(sessionId).first();
   }
 
+  async findLicensee(email, tier) {
+    const row = await this.db.prepare(
+      `SELECT licensee FROM license_orders
+       WHERE email = ? AND tier = ?
+       ORDER BY issued_at DESC LIMIT 1`,
+    ).bind(email, tier).first();
+    return row?.licensee ?? null;
+  }
+
   async insertIfAbsent(order) {
     await this.db.prepare(
       `INSERT INTO license_orders

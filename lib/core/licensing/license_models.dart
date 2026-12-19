@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
@@ -31,6 +31,9 @@ class LicensePayload {
   final LicenseTier tier;
   final DateTime issuedAt;
 
+  /// Optional expiry for subscription-issued licenses. `null` means perpetual.
+  final DateTime? expiresAt;
+
   const LicensePayload({
     this.version = 1,
     required this.licenseId,
@@ -38,7 +41,15 @@ class LicensePayload {
     required this.email,
     required this.tier,
     required this.issuedAt,
+    this.expiresAt,
   });
+
+  bool get isPerpetual => expiresAt == null;
+
+  bool isExpiredAt(DateTime now) {
+    final expiry = expiresAt;
+    return expiry != null && !expiry.isAfter(now.toUtc());
+  }
 
   Map<String, dynamic> toJson() => {
     'v': version,
@@ -47,6 +58,7 @@ class LicensePayload {
     'email': email,
     'tier': tier.id,
     'issuedAt': issuedAt.toUtc().toIso8601String(),
+    if (expiresAt != null) 'expiresAt': expiresAt!.toUtc().toIso8601String(),
   };
 
   /// Deterministic UTF-8 JSON encoding used for Ed25519 signing and verification.
@@ -59,6 +71,7 @@ class LicensePayload {
     final email = json['email'];
     final tier = json['tier'];
     final issuedAtRaw = json['issuedAt'];
+    final expiresAtRaw = json['expiresAt'];
 
     if (version is! int || version < 1) return null;
     if (licenseId is! String || licenseId.trim().isEmpty) return null;
@@ -68,6 +81,13 @@ class LicensePayload {
     final issuedAt = DateTime.tryParse(issuedAtRaw)?.toUtc();
     if (issuedAt == null) return null;
 
+    DateTime? expiresAt;
+    if (expiresAtRaw != null) {
+      if (expiresAtRaw is! String) return null;
+      expiresAt = DateTime.tryParse(expiresAtRaw)?.toUtc();
+      if (expiresAt == null || !expiresAt.isAfter(issuedAt)) return null;
+    }
+
     return LicensePayload(
       version: version,
       licenseId: licenseId.trim(),
@@ -75,6 +95,7 @@ class LicensePayload {
       email: email.trim(),
       tier: LicenseTier.fromId(tier is String ? tier : null),
       issuedAt: issuedAt,
+      expiresAt: expiresAt,
     );
   }
 }
@@ -104,12 +125,17 @@ class LicenseState {
   final int daysElapsed;
   final int evaluationDays;
 
+  /// True when a previously activated subscription license has passed its
+  /// expiry and has not yet been renewed.
+  final bool licenseExpired;
+
   const LicenseState({
     required this.status,
     required this.firstRunAt,
     required this.daysElapsed,
     this.payload,
     this.evaluationDays = defaultEvaluationDays,
+    this.licenseExpired = false,
   });
 
   bool get isLicensed => status == EvaluationStatus.licensed && payload != null;

@@ -1,4 +1,4 @@
-// Compatible with Zestage's offline Ed25519 key format.
+﻿// Compatible with Zestage's offline Ed25519 key format.
 const pkcs8SeedPrefix = Uint8Array.of(
   0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06,
   0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20,
@@ -22,12 +22,17 @@ function decodeKey(value) {
 
 function base64Url(bytes) {
   return btoa(String.fromCharCode(...bytes))
-    .replaceAll('+', '-')
-    .replaceAll('/', '_')
-    .replaceAll('=', '');
+    .replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 }
 
-export function licensePayload({ licenseId, licensee, email, tier, issuedAt }) {
+export function licensePayload({
+  licenseId,
+  licensee,
+  email,
+  tier,
+  issuedAt,
+  expiresAt = null,
+}) {
   if (
     typeof licenseId !== 'string' || !licenseId.trim() ||
     typeof licensee !== 'string' || !licensee.trim() ||
@@ -36,7 +41,7 @@ export function licensePayload({ licenseId, licensee, email, tier, issuedAt }) {
   ) {
     throw new Error('License details are incomplete.');
   }
-  return {
+  const payload = {
     v: 1,
     id: licenseId.trim(),
     licensee: licensee.trim(),
@@ -44,6 +49,14 @@ export function licensePayload({ licenseId, licensee, email, tier, issuedAt }) {
     tier,
     issuedAt: new Date(issuedAt).toISOString(),
   };
+  if (expiresAt != null) {
+    const expiry = new Date(expiresAt);
+    if (Number.isNaN(expiry.getTime())) {
+      throw new Error('License expiry is invalid.');
+    }
+    payload.expiresAt = expiry.toISOString();
+  }
+  return payload;
 }
 
 export async function signLicense(payload, { seedBase64, publicKeyBase64 }) {

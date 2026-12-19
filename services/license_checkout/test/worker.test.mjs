@@ -1,4 +1,4 @@
-import test from 'node:test';
+﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
@@ -8,22 +8,11 @@ import { createHandler } from '../src/worker.mjs';
 import { createMailer } from '../src/mailer.mjs';
 import { productionPublicKeyBase64 } from '../src/verification-key.mjs';
 
-test('checkout routes and Stripe signature verification are fail-closed', async (t) => {
+function testDb() {
   const db = new DatabaseSync(':memory:');
-  t.after(() => db.close());
   db.exec(readFileSync(new URL('../migrations/0001_license_orders.sql', import.meta.url), 'utf8'));
-  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
-  const env = {
-    STRIPE_MODE: 'test',
-    TEST_RECIPIENT_EMAIL: 'buyer@example.com',
-    STRIPE_SECRET_KEY: 'sk_test_mock',
-    STRIPE_WEBHOOK_SECRET: 'whsec_test_only',
-    STRIPE_CHURCH_PRICE_ID: 'price_church',
-    STRIPE_SUPPORTER_PRICE_ID: 'price_supporter',
-    STRIPE_CHURCH_PAYMENT_LINK_ID: 'plink_church',
-    STRIPE_SUPPORTER_PAYMENT_LINK_ID: 'plink_supporter',
-    LICENSE_PRIVATE_SEED_BASE64: privateKey.export({ format: 'der', type: 'pkcs8' }).subarray(-32).toString('base64'),
-    LICENSE_PUBLIC_KEY_BASE64: publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64'),
+  return {
+    raw: db,
     DB: {
       prepare(sql) {
         const statement = db.prepare(sql);
@@ -39,6 +28,29 @@ test('checkout routes and Stripe signature verification are fail-closed', async 
       },
     },
   };
+}
+
+function baseEnv(db) {
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  return {
+    STRIPE_MODE: 'test',
+    TEST_RECIPIENT_EMAIL: 'buyer@example.com',
+    STRIPE_SECRET_KEY: 'sk_test_mock',
+    STRIPE_WEBHOOK_SECRET: 'whsec_test_only',
+    STRIPE_CHURCH_PRICE_ID: 'price_church',
+    STRIPE_SUPPORTER_PRICE_ID: 'price_supporter',
+    STRIPE_CHURCH_PAYMENT_LINK_ID: 'plink_church',
+    STRIPE_SUPPORTER_PAYMENT_LINK_ID: 'plink_supporter',
+    LICENSE_PRIVATE_SEED_BASE64: privateKey.export({ format: 'der', type: 'pkcs8' }).subarray(-32).toString('base64'),
+    LICENSE_PUBLIC_KEY_BASE64: publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64'),
+    DB: db,
+  };
+}
+
+test('checkout routes and Stripe signature verification are fail-closed', async (t) => {
+  const { raw, DB } = testDb();
+  t.after(() => raw.close());
+  const env = baseEnv(DB);
   const price = { id: 'price_supporter', unit_amount: 1500, type: 'one_time', currency: 'usd' };
   const customFields = [{ key: 'licensee', type: 'text', optional: false, text: { value: 'Test Supporter' } }];
   const metadata = { product: 'zestage_license_v1', tier: 'supporter' };
@@ -94,6 +106,122 @@ test('checkout routes and Stripe signature verification are fail-closed', async 
   assert.equal((await handle(webhook(signature), env)).status, 200);
   assert.equal((await handle(webhook(signature), env)).status, 200);
   assert.equal(deliveries, 1);
+});
+
+test('manual fulfillment endpoint issues a license without a checkout provider', async (t) => {
+  const { raw, DB } = testDb();
+  t.after(() => raw.close());
+  const env = {
+    ...baseEnv(DB),
+    CHECKOUT_PROVIDER: 'none',
+    FULFILLMENT_SECRET: 'manual-secret-at-least-32-characters-long',
+  };
+  delete env.STRIPE_SECRET_KEY;
+  delete env.STRIPE_WEBHOOK_SECRET;
+  let deliveries = 0;
+  const handle = createHandler({
+    makeMailer: () => ({ send: async () => { deliveries++; } }),
+  });
+  const response = await handle(new Request('https://checkout.example/v1/fulfill', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Fulfillment-Secret': env.FULFILLMENT_SECRET,
+    },
+    body: JSON.stringify({
+      orderId: 'manual-order-001',
+      licensee: 'Grace Church',
+      email: 'buyer@example.com',
+      tier: 'church',
+    }),
+  }), env);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true, outcome: 'delivered' });
+  assert.equal(deliveries, 1);
+});
+
+test('manual fulfillment rejects bad secrets and invalid payloads', async (t) => {
+  const { raw, DB } = testDb();
+  t.after(() => raw.close());
+  const env = {
+    ...baseEnv(DB),
+    CHECKOUT_PROVIDER: 'none',
+    FULFILLMENT_SECRET: 'manual-secret-at-least-32-characters-long',
+  };
+  const handle = createHandler({ makeMailer: () => ({ send: async () => {} }) });
+  const badSecret = await handle(new Request('https://checkout.example/v1/fulfill', {
+    method: 'POST', headers: { 'X-Fulfillment-Secret': 'wrong' }, body: '{}',
+  }), env);
+  assert.equal(badSecret.status, 401);
+
+  const badBody = await handle(new Request('https://checkout.example/v1/fulfill', {
+    method: 'POST',
+    headers: { 'X-Fulfillment-Secret': env.FULFILLMENT_SECRET, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ orderId: 'x', licensee: '', email: 'nope', tier: 'church' }),
+  }), env);
+  assert.equal(badBody.status, 400);
+});
+
+test('hosted checkout providers use the customer details flow and callback page', async (t) => {
+  const { raw, DB } = testDb();
+  t.after(() => raw.close());
+  const env = { ...baseEnv(DB), CHECKOUT_PROVIDER: 'paystack' };
+  let created = null;
+  const provider = {
+    name: 'paystack',
+    webhookPath: '/paystack/webhook',
+    callbackPath: '/paystack/callback',
+    collectsCustomerDetails: true,
+    checkoutNote: 'Recurring subscription note.',
+    isConfigured: () => true,
+    assertConfigured: () => {},
+    testMode: () => true,
+    priceLabel: async (tier) => (tier === 'church' ? 'NGN 5000.00' : 'NGN 1500.00'),
+    createCheckout: async (options) => {
+      created = options;
+      return 'https://checkout.paystack.com/test_code';
+    },
+    parseWebhook: async () => ({ ok: true, ignore: 'ignored' }),
+  };
+  const handle = createHandler({
+    makeProvider: () => provider,
+    makeMailer: () => ({ send: async () => {} }),
+  });
+
+  const form = await handle(new Request('https://checkout.example/buy/church'), env);
+  assert.equal(form.status, 200);
+  const html = await form.text();
+  assert.match(html, /NGN 5000\.00/);
+  assert.match(html, /Recurring subscription note/);
+
+  const supporter = await handle(new Request('https://checkout.example/buy/supporter'), env);
+  assert.equal(supporter.status, 200);
+  assert.match(await supporter.text(), /NGN 1500\.00/);
+
+  const submitted = await handle(new Request('https://checkout.example/checkout/church', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'licensee=Grace+Church&email=buyer%40example.com',
+  }), env);
+  assert.equal(submitted.status, 303);
+  assert.equal(submitted.headers.get('location'), 'https://checkout.paystack.com/test_code');
+  assert.equal(created.tier, 'church');
+  assert.equal(created.email, 'buyer@example.com');
+  assert.equal(created.licensee, 'Grace Church');
+  assert.equal(created.baseUrl, 'https://checkout.example');
+
+  const callback = await handle(
+    new Request('https://checkout.example/paystack/callback?reference=abc'), env,
+  );
+  assert.equal(callback.status, 200);
+  assert.match(await callback.text(), /Payment received/);
+
+  const invalid = await handle(new Request('https://checkout.example/checkout/church', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'licensee=&email=nope',
+  }), env);
+  assert.equal(invalid.status, 400);
 });
 
 test('email relay signs the delivery and requires an affirmative response', async () => {

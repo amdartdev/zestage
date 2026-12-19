@@ -168,6 +168,60 @@ void main() {
       expiredController.dispose();
       reloaded.dispose();
     });
+
+    test('rejects expired subscription keys and expires them offline', () async {
+      final pair = await LicenseVerifier.generateKeyPair();
+      final verifier = LicenseVerifier(publicKeyBase64: pair.publicKeyBase64);
+      var now = DateTime.utc(2026, 5, 1);
+      final controller = LicenseController(
+        verifier: verifier,
+        clock: () => now,
+        initialFirstRunAt: DateTime.utc(2026, 4, 1),
+      );
+      addTearDown(controller.dispose);
+      await controller.initialize(customDirectory: tempDir);
+
+      final expiredKey = await LicenseVerifier.signPayload(
+        payload: LicensePayload(
+          licenseId: 'ZST-SUB-EXPIRED',
+          licensee: 'Grace Church',
+          email: 'media@grace.org',
+          tier: LicenseTier.church,
+          issuedAt: DateTime.utc(2026, 4, 1),
+          expiresAt: DateTime.utc(2026, 4, 30),
+        ),
+        privateSeedBase64: pair.privateSeedBase64,
+      );
+      final rejected = await controller.activateKey(expiredKey);
+      expect(rejected.success, isFalse);
+      expect(rejected.errorMessage, contains('expired'));
+      expect(controller.isLicensed, isFalse);
+
+      final activeKey = await LicenseVerifier.signPayload(
+        payload: LicensePayload(
+          licenseId: 'ZST-SUB-ACTIVE',
+          licensee: 'Grace Church',
+          email: 'media@grace.org',
+          tier: LicenseTier.church,
+          issuedAt: DateTime.utc(2026, 5, 1),
+          expiresAt: DateTime.utc(2026, 6, 1),
+        ),
+        privateSeedBase64: pair.privateSeedBase64,
+      );
+      expect((await controller.activateKey(activeKey)).success, isTrue);
+      expect(controller.isLicensed, isTrue);
+
+      now = DateTime.utc(2026, 6, 2);
+      final expired = LicenseController(
+        verifier: verifier,
+        clock: () => now,
+        initialFirstRunAt: DateTime.utc(2026, 4, 1),
+      );
+      addTearDown(expired.dispose);
+      await expired.initialize(customDirectory: tempDir);
+      expect(expired.isLicensed, isFalse);
+      expect(expired.state.licenseExpired, isTrue);
+    });
   });
 
   group('Licensing UI Widgets', () {

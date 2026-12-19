@@ -204,7 +204,11 @@ class _SettingsLicenseSectionState extends State<SettingsLicenseSection> {
                     ),
                   ] else ...[
                     Text(
-                      state.status == EvaluationStatus.evaluationEnded
+                      state.licenseExpired
+                          ? 'Your subscription license has expired. All features '
+                                'remain unlocked, but the evaluation reminder will '
+                                'return until you activate a renewed key.'
+                          : state.status == EvaluationStatus.evaluationEnded
                           ? 'Your ${state.evaluationDays}-day evaluation has ended. '
                                 'All features remain unlocked with zero watermarks.'
                           : 'Day ${state.daysElapsed + 1} of ${state.evaluationDays}-day '

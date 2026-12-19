@@ -1,5 +1,11 @@
-import Stripe from 'stripe';
-import { offers, paymentLinkParameters, productMarker } from '../src/offers.mjs';
+﻿import Stripe from 'stripe';
+import { offers, productMarker } from '../src/offers.mjs';
+import { paymentLinkParameters } from '../src/providers/stripe.mjs';
+
+const stripeConfig = {
+  church: { priceEnv: 'STRIPE_CHURCH_PRICE_ID', linkEnv: 'STRIPE_CHURCH_PAYMENT_LINK_ID' },
+  supporter: { priceEnv: 'STRIPE_SUPPORTER_PRICE_ID', linkEnv: 'STRIPE_SUPPORTER_PAYMENT_LINK_ID' },
+};
 
 const key = process.env.STRIPE_SECRET_KEY;
 const mode = process.argv.includes('--live') ? 'live' : 'test';
@@ -12,6 +18,7 @@ if (mode === 'live' && !process.argv.includes('--confirm-live')) {
 
 const stripe = new Stripe(key);
 for (const offer of Object.values(offers)) {
+  const config = stripeConfig[offer.tier];
   const lookupKey = `zestage_${offer.tier}_${offer.currency}_${offer.amount}_v1`;
   const prices = await stripe.prices.list({ lookup_keys: [lookupKey], active: true });
   if (prices.data.length > 1) throw new Error('Multiple matching prices exist.');
@@ -22,7 +29,7 @@ for (const offer of Object.values(offers)) {
       unit_amount: offer.amount,
       lookup_key: lookupKey,
       product_data: {
-        name: `Zestage — ${offer.label}`,
+        name: `Zestage - ${offer.label}`,
         metadata: { product: productMarker, tier: offer.tier },
       },
     }, { idempotencyKey: `zestage-price-${lookupKey}` });
@@ -48,15 +55,16 @@ for (const offer of Object.values(offers)) {
     }
     link = await stripe.paymentLinks.update(link.id, {
       metadata: { product: productMarker, tier: offer.tier },
-      allow_promotion_codes: false,
-      custom_fields: paymentLinkParameters(offer, price.id).custom_fields,
-      after_completion: paymentLinkParameters(offer, price.id).after_completion,
+      ...paymentLinkParameters(offer),
     });
   } else {
-    link = await stripe.paymentLinks.create(paymentLinkParameters(offer, price.id), {
+    link = await stripe.paymentLinks.create({
+      line_items: [{ price: price.id, quantity: 1 }],
+      ...paymentLinkParameters(offer),
+    }, {
       idempotencyKey: `zestage-link-${lookupKey}`,
     });
   }
-  console.log(`${offer.priceVariable}=${price.id}`);
-  console.log(`${offer.linkVariable}=${link.id}`);
+  console.log(`${config.priceEnv}=${price.id}`);
+  console.log(`${config.linkEnv}=${link.id}`);
 }
