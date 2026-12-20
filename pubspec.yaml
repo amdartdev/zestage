@@ -54,3 +54,7 @@ flutter:
     - assets/shaders/light_rays.frag
     - assets/shaders/ocean.frag
     - assets/shaders/particles.frag
+    - assets/shaders/stained_glass.frag
+    - assets/shaders/sanctuary_sunburst.frag
+    - assets/shaders/worship_silk.frag
+    - assets/shaders/candlelit_haze.frag

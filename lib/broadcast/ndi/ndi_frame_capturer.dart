@@ -230,6 +230,7 @@ class _NdiFrameCapturerState extends State<NdiFrameCapturer>
               layoutConfig: isLowerThird
                   ? widget.hub.projectedOverlayLayout
                   : widget.hub.projectedBroadcastLayout,
+              customShaders: widget.hub.customShaders,
               style: style,
               displayState: widget.hub.displayState,
               holdBackground: widget.hub.frozenSlide != null,

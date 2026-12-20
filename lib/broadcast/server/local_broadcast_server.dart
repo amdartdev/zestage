@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
 import 'package:shelf/shelf.dart';
 import 'package:shelf/shelf_io.dart' as shelf_io;
 import 'package:shelf_router/shelf_router.dart';
 import 'package:shelf_web_socket/shelf_web_socket.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import '../../data/services/media_storage_service.dart';
 import '../../domain/models/output_layout_config.dart';
 import '../../domain/models/projection_slide.dart';
 import '../../domain/models/verse_annotation.dart';
@@ -21,6 +23,13 @@ import 'web_templates/stage_template.dart';
 /// and broadcasts real-time slide state and annotation deltas over WebSockets (/ws/live).
 class LocalBroadcastServer {
   static const markdownPath = '/overlay.md';
+
+  LocalBroadcastServer({Future<Directory> Function()? mediaDirectoryProvider})
+    : _mediaDirectoryProvider =
+          mediaDirectoryProvider ??
+          MediaStorageService.getMediaStorageDirectory;
+
+  final Future<Directory> Function() _mediaDirectoryProvider;
 
   bool _markdownEnabled = false;
   bool get isMarkdownEnabled => _markdownEnabled;
@@ -97,6 +106,41 @@ class LocalBroadcastServer {
         OverlayWebTemplate.html,
         headers: {'content-type': 'text/html; charset=utf-8'},
       );
+    });
+
+    // 2b. Managed plate background images for the OBS overlay. Only serves
+    // image files directly inside the managed media directory.
+    router.get('/media/plate/<name>', (Request request, String name) async {
+      try {
+        final decoded = Uri.decodeComponent(name);
+        if (!_isSafePlateFileName(decoded)) {
+          return Response.notFound('Not found');
+        }
+        final contentType = _plateImageContentType(decoded);
+        if (contentType == null) {
+          return Response.notFound('Not found');
+        }
+        final directory = await _mediaDirectoryProvider();
+        final root = p.normalize(directory.absolute.path);
+        final candidate = p.normalize(p.join(root, decoded));
+        if (!p.isWithin(root, candidate)) {
+          return Response.notFound('Not found');
+        }
+        final file = File(candidate);
+        if (!file.existsSync()) {
+          return Response.notFound('Not found');
+        }
+        return Response.ok(
+          file.openRead(),
+          headers: {
+            'content-type': contentType,
+            'cache-control': 'no-cache',
+            'content-length': '${await file.length()}',
+          },
+        );
+      } catch (_) {
+        return Response.notFound('Not found');
+      }
     });
 
     router.get(markdownPath, (Request request) {
@@ -328,6 +372,33 @@ class LocalBroadcastServer {
     }
     await _server?.close(force: true);
     _server = null;
+  }
+
+  static bool _isSafePlateFileName(String name) {
+    if (name.isEmpty || name == '.' || name == '..') return false;
+    if (name.contains('/') ||
+        name.contains('\\') ||
+        name.contains('\u0000') ||
+        name.contains('..')) {
+      return false;
+    }
+    if (p.basename(name) != name) return false;
+    final lower = name.toLowerCase();
+    return MediaStorageService.supportedImageExtensions.any(
+      (extension) => lower.endsWith(extension),
+    );
+  }
+
+  static String? _plateImageContentType(String name) {
+    final extension = p.extension(name).toLowerCase();
+    return switch (extension) {
+      '.png' => 'image/png',
+      '.jpg' || '.jpeg' => 'image/jpeg',
+      '.webp' => 'image/webp',
+      '.bmp' => 'image/bmp',
+      '.gif' => 'image/gif',
+      _ => null,
+    };
   }
 
   void _sendToAll(String message, {Set<WebSocketChannel>? clients}) {

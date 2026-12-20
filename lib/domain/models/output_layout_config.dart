@@ -5,6 +5,9 @@ import 'package:material_ui/material_ui.dart';
 /// The 3 distinct structural components of a presentation slide.
 enum SlideElement { title, body, footer }
 
+/// How the lower-third plate is filled behind its text.
+enum PlateBackgroundType { solid, image, shader }
+
 /// Configuration specification for an individual slide element box.
 @immutable
 class ElementBoxSpec {
@@ -180,6 +183,22 @@ class OutputLayoutConfig {
   final double cardBackgroundOpacity; // 0.0 (transparent) to 1.0 (opaque)
   final bool showCardBorder;
   final bool semanticHighlight;
+  final Color plateBackgroundColor;
+  final Color plateBorderColor;
+  final PlateBackgroundType plateBackgroundType;
+  final String? plateImagePath;
+  final String? plateShaderId;
+
+  static const Color defaultPlateBackgroundColor = Color(0xFF080B10);
+  static const Color defaultPlateBorderColor = Color(0xFFF8D46B);
+
+  bool get plateUsesImage =>
+      plateBackgroundType == PlateBackgroundType.image &&
+      (plateImagePath?.trim().isNotEmpty ?? false);
+
+  bool get plateUsesShader =>
+      plateBackgroundType == PlateBackgroundType.shader &&
+      (plateShaderId?.trim().isNotEmpty ?? false);
 
   const OutputLayoutConfig({
     this.id = 'standard',
@@ -219,6 +238,11 @@ class OutputLayoutConfig {
     this.cardBackgroundOpacity = 0.0,
     this.semanticHighlight = true,
     this.showCardBorder = false,
+    this.plateBackgroundColor = defaultPlateBackgroundColor,
+    this.plateBorderColor = defaultPlateBorderColor,
+    this.plateBackgroundType = PlateBackgroundType.solid,
+    this.plateImagePath,
+    this.plateShaderId,
   });
 
   /// Standard projection layout (Title top with accent line, Body centered, Footer bottom).
@@ -393,6 +417,13 @@ class OutputLayoutConfig {
     double? cardBackgroundOpacity,
     bool? showCardBorder,
     bool? semanticHighlight,
+    Color? plateBackgroundColor,
+    Color? plateBorderColor,
+    PlateBackgroundType? plateBackgroundType,
+    String? plateImagePath,
+    bool clearPlateImagePath = false,
+    String? plateShaderId,
+    bool clearPlateShaderId = false,
   }) {
     return OutputLayoutConfig(
       id: id ?? this.id,
@@ -409,6 +440,16 @@ class OutputLayoutConfig {
           cardBackgroundOpacity ?? this.cardBackgroundOpacity,
       showCardBorder: showCardBorder ?? this.showCardBorder,
       semanticHighlight: semanticHighlight ?? this.semanticHighlight,
+      plateBackgroundColor:
+          plateBackgroundColor ?? this.plateBackgroundColor,
+      plateBorderColor: plateBorderColor ?? this.plateBorderColor,
+      plateBackgroundType: plateBackgroundType ?? this.plateBackgroundType,
+      plateImagePath: clearPlateImagePath
+          ? null
+          : (plateImagePath ?? this.plateImagePath),
+      plateShaderId: clearPlateShaderId
+          ? null
+          : (plateShaderId ?? this.plateShaderId),
     );
   }
 
@@ -426,6 +467,11 @@ class OutputLayoutConfig {
     'cardBackgroundOpacity': cardBackgroundOpacity,
     'showCardBorder': showCardBorder,
     'semanticHighlight': semanticHighlight,
+    'plateBackgroundColor': plateBackgroundColor.toARGB32(),
+    'plateBorderColor': plateBorderColor.toARGB32(),
+    'plateBackgroundType': plateBackgroundType.name,
+    if (plateImagePath != null) 'plateImagePath': plateImagePath,
+    if (plateShaderId != null) 'plateShaderId': plateShaderId,
   };
 
   factory OutputLayoutConfig.fromJson(Map<String, dynamic> json) {
@@ -435,6 +481,25 @@ class OutputLayoutConfig {
         if (a.name == str) return a;
       }
       return MainAxisAlignment.center;
+    }
+
+    Color parseColor(Object? value, Color fallback) {
+      if (value is int) return Color(value);
+      if (value is num) return Color(value.toInt());
+      return fallback;
+    }
+
+    PlateBackgroundType parsePlateBackgroundType(String? str) {
+      for (final type in PlateBackgroundType.values) {
+        if (type.name == str) return type;
+      }
+      return PlateBackgroundType.solid;
+    }
+
+    String? parseOptionalString(Object? value) {
+      if (value is! String) return null;
+      final trimmed = value.trim();
+      return trimmed.isEmpty ? null : trimmed;
     }
 
     return OutputLayoutConfig(
@@ -460,6 +525,19 @@ class OutputLayoutConfig {
           (json['cardBackgroundOpacity'] as num?)?.toDouble() ?? 0.0,
       showCardBorder: json['showCardBorder'] as bool? ?? false,
       semanticHighlight: json['semanticHighlight'] as bool? ?? true,
+      plateBackgroundColor: parseColor(
+        json['plateBackgroundColor'],
+        OutputLayoutConfig.defaultPlateBackgroundColor,
+      ),
+      plateBorderColor: parseColor(
+        json['plateBorderColor'],
+        OutputLayoutConfig.defaultPlateBorderColor,
+      ),
+      plateBackgroundType: parsePlateBackgroundType(
+        json['plateBackgroundType'] as String?,
+      ),
+      plateImagePath: parseOptionalString(json['plateImagePath']),
+      plateShaderId: parseOptionalString(json['plateShaderId']),
     );
   }
 
@@ -482,7 +560,12 @@ class OutputLayoutConfig {
           other.isLowerThird == isLowerThird &&
           other.cardBackgroundOpacity == cardBackgroundOpacity &&
           other.showCardBorder == showCardBorder &&
-          other.semanticHighlight == semanticHighlight;
+          other.semanticHighlight == semanticHighlight &&
+          other.plateBackgroundColor == plateBackgroundColor &&
+          other.plateBorderColor == plateBorderColor &&
+          other.plateBackgroundType == plateBackgroundType &&
+          other.plateImagePath == plateImagePath &&
+          other.plateShaderId == plateShaderId;
 
   @override
   int get hashCode => Object.hash(
@@ -498,5 +581,10 @@ class OutputLayoutConfig {
     cardBackgroundOpacity,
     showCardBorder,
     semanticHighlight,
+    plateBackgroundColor,
+    plateBorderColor,
+    plateBackgroundType,
+    plateImagePath,
+    plateShaderId,
   );
 }

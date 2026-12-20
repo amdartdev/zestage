@@ -163,6 +163,126 @@ class CustomShaderSpec {
     updatedAt: DateTime(2026, 1, 1),
   );
 
+  /// Default preset: Cathedral Glass
+  static final CustomShaderSpec cathedralGlass = CustomShaderSpec(
+    id: 'preset_cathedral_glass',
+    name: 'Cathedral Glass',
+    basePreset: ShaderPreset.stainedGlass,
+    primaryColor: const Color(0xFF07101F),
+    secondaryColor: const Color(0xFF1E1B4B),
+    accentColor: const Color(0xFFF59E0B),
+    speed: 0.75,
+    intensity: 1.05,
+    isBuiltIn: true,
+    createdAt: DateTime(2026, 1, 1),
+    updatedAt: DateTime(2026, 1, 1),
+  );
+
+  /// Default preset: Rose Window
+  static final CustomShaderSpec roseWindow = CustomShaderSpec(
+    id: 'preset_rose_window',
+    name: 'Rose Window',
+    basePreset: ShaderPreset.stainedGlass,
+    primaryColor: const Color(0xFF160617),
+    secondaryColor: const Color(0xFF4C1D95),
+    accentColor: const Color(0xFFFB7185),
+    speed: 0.65,
+    intensity: 1.15,
+    isBuiltIn: true,
+    createdAt: DateTime(2026, 1, 1),
+    updatedAt: DateTime(2026, 1, 1),
+  );
+
+  /// Default preset: Easter Dawn
+  static final CustomShaderSpec easterDawn = CustomShaderSpec(
+    id: 'preset_easter_dawn',
+    name: 'Easter Dawn',
+    basePreset: ShaderPreset.sanctuarySunburst,
+    primaryColor: const Color(0xFF0B0F19),
+    secondaryColor: const Color(0xFF1E293B),
+    accentColor: const Color(0xFFFBBF24),
+    speed: 0.8,
+    intensity: 1.2,
+    isBuiltIn: true,
+    createdAt: DateTime(2026, 1, 1),
+    updatedAt: DateTime(2026, 1, 1),
+  );
+
+  /// Default preset: Mercy Light
+  static final CustomShaderSpec mercyLight = CustomShaderSpec(
+    id: 'preset_mercy_light',
+    name: 'Mercy Light',
+    basePreset: ShaderPreset.sanctuarySunburst,
+    primaryColor: const Color(0xFF04131A),
+    secondaryColor: const Color(0xFF0C4A6E),
+    accentColor: const Color(0xFF7DD3FC),
+    speed: 0.7,
+    intensity: 1.1,
+    isBuiltIn: true,
+    createdAt: DateTime(2026, 1, 1),
+    updatedAt: DateTime(2026, 1, 1),
+  );
+
+  /// Default preset: Royal Silk
+  static final CustomShaderSpec royalSilk = CustomShaderSpec(
+    id: 'preset_royal_silk',
+    name: 'Royal Silk',
+    basePreset: ShaderPreset.worshipSilk,
+    primaryColor: const Color(0xFF0B1026),
+    secondaryColor: const Color(0xFF3B0764),
+    accentColor: const Color(0xFFC4B5FD),
+    speed: 0.85,
+    intensity: 1.15,
+    isBuiltIn: true,
+    createdAt: DateTime(2026, 1, 1),
+    updatedAt: DateTime(2026, 1, 1),
+  );
+
+  /// Default preset: Emerald Silk
+  static final CustomShaderSpec emeraldSilk = CustomShaderSpec(
+    id: 'preset_emerald_silk',
+    name: 'Emerald Silk',
+    basePreset: ShaderPreset.worshipSilk,
+    primaryColor: const Color(0xFF021A15),
+    secondaryColor: const Color(0xFF064E3B),
+    accentColor: const Color(0xFF6EE7B7),
+    speed: 0.9,
+    intensity: 1.1,
+    isBuiltIn: true,
+    createdAt: DateTime(2026, 1, 1),
+    updatedAt: DateTime(2026, 1, 1),
+  );
+
+  /// Default preset: Candlelit Vigil
+  static final CustomShaderSpec candlelitVigil = CustomShaderSpec(
+    id: 'preset_candlelit_vigil',
+    name: 'Candlelit Vigil',
+    basePreset: ShaderPreset.candlelitHaze,
+    primaryColor: const Color(0xFF180A04),
+    secondaryColor: const Color(0xFF451A03),
+    accentColor: const Color(0xFFFBBF24),
+    speed: 0.7,
+    intensity: 1.25,
+    isBuiltIn: true,
+    createdAt: DateTime(2026, 1, 1),
+    updatedAt: DateTime(2026, 1, 1),
+  );
+
+  /// Default preset: Sanctuary Embers
+  static final CustomShaderSpec sanctuaryEmbers = CustomShaderSpec(
+    id: 'preset_sanctuary_embers',
+    name: 'Sanctuary Embers',
+    basePreset: ShaderPreset.candlelitHaze,
+    primaryColor: const Color(0xFF1A0505),
+    secondaryColor: const Color(0xFF5B1230),
+    accentColor: const Color(0xFFF97316),
+    speed: 0.8,
+    intensity: 1.3,
+    isBuiltIn: true,
+    createdAt: DateTime(2026, 1, 1),
+    updatedAt: DateTime(2026, 1, 1),
+  );
+
   static String _newId(DateTime now) =>
       'custom_shader_${now.microsecondsSinceEpoch}_${Random.secure().nextInt(1 << 30)}';
 
@@ -205,6 +325,14 @@ class CustomShaderSpec {
     royalSanctuary,
     livingWaters,
     sacredEmber,
+    cathedralGlass,
+    roseWindow,
+    easterDawn,
+    mercyLight,
+    royalSilk,
+    emeraldSilk,
+    candlelitVigil,
+    sanctuaryEmbers,
   ];
 
   /// Creates a ready-to-render [BackgroundSpec] from this shader definition.

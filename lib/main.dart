@@ -25,7 +25,7 @@ Future<void> main(List<String> args) async {
     WindowsVideoPlayer.registerWith();
   }
 
-  // 0. Pre-warm all 5 procedural GLSL background shaders and font catalog
+  // 0. Pre-warm all bundled procedural GLSL background shaders and font catalog
   await ProceduralShaderManager.instance.prewarmAll();
   await FontManager().initialize();
 

@@ -14,6 +14,32 @@ void main() {
       expect(ShaderPreset.fromId('light_rays'), equals(ShaderPreset.lightRays));
       expect(ShaderPreset.fromId('ocean'), equals(ShaderPreset.ocean));
       expect(ShaderPreset.fromId('particles'), equals(ShaderPreset.particles));
+      expect(
+        ShaderPreset.fromId('stained_glass'),
+        equals(ShaderPreset.stainedGlass),
+      );
+      expect(
+        ShaderPreset.fromId('sanctuary_sunburst'),
+        equals(ShaderPreset.sanctuarySunburst),
+      );
+      expect(
+        ShaderPreset.fromId('worship_silk'),
+        equals(ShaderPreset.worshipSilk),
+      );
+      expect(
+        ShaderPreset.fromId('candlelit_haze'),
+        equals(ShaderPreset.candlelitHaze),
+      );
+
+      // Every bundled preset resolves from its id and exposes an asset path.
+      for (final preset in ShaderPreset.values) {
+        expect(ShaderPreset.fromId(preset.id), equals(preset));
+        expect(preset.assetPath, startsWith('assets/shaders/'));
+        expect(
+          BackgroundSpec.forShaderPreset(preset.id).presetIdOrPath,
+          equals(preset.id),
+        );
+      }
 
       // Unknown fallback
       expect(

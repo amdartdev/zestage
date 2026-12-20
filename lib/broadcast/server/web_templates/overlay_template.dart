@@ -120,9 +120,11 @@ class OverlayWebTemplate {
     #stage-container.valign-center { align-items: center; }
     #stage-container.valign-bottom { align-items: flex-end; }
     .overlay-card {
+      position: relative;
+      isolation: isolate;
       max-width: 1100px;
       width: 100%;
-      background: rgba(11, 17, 28, 0.94);
+      background: transparent;
       backdrop-filter: blur(16px);
       -webkit-backdrop-filter: blur(16px);
       border-radius: 14px;
@@ -135,6 +137,20 @@ class OverlayWebTemplate {
       opacity: 0;
       transform: translateY(30px);
       transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.25s ease;
+    }
+    .overlay-card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background-color: var(--plate-color, rgba(8, 11, 16, 0.94));
+      background-image: var(--plate-image, none);
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      opacity: var(--plate-opacity, 1);
+      z-index: -1;
+      pointer-events: none;
     }
     .overlay-card.visible {
       opacity: 1;
@@ -156,15 +172,34 @@ class OverlayWebTemplate {
     .positioned-regions::before {
       content: '';
       position: absolute;
+      inset: auto;
       left: var(--plate-x, 0%);
       top: var(--plate-y, 100%);
       width: var(--plate-w, 0%);
       height: var(--plate-h, 0%);
       box-sizing: border-box;
       border-radius: 1vh 1vh 0.5vh 0.5vh;
-      background: var(--plate-color);
-      border-top: var(--plate-border);
+      background-color: var(--plate-color, transparent);
+      background-image: var(--plate-image, none);
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      opacity: var(--plate-opacity, 1);
       z-index: -1;
+      pointer-events: none;
+    }
+    .positioned-regions::after {
+      content: '';
+      position: absolute;
+      left: var(--plate-x, 0%);
+      top: var(--plate-y, 100%);
+      width: var(--plate-w, 0%);
+      height: var(--plate-h, 0%);
+      box-sizing: border-box;
+      border-radius: 1vh 1vh 0.5vh 0.5vh;
+      border-top: var(--plate-border, none);
+      z-index: -1;
+      pointer-events: none;
     }
     .positioned-regions > * {
       overflow: hidden;
@@ -305,6 +340,42 @@ class OverlayWebTemplate {
     let suppressCueHint = false;
     let isDisplayed = false;
 
+    function argbChannels(value, fallback) {
+      if (typeof value === 'number' && Number.isFinite(value)) {
+        const u = value >>> 0;
+        return [
+          (u >>> 16) & 0xFF,
+          (u >>> 8) & 0xFF,
+          u & 0xFF,
+          ((u >>> 24) & 0xFF) / 255
+        ];
+      }
+      return fallback;
+    }
+
+    function plateColor(layout, opacity, colorAlpha) {
+      const [r, g, b, a] = argbChannels(layout && layout.plateBackgroundColor, [8, 11, 16, 1]);
+      const alpha = Math.max(0, Math.min(1, a * opacity * (colorAlpha === undefined ? 1 : colorAlpha)));
+      return `rgba(\${r}, \${g}, \${b}, \${alpha})`;
+    }
+
+    function plateBorderColor(layout, alpha) {
+      const [r, g, b] = argbChannels(layout && layout.plateBorderColor, [248, 212, 107, 1]);
+      return alpha === undefined ? `rgb(\${r}, \${g}, \${b})` : `rgba(\${r}, \${g}, \${b}, \${alpha})`;
+    }
+
+    function plateImageUrl(layout) {
+      if (!layout || layout.plateBackgroundType !== 'image') return '';
+      const path = layout.plateImagePath;
+      if (typeof path !== 'string') return '';
+      const trimmed = path.trim();
+      if (!trimmed) return '';
+      const segments = trimmed.split(/[\\\\/]/).filter(Boolean);
+      const name = segments.length ? segments[segments.length - 1] : '';
+      if (!name || name === '.' || name === '..') return '';
+      return `url("/media/plate/\${encodeURIComponent(name)}")`;
+    }
+
     function applyLayout(layout) {
       if (!layout) return;
       currentLayout = layout;
@@ -322,29 +393,33 @@ class OverlayWebTemplate {
         }
       }
 
-      if (card) {
-        const opacity = layout.cardBackgroundOpacity !== undefined ? layout.cardBackgroundOpacity : 0.94;
-        card.style.backgroundColor = `rgba(11, 17, 28, \${opacity})`;
-        if (layout.showCardBorder === false) {
-          card.style.border = 'none';
-          card.style.boxShadow = '0 16px 40px rgba(0, 0, 0, 0.65)';
-        } else {
-          card.style.border = '1px solid rgba(75, 226, 119, 0.35)';
-          card.style.boxShadow = '0 16px 40px rgba(0, 0, 0, 0.65), 0 0 20px rgba(75, 226, 119, 0.15)';
-        }
-      }
-
       const specs = [
         { el: headerRow, spec: layout.titleSpec, isTitle: true },
         { el: body, spec: layout.bodySpec, isTitle: false },
         { el: footer, spec: layout.footerSpec, isTitle: false }
       ];
-
       const positioned = specs.some(item => item.spec && item.spec.bounds);
+      const opacity = Math.max(0, Math.min(1, layout.cardBackgroundOpacity !== undefined ? layout.cardBackgroundOpacity : 0.94));
+      const backgroundColor = plateColor(layout, 1);
+      const borderColor = plateBorderColor(layout);
+      const imageUrl = plateImageUrl(layout);
+      const hasBorder = layout.showCardBorder !== false;
+
       if (card) {
+        card.style.backgroundColor = 'transparent';
+        card.style.backgroundImage = 'none';
+        if (!hasBorder) {
+          card.style.border = 'none';
+          card.style.boxShadow = '0 16px 40px rgba(0, 0, 0, 0.65)';
+        } else {
+          card.style.border = `1px solid \${borderColor}`;
+          card.style.boxShadow = `0 16px 40px rgba(0, 0, 0, 0.65), 0 0 20px \${plateBorderColor(layout, 0.15)}`;
+        }
         card.classList.toggle('positioned-regions', positioned);
-        card.style.setProperty('--plate-color', 'rgba(8, 11, 16, ' + (layout.cardBackgroundOpacity ?? .94) + ')');
-        card.style.setProperty('--plate-border', layout.showCardBorder === false ? 'none' : '2px solid #f5d587');
+        card.style.setProperty('--plate-color', backgroundColor);
+        card.style.setProperty('--plate-opacity', String(opacity));
+        card.style.setProperty('--plate-image', imageUrl || 'none');
+        card.style.setProperty('--plate-border', hasBorder ? `2px solid \${borderColor}` : 'none');
       }
       const visibleBounds = [];
       for (const item of specs) {

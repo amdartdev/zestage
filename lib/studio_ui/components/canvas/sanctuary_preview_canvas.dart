@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../broadcast/broadcast_hub.dart';
 import '../../../core/theme/studio_theme.dart';
+import '../../../domain/models/custom_shader_spec.dart';
 import '../../../domain/models/output_layout_config.dart';
 import '../../../domain/models/projection_slide.dart';
 import '../../../rendering/canvas/virtual_slide_canvas.dart';
@@ -21,6 +22,7 @@ class SanctuaryPreviewCanvas extends StatelessWidget {
   final VoidCallback? onClearAnnotations;
   final double? aspectRatio;
   final OutputLayoutConfig? layoutConfig;
+  final List<CustomShaderSpec> customShaders;
 
   const SanctuaryPreviewCanvas({
     super.key,
@@ -34,6 +36,7 @@ class SanctuaryPreviewCanvas extends StatelessWidget {
     this.onClearAnnotations,
     this.aspectRatio = 16 / 9,
     this.layoutConfig,
+    this.customShaders = const [],
   });
 
   @override
@@ -76,6 +79,7 @@ class SanctuaryPreviewCanvas extends StatelessWidget {
                   backgroundOverride: activeBackground,
                   typography: typography,
                   layoutConfig: layoutConfig,
+                  customShaders: customShaders,
                   displayState: isBlanked
                       ? ScreenDisplayState.blackScreen
                       : ScreenDisplayState.displayed,
