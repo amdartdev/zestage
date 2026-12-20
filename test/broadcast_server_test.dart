@@ -47,6 +47,10 @@ void main() {
       expect(resOverlay.statusCode, equals(HttpStatus.ok));
       final bodyOverlay = await utf8.decodeStream(resOverlay);
       expect(bodyOverlay, contains('Zestage OBS Lower-Third Overlay'));
+      expect(bodyOverlay, contains('--plate-image'));
+      expect(bodyOverlay, contains('--plate-opacity'));
+      expect(bodyOverlay, contains('plateBorderColor'));
+      expect(bodyOverlay, contains('plateImagePath'));
 
       // 3. Stage Display (/stage)
       final reqStage = await client.getUrl(
@@ -70,6 +74,76 @@ void main() {
       final jsonStatus = jsonDecode(bodyStatus) as Map<String, dynamic>;
       expect(jsonStatus['status'], equals('online'));
       expect(jsonStatus['port'], equals(port));
+
+      client.close();
+    });
+
+    test('serves managed plate images safely over HTTP', () async {
+      final tempDir = Directory.systemTemp.createTempSync('plate_http_test_');
+      addTearDown(() {
+        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+      });
+      final imageBytes = <int>[137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3];
+      final imageFile = File(
+        '${tempDir.path}${Platform.pathSeparator}lower_third.png',
+      );
+      imageFile.writeAsBytesSync(imageBytes);
+      File(
+        '${tempDir.path}${Platform.pathSeparator}notes.txt',
+      ).writeAsStringSync('not an image');
+      final nestedDir = Directory(
+        '${tempDir.path}${Platform.pathSeparator}nested',
+      )..createSync();
+      File(
+        '${nestedDir.path}${Platform.pathSeparator}secret.png',
+      ).writeAsBytesSync(imageBytes);
+
+      final mediaServer = LocalBroadcastServer(
+        mediaDirectoryProvider: () async => tempDir,
+      );
+      addTearDown(mediaServer.stop);
+      final started = await mediaServer.start(
+        port: 0,
+        address: InternetAddress.loopbackIPv4,
+      );
+      expect(started, isTrue);
+      final port = mediaServer.port;
+      final client = HttpClient();
+
+      Future<HttpClientResponse> get(String path) async {
+        final req = await client.getUrl(Uri.parse('http://127.0.0.1:$port$path'));
+        return req.close();
+      }
+
+      final ok = await get('/media/plate/lower_third.png');
+      expect(ok.statusCode, equals(HttpStatus.ok));
+      expect(ok.headers.contentType?.mimeType, equals('image/png'));
+      final body = await ok.fold<List<int>>(
+        <int>[],
+        (bytes, chunk) => bytes..addAll(chunk),
+      );
+      expect(body, equals(imageBytes));
+
+      expect(
+        (await get('/media/plate/missing.png')).statusCode,
+        equals(HttpStatus.notFound),
+      );
+      expect(
+        (await get('/media/plate/notes.txt')).statusCode,
+        equals(HttpStatus.notFound),
+      );
+      expect(
+        (await get('/media/plate/nested/secret.png')).statusCode,
+        equals(HttpStatus.notFound),
+      );
+      expect(
+        (await get('/media/plate/..%5Csecret.png')).statusCode,
+        equals(HttpStatus.notFound),
+      );
+      expect(
+        (await get('/media/plate/..%2Fsecret.png')).statusCode,
+        equals(HttpStatus.notFound),
+      );
 
       client.close();
     });

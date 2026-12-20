@@ -21,7 +21,16 @@ void main() {
   group('CustomShaderSpec Domain Model Tests', () {
     test('default presets have expected identities and configurations', () {
       final presets = CustomShaderSpec.defaultPresets;
-      expect(presets.length, equals(8));
+      expect(presets.length, equals(16));
+
+      expect(CustomShaderSpec.cathedralGlass.basePreset,
+          equals(ShaderPreset.stainedGlass));
+      expect(CustomShaderSpec.easterDawn.basePreset,
+          equals(ShaderPreset.sanctuarySunburst));
+      expect(CustomShaderSpec.royalSilk.basePreset,
+          equals(ShaderPreset.worshipSilk));
+      expect(CustomShaderSpec.candlelitVigil.basePreset,
+          equals(ShaderPreset.candlelitHaze));
 
       final sunrise = CustomShaderSpec.sundaySunrise;
       expect(sunrise.id, equals('preset_sunday_sunrise'));
@@ -404,7 +413,17 @@ void main() {
 
       // Sliders present
       expect(find.text('Animation Flow Speed'), findsOneWidget);
+      await tester.drag(
+        find.byType(ListView).first,
+        const Offset(0, -260),
+      );
+      await tester.pump();
       expect(find.text('Wave / Noise Scale'), findsOneWidget);
+      await tester.drag(
+        find.byType(ListView).first,
+        const Offset(0, -200),
+      );
+      await tester.pump();
       expect(find.text('Glow / Light Intensity'), findsOneWidget);
 
       // Tabs

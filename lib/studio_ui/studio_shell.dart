@@ -239,6 +239,7 @@ class _StudioShellState extends State<StudioShell> {
     widget.hub.setEcoMode(_settingsController.isEcoMode);
     widget.hub.setBroadcastLayout(_settingsController.settings.broadcastLayout);
     widget.hub.setOverlayLayout(_settingsController.settings.overlayLayout);
+    _syncCustomShadersToHub();
     _syncContentLayoutsToHub();
     if (_formattingController.fontFamily !=
         _settingsController.settings.defaultFontFamily) {
@@ -584,6 +585,7 @@ class _StudioShellState extends State<StudioShell> {
     widget.hub.setEcoMode(_settingsController.isEcoMode);
     widget.hub.setBroadcastLayout(s.broadcastLayout);
     widget.hub.setOverlayLayout(s.overlayLayout);
+    _syncCustomShadersToHub();
     _syncContentLayoutsToHub();
     _syncMarkdownOutput();
     final rawShortcuts = s.customShortcutsJson;
@@ -594,6 +596,10 @@ class _StudioShellState extends State<StudioShell> {
     } else if (_shortcutController.isAnyCustomized) {
       _shortcutController.resetAllToDefaults();
     }
+  }
+
+  void _syncCustomShadersToHub() {
+    widget.hub.setCustomShaders(widget.repository.getAllCustomShaders());
   }
 
   void _syncContentLayoutsToHub() {
@@ -1223,6 +1229,7 @@ class _StudioShellState extends State<StudioShell> {
         savedShaders: widget.repository.getAllCustomShaders(),
         onTakeLive: (liveShader) {
           widget.repository.saveCustomShader(liveShader);
+          _syncCustomShadersToHub();
           _selectBroadcastBackground(liveShader.toBackgroundSpec());
           setState(() {});
         },
@@ -1230,6 +1237,7 @@ class _StudioShellState extends State<StudioShell> {
     ).then((saved) {
       if (saved != null && mounted) {
         widget.repository.saveCustomShader(saved);
+        _syncCustomShadersToHub();
         setState(() {});
       }
     });
@@ -1478,17 +1486,13 @@ class _StudioShellState extends State<StudioShell> {
           'Broadcast Actions',
           () => _settingsController.setThemeMode(mode),
         ),
-      for (final background in const [
-        BackgroundSpec.shaderAurora,
-        BackgroundSpec.shaderWarmBokeh,
-        BackgroundSpec.shaderLightRays,
-        BackgroundSpec.shaderDeepOcean,
-        BackgroundSpec.shaderParticles,
-      ])
+      for (final preset in ShaderPreset.values)
         StudioCommand(
-          ShaderPreset.fromId(background.presetIdOrPath).displayName,
+          preset.displayName,
           'Live Backdrops',
-          () => _selectBroadcastBackground(background),
+          () => _selectBroadcastBackground(
+            BackgroundSpec.forShaderPreset(preset.id),
+          ),
         ),
       for (final shader in widget.repository.getAllCustomShaders())
         StudioCommand(
@@ -1749,11 +1753,13 @@ class _StudioShellState extends State<StudioShell> {
                         embedded: true,
                         hub: widget.hub,
                         settingsController: _settingsController,
+                        mediaService: _mediaStorageService,
                       )
                     : BroadcastOutputLayoutDialog(
                         embedded: true,
                         hub: widget.hub,
                         settingsController: _settingsController,
+                        mediaService: _mediaStorageService,
                       ),
               ),
             ],

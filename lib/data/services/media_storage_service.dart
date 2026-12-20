@@ -79,18 +79,16 @@ class MediaStorageService {
     return uploaded;
   }
 
-  /// Copies a local [sourceFile] into the application's media repository
-  /// and persists its record in the database.
-  Future<UploadedMediaItem> importMediaFile(
+  /// Copies [sourceFile] into the managed media storage directory and returns
+  /// the destination path. Used for assets (such as lower-third plate images)
+  /// that must live inside the application's managed media folder.
+  static Future<String> copyIntoManagedStorage(
     File sourceFile, {
     String? originalName,
   }) async {
     final targetDir = await getMediaStorageDirectory();
     final name = originalName ?? p.basename(sourceFile.path);
     final ext = p.extension(sourceFile.path).toLowerCase();
-
-    final isVid = supportedVideoExtensions.contains(ext);
-    final mediaType = isVid ? MediaType.video : MediaType.image;
 
     final timestamp = DateTime.now().microsecondsSinceEpoch;
     final sanitizedBase = p
@@ -99,12 +97,30 @@ class MediaStorageService {
     final uniqueFileName = '${sanitizedBase}_$timestamp$ext';
     final destinationPath = p.join(targetDir.path, uniqueFileName);
 
-    // Copy file into managed media storage
     await sourceFile.copy(destinationPath);
+    return destinationPath;
+  }
+
+  /// Copies a local [sourceFile] into the application's media repository
+  /// and persists its record in the database.
+  Future<UploadedMediaItem> importMediaFile(
+    File sourceFile, {
+    String? originalName,
+  }) async {
+    final name = originalName ?? p.basename(sourceFile.path);
+    final ext = p.extension(sourceFile.path).toLowerCase();
+
+    final isVid = supportedVideoExtensions.contains(ext);
+    final mediaType = isVid ? MediaType.video : MediaType.image;
+
+    final destinationPath = await copyIntoManagedStorage(
+      sourceFile,
+      originalName: originalName,
+    );
     final fileSize = await sourceFile.length();
 
     final item = UploadedMediaItem(
-      id: 'media_$timestamp',
+      id: 'media_${DateTime.now().microsecondsSinceEpoch}',
       name: name,
       filePath: destinationPath,
       mediaType: mediaType,

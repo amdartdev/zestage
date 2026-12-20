@@ -154,6 +154,28 @@ void main() {
       expect(restored.layout?.titleSpec.order, equals(0));
     });
 
+    test('layoutUpdate carries plate customization fields for OBS overlay', () {
+      final config = OutputLayoutConfig.defaultOverlay.copyWith(
+        plateBackgroundColor: const Color(0xFF112233),
+        plateBorderColor: const Color(0xFF445566),
+        plateBackgroundType: PlateBackgroundType.image,
+        plateImagePath: r'C:\media\plate_bg.png',
+        plateShaderId: 'worship_silk',
+      );
+      final packet = LiveBroadcastPacket.layoutUpdate(
+        sequence: 16,
+        layout: config,
+        screenState: ScreenDisplayState.displayed,
+      );
+      final restored = LiveBroadcastPacket.fromJson(packet.toJson());
+      expect(restored.layout, equals(config));
+      expect(restored.layout?.plateBackgroundColor, equals(const Color(0xFF112233)));
+      expect(restored.layout?.plateBorderColor, equals(const Color(0xFF445566)));
+      expect(restored.layout?.plateBackgroundType, equals(PlateBackgroundType.image));
+      expect(restored.layout?.plateImagePath, equals(r'C:\media\plate_bg.png'));
+      expect(restored.layout?.plateShaderId, equals('worship_silk'));
+    });
+
     test('supports backward-compatible legacy type names without underscores', () {
       final legacySlide = LiveBroadcastPacket.fromJson({
         'type': 'SLIDEUPDATE',

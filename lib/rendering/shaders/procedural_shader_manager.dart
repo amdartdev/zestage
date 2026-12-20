@@ -9,7 +9,27 @@ enum ShaderPreset {
   bokeh('bokeh', 'assets/shaders/bokeh.frag', 'Warm Floating Bokeh'),
   lightRays('light_rays', 'assets/shaders/light_rays.frag', 'Heavenly God Rays'),
   ocean('ocean', 'assets/shaders/ocean.frag', 'Deep Ocean Waves'),
-  particles('particles', 'assets/shaders/particles.frag', 'Starlight Particles');
+  particles('particles', 'assets/shaders/particles.frag', 'Starlight Particles'),
+  stainedGlass(
+    'stained_glass',
+    'assets/shaders/stained_glass.frag',
+    'Stained Glass',
+  ),
+  sanctuarySunburst(
+    'sanctuary_sunburst',
+    'assets/shaders/sanctuary_sunburst.frag',
+    'Sanctuary Sunburst',
+  ),
+  worshipSilk(
+    'worship_silk',
+    'assets/shaders/worship_silk.frag',
+    'Worship Silk',
+  ),
+  candlelitHaze(
+    'candlelit_haze',
+    'assets/shaders/candlelit_haze.frag',
+    'Candlelit Haze',
+  );
 
   final String id;
   final String assetPath;
@@ -55,7 +75,7 @@ class ProceduralShaderManager {
   /// Synchronously returns a cached program if available.
   FragmentProgram? getCachedProgram(String assetPath) => _cache[assetPath];
 
-  /// Pre-warms all 5 bundled procedural fragment shaders into GPU memory.
+  /// Pre-warms all bundled procedural fragment shaders into GPU memory.
   Future<void> prewarmAll() async {
     for (final preset in ShaderPreset.values) {
       await loadProgram(preset.assetPath);
@@ -170,6 +190,7 @@ class _ProceduralShaderBackgroundState extends State<ProceduralShaderBackground>
           primaryColor: widget.primaryColor,
           secondaryColor: widget.secondaryColor,
           accentColor: widget.accentColor,
+          intensity: widget.intensity,
         ),
       );
     }
@@ -198,6 +219,7 @@ class _ProceduralShaderPainter extends CustomPainter {
   final Color primaryColor;
   final Color secondaryColor;
   final Color accentColor;
+  final double intensity;
 
   _ProceduralShaderPainter({
     required this.program,
@@ -205,6 +227,7 @@ class _ProceduralShaderPainter extends CustomPainter {
     required this.primaryColor,
     required this.secondaryColor,
     required this.accentColor,
+    this.intensity = 1.0,
   });
 
   @override
@@ -238,13 +261,23 @@ class _ProceduralShaderPainter extends CustomPainter {
     shader.setFloat(13, accentColor.b);
     shader.setFloat(14, accentColor.a);
 
+    final scale = intensity.clamp(0.0, 4.0);
     final paint = Paint()..shader = shader;
+    if ((scale - 1.0).abs() > 0.001) {
+      paint.colorFilter = ColorFilter.matrix(<double>[
+        scale, 0, 0, 0, 0,
+        0, scale, 0, 0, 0,
+        0, 0, scale, 0, 0,
+        0, 0, 0, 1, 0,
+      ]);
+    }
     canvas.drawRect(Offset.zero & size, paint);
   }
 
   @override
   bool shouldRepaint(covariant _ProceduralShaderPainter oldDelegate) {
     return oldDelegate.elapsedTime != elapsedTime ||
+        oldDelegate.intensity != intensity ||
         oldDelegate.primaryColor != primaryColor ||
         oldDelegate.secondaryColor != secondaryColor ||
         oldDelegate.accentColor != accentColor;

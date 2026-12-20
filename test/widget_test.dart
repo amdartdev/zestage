@@ -1403,7 +1403,7 @@ void main() {
 
       final cards = find.byType(ShaderPreviewCard);
       final grid = find.byType(SliverGrid);
-      expect(tester.widget<SliverGrid>(grid).delegate.estimatedChildCount, 6);
+      expect(tester.widget<SliverGrid>(grid).delegate.estimatedChildCount, 10);
       final firstCard = tester.getTopLeft(cards.at(0));
       final secondCard = tester.getTopLeft(cards.at(1));
       final thirdCard = tester.getTopLeft(cards.at(2));
