@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../broadcast/display_manager.dart';
+import '../../broadcast/server/broadcast_address.dart';
 import '../../domain/models/output_layout_config.dart';
 import '../../domain/models/projection_slide.dart';
 import '../../domain/models/songbook_catalog.dart';
@@ -16,11 +17,18 @@ class SettingsController extends ChangeNotifier {
   AppSettings _settings;
   File? _storageFile;
   DisplayManager? _displayManager;
+  final Future<List<String>> Function() _discoverAddresses;
+  List<String> _broadcastAddresses = const [];
+  Future<void>? _addressRefresh;
+  bool _disposed = false;
 
   SettingsController({
     AppSettings initialSettings = AppSettings.defaults,
     DisplayManager? displayManager,
-  }) : _settings = initialSettings {
+    Future<List<String>> Function()? broadcastAddressDiscovery,
+  }) : _settings = initialSettings,
+       _discoverAddresses =
+           broadcastAddressDiscovery ?? discoverBroadcastAddresses {
     _displayManager = displayManager;
   }
 
@@ -30,6 +38,53 @@ class SettingsController extends ChangeNotifier {
   String get themeMode => _settings.themeMode;
   bool get isDarkMode => _settings.isDarkMode;
   bool get isLightMode => _settings.isLightMode;
+
+  List<String> get broadcastAddresses => _broadcastAddresses;
+
+  String get automaticBroadcastHost =>
+      _broadcastAddresses.firstOrNull ?? 'localhost';
+
+  String resolveBroadcastHost([AppSettings? settings]) {
+    final host = normalizeBroadcastHost((settings ?? _settings).broadcastHost);
+    return host == null || host.isEmpty ? automaticBroadcastHost : host;
+  }
+
+  String broadcastUrl(String path, {AppSettings? settings}) {
+    final current = settings ?? _settings;
+    return broadcastEndpoint(
+      resolveBroadcastHost(current),
+      current.broadcastPort,
+      path,
+    ).toString();
+  }
+
+  /// Refreshes the detected addresses without changing a saved host override.
+  Future<void> refreshBroadcastAddresses() => _addressRefresh ??=
+      _refreshBroadcastAddresses().whenComplete(() => _addressRefresh = null);
+
+  Future<void> _refreshBroadcastAddresses() async {
+    if (kIsWeb) return;
+    List<String> addresses;
+    try {
+      addresses = await _discoverAddresses();
+    } on SocketException {
+      addresses = const [];
+    } on UnsupportedError {
+      addresses = const [];
+    }
+    if (_disposed || listEquals(_broadcastAddresses, addresses)) return;
+    _broadcastAddresses = List.unmodifiable(addresses);
+    notifyListeners();
+  }
+
+  Future<bool> setBroadcastHost(String input) async {
+    final host = normalizeBroadcastHost(input);
+    if (host == null) return false;
+    if (host != _settings.broadcastHost) {
+      await updateSettings(_settings.copyWith(broadcastHost: host));
+    }
+    return true;
+  }
 
   String? get markdownOutputDestination {
     final path = _settings.markdownOutputPath;
@@ -102,6 +157,13 @@ class SettingsController extends ChangeNotifier {
         );
       }
     }
+    await refreshBroadcastAddresses();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 
   void _syncWithDisplayManager() {

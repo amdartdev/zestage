@@ -1,16 +1,23 @@
+import 'dart:io';
+
+import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 
 import '../../broadcast/broadcast_hub.dart';
 import '../../core/theme/studio_theme.dart';
 import '../../core/utils/file_name_sanitizer.dart';
+import '../../data/services/media_storage_service.dart';
 import '../../domain/models/output_layout_config.dart';
 import '../../domain/models/projection_slide.dart';
 import '../../domain/models/slide_style.dart';
 import '../../domain/models/verse_annotation.dart';
 import '../../rendering/canvas/virtual_slide_canvas.dart';
+import '../../rendering/shaders/procedural_shader_manager.dart';
 import '../../studio_ui/components/common/studio_button.dart';
 import '../../studio_ui/components/common/studio_primitives.dart';
 import '../../studio_ui/components/common/studio_status_badge.dart';
+import '../../studio_ui/components/shaders/shader_color_picker_dialog.dart';
 import '../models/app_settings.dart';
 import '../services/settings_controller.dart';
 import 'layout_template_controls.dart';
@@ -20,22 +27,26 @@ class BroadcastOutputLayoutDialog extends StatelessWidget {
     super.key,
     required this.hub,
     required this.settingsController,
+    this.mediaService,
     this.embedded = false,
   });
 
   final BroadcastHub hub;
   final SettingsController settingsController;
+  final MediaStorageService? mediaService;
   final bool embedded;
 
   static Future<void> show({
     required BuildContext context,
     required BroadcastHub hub,
     required SettingsController settingsController,
+    MediaStorageService? mediaService,
   }) => showDialog<void>(
     context: context,
     builder: (_) => BroadcastOutputLayoutDialog(
       hub: hub,
       settingsController: settingsController,
+      mediaService: mediaService,
     ),
   );
 
@@ -44,6 +55,7 @@ class BroadcastOutputLayoutDialog extends StatelessWidget {
     final editor = OutputLayoutEditor(
       hub: hub,
       settings: settingsController,
+      mediaService: mediaService,
       applyImmediately: embedded,
     );
     return embedded
@@ -62,6 +74,7 @@ class OutputLayoutEditor extends StatefulWidget {
     super.key,
     required this.hub,
     required this.settings,
+    this.mediaService,
     this.overlay = false,
     this.applyImmediately = false,
   });
@@ -83,6 +96,7 @@ class OutputLayoutEditor extends StatefulWidget {
 
   final BroadcastHub hub;
   final SettingsController settings;
+  final MediaStorageService? mediaService;
   final bool overlay;
   final bool applyImmediately;
 
@@ -329,6 +343,98 @@ class _OutputLayoutEditorState extends State<OutputLayoutEditor> {
     onChanged: onChanged,
   );
 
+  Future<void> _handlePickPlateImage() async {
+    const typeGroup = XTypeGroup(
+      label: 'Plate Background Image',
+      extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif'],
+    );
+    final picked = await openFile(acceptedTypeGroups: const [typeGroup]);
+    if (picked == null || !mounted) return;
+    final source = File(picked.path);
+    final ext = p.extension(source.path).toLowerCase();
+    if (!source.existsSync() ||
+        !MediaStorageService.supportedImageExtensions.contains(ext)) {
+      StudioToastOverlay.show(context, 'Unsupported or missing image file.');
+      return;
+    }
+    try {
+      final String managedPath;
+      if (widget.mediaService != null) {
+        final item = await widget.mediaService!.importMediaFile(
+          source,
+          originalName: picked.name,
+        );
+        managedPath = item.filePath;
+      } else {
+        managedPath = await MediaStorageService.copyIntoManagedStorage(
+          source,
+          originalName: picked.name,
+        );
+      }
+      if (!mounted) return;
+      _change(
+        _markDraftEdited(
+          _draft.copyWith(
+            plateBackgroundType: PlateBackgroundType.image,
+            plateImagePath: managedPath,
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        StudioToastOverlay.show(context, 'Could not import image: $e');
+      }
+    }
+  }
+
+  String _hexColor(Color color) =>
+      '#${(color.toARGB32() & 0x00FFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
+
+  Widget _plateColorRow({
+    required String label,
+    required Color color,
+    required ValueChanged<Color> onChanged,
+  }) {
+    final context = this.context;
+    final palette = context.studioPalette;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: StudioSpacing.xs),
+      child: Row(
+        children: [
+          Expanded(child: Text(label)),
+          Text(
+            _hexColor(color),
+            style: StudioTypography.telemetry.copyWith(
+              color: palette.textSecondary,
+            ),
+          ),
+          const SizedBox(width: StudioSpacing.sm),
+          InkWell(
+            key: ValueKey('plate_color_$label'),
+            onTap: () async {
+              final picked = await ShaderColorPickerDialog.show(
+                context: context,
+                initialColor: color,
+                title: label,
+              );
+              if (picked != null && mounted) onChanged(picked);
+            },
+            borderRadius: BorderRadius.circular(StudioRadii.sm),
+            child: Container(
+              width: 42,
+              height: 24,
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(StudioRadii.sm),
+                border: Border.all(color: palette.borderActive),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -346,6 +452,23 @@ class _OutputLayoutEditorState extends State<OutputLayoutEditor> {
                 .order
                 .compareTo(_draft.specFor(second).order),
           );
+        final shaderItems = <({String id, String label})>[];
+        final seenShaderIds = <String>{};
+        for (final preset in ShaderPreset.values) {
+          if (seenShaderIds.add(preset.id)) {
+            shaderItems.add((id: preset.id, label: preset.displayName));
+          }
+        }
+        for (final shader in widget.hub.customShaders) {
+          if (seenShaderIds.add(shader.id)) {
+            shaderItems.add((id: shader.id, label: shader.name));
+          }
+        }
+        final selectedShaderId =
+            _draft.plateShaderId != null &&
+                shaderItems.any((item) => item.id == _draft.plateShaderId)
+            ? _draft.plateShaderId
+            : null;
 
         final preview = DarkCalibratedMonitorScope(
           child: MonitorFrame16x9(
@@ -358,6 +481,7 @@ class _OutputLayoutEditorState extends State<OutputLayoutEditor> {
                   layout: _draft,
                   backgroundOverride: widget.hub.activeBackground,
                   typography: widget.hub.typography,
+                  customShaders: widget.hub.customShaders,
                   style: widget.overlay
                       ? SlideStyle.lowerThirdDefault
                       : SlideStyle.fullScreenDefault,
@@ -517,6 +641,112 @@ class _OutputLayoutEditorState extends State<OutputLayoutEditor> {
                   _markDraftEdited(_draft.copyWith(showCardBorder: value)),
                 ),
               ),
+              const SizedBox(height: StudioSpacing.xs),
+              const Text('Plate Background'),
+              const SizedBox(height: StudioSpacing.xs),
+              StudioSegmentedControl<PlateBackgroundType>(
+                labels: const {
+                  PlateBackgroundType.solid: 'Solid',
+                  PlateBackgroundType.image: 'Image',
+                  PlateBackgroundType.shader: 'Shader',
+                },
+                value: _draft.plateBackgroundType,
+                onChanged: (value) => _change(
+                  _markDraftEdited(
+                    _draft.copyWith(plateBackgroundType: value),
+                  ),
+                ),
+              ),
+              _plateColorRow(
+                label: 'Plate color',
+                color: _draft.plateBackgroundColor,
+                onChanged: (color) => _change(
+                  _markDraftEdited(
+                    _draft.copyWith(plateBackgroundColor: color),
+                  ),
+                ),
+              ),
+              _plateColorRow(
+                label: 'Border color',
+                color: _draft.plateBorderColor,
+                onChanged: (color) => _change(
+                  _markDraftEdited(_draft.copyWith(plateBorderColor: color)),
+                ),
+              ),
+              if (_draft.plateBackgroundType == PlateBackgroundType.image) ...[
+                const SizedBox(height: StudioSpacing.xs),
+                Text(
+                  _draft.plateImagePath == null
+                      ? 'No image selected — using solid color.'
+                      : 'Image: ${p.basename(_draft.plateImagePath!)}',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: context.studioPalette.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: StudioSpacing.xs),
+                Row(
+                  children: [
+                    Expanded(
+                      child: StudioButton(
+                        label: _draft.plateImagePath == null
+                            ? 'Import Image'
+                            : 'Replace Image',
+                        icon: Icons.image_outlined,
+                        dense: true,
+                        onPressed: _handlePickPlateImage,
+                      ),
+                    ),
+                    if (_draft.plateImagePath != null) ...[
+                      const SizedBox(width: StudioSpacing.xs),
+                      StudioButton(
+                        label: 'Clear',
+                        icon: Icons.close,
+                        dense: true,
+                        onPressed: () => _change(
+                          _markDraftEdited(
+                            _draft.copyWith(clearPlateImagePath: true),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+              if (_draft.plateBackgroundType == PlateBackgroundType.shader) ...[
+                const SizedBox(height: StudioSpacing.xs),
+                StudioDropdown<String>(
+                  isExpanded: true,
+                  value: selectedShaderId,
+                  hint: const Text('Choose shader'),
+                  items: [
+                    for (final item in shaderItems)
+                      DropdownMenuItem(
+                        value: item.id,
+                        child: Text(
+                          item.label,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (id) {
+                    if (id != null) {
+                      _change(
+                        _markDraftEdited(_draft.copyWith(plateShaderId: id)),
+                      );
+                    }
+                  },
+                ),
+                if (_draft.plateShaderId != null && selectedShaderId == null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: StudioSpacing.xs),
+                    child: Text(
+                      'Shader not found — using solid color.',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: context.studioPalette.accentAmber,
+                      ),
+                    ),
+                  ),
+              ],
               SwitchListTile(
                 title: const Text('Semantic Highlight Adaptation'),
                 value: _draft.semanticHighlight,

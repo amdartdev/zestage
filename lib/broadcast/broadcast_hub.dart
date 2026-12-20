@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../domain/models/custom_shader_spec.dart';
 import '../domain/models/output_layout_config.dart';
 import '../domain/models/projection_slide.dart';
 import '../domain/models/verse_annotation.dart';
@@ -144,6 +145,7 @@ class BroadcastHub extends ChangeNotifier {
   OutputLayoutConfig? _bibleBroadcastLayout;
   OutputLayoutConfig? _songOverlayLayout;
   OutputLayoutConfig? _bibleOverlayLayout;
+  List<CustomShaderSpec> _customShaders = CustomShaderSpec.defaultPresets;
   final Set<ScreenDisplayState> _panicModes = {};
   bool _ndiOutputEnabled = false;
   bool _obsServerEnabled = true;
@@ -206,6 +208,37 @@ class BroadcastHub extends ChangeNotifier {
 
   /// Dedicated layout arrangement for OBS Lower-Third Overlay.
   OutputLayoutConfig get overlayLayout => _overlayLayout;
+
+  /// Shader catalog available for lower-third plate backgrounds. Includes
+  /// built-in presets plus any saved custom shaders synced from the library.
+  List<CustomShaderSpec> get customShaders => _customShaders;
+
+  /// Synchronizes saved custom shaders into the shared output catalog.
+  void setCustomShaders(List<CustomShaderSpec> shaders) {
+    final byId = <String, CustomShaderSpec>{};
+    for (final shader in shaders) {
+      byId[shader.id] = shader;
+    }
+    for (final preset in CustomShaderSpec.defaultPresets) {
+      byId.putIfAbsent(preset.id, () => preset);
+    }
+    final next = List<CustomShaderSpec>.unmodifiable(byId.values);
+    if (_sameShaderCatalog(_customShaders, next)) return;
+    _customShaders = next;
+    notifyListeners();
+  }
+
+  static bool _sameShaderCatalog(
+    List<CustomShaderSpec> a,
+    List<CustomShaderSpec> b,
+  ) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
 
   /// Embedded HTTP & WebSocket server instance.
   LocalBroadcastServer get server => _server;

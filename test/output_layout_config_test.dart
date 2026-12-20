@@ -121,6 +121,89 @@ void main() {
       expect(sorted[1], equals(SlideElement.footer));
       expect(sorted[2], equals(SlideElement.title));
     });
+
+    test('plate styling defaults and legacy JSON stay backward compatible', () {
+      const config = OutputLayoutConfig.defaultOverlay;
+      expect(
+        config.plateBackgroundColor,
+        equals(OutputLayoutConfig.defaultPlateBackgroundColor),
+      );
+      expect(
+        config.plateBorderColor,
+        equals(OutputLayoutConfig.defaultPlateBorderColor),
+      );
+      expect(config.plateBackgroundType, equals(PlateBackgroundType.solid));
+      expect(config.plateImagePath, isNull);
+      expect(config.plateShaderId, isNull);
+      expect(config.plateUsesImage, isFalse);
+      expect(config.plateUsesShader, isFalse);
+
+      final legacyJson = Map<String, dynamic>.from(config.toJson())
+        ..remove('plateBackgroundColor')
+        ..remove('plateBorderColor')
+        ..remove('plateBackgroundType')
+        ..remove('plateImagePath')
+        ..remove('plateShaderId');
+      final legacy = OutputLayoutConfig.fromJson(legacyJson);
+      expect(
+        legacy.plateBackgroundColor,
+        equals(OutputLayoutConfig.defaultPlateBackgroundColor),
+      );
+      expect(
+        legacy.plateBorderColor,
+        equals(OutputLayoutConfig.defaultPlateBorderColor),
+      );
+      expect(legacy.plateBackgroundType, equals(PlateBackgroundType.solid));
+      expect(legacy.plateImagePath, isNull);
+      expect(legacy.plateShaderId, isNull);
+
+      final unknownType = OutputLayoutConfig.fromJson({
+        ...config.toJson(),
+        'plateBackgroundType': 'not-a-real-type',
+        'plateImagePath': '   ',
+      });
+      expect(
+        unknownType.plateBackgroundType,
+        equals(PlateBackgroundType.solid),
+      );
+      expect(unknownType.plateImagePath, isNull);
+    });
+
+    test('plate styling round-trips image and shader fields through JSON', () {
+      final imageConfig = OutputLayoutConfig.defaultOverlay.copyWith(
+        plateBackgroundColor: const Color(0xFF102030),
+        plateBorderColor: const Color(0xFFA0B0C0),
+        plateBackgroundType: PlateBackgroundType.image,
+        plateImagePath: '/managed/media/plate_bg.png',
+      );
+      final restoredImage = OutputLayoutConfig.fromRawJson(
+        imageConfig.toRawJson(),
+      );
+      expect(restoredImage, equals(imageConfig));
+      expect(restoredImage.plateBackgroundType, equals(PlateBackgroundType.image));
+      expect(restoredImage.plateUsesImage, isTrue);
+      expect(restoredImage.plateImagePath, equals('/managed/media/plate_bg.png'));
+      expect(restoredImage.plateBackgroundColor, equals(const Color(0xFF102030)));
+      expect(restoredImage.plateBorderColor, equals(const Color(0xFFA0B0C0)));
+
+      final shaderConfig = imageConfig.copyWith(
+        plateBackgroundType: PlateBackgroundType.shader,
+        clearPlateImagePath: true,
+        plateShaderId: 'preset_cathedral_glass',
+      );
+      final restoredShader = OutputLayoutConfig.fromRawJson(
+        shaderConfig.toRawJson(),
+      );
+      expect(restoredShader, equals(shaderConfig));
+      expect(restoredShader.plateBackgroundType, equals(PlateBackgroundType.shader));
+      expect(restoredShader.plateUsesShader, isTrue);
+      expect(restoredShader.plateShaderId, equals('preset_cathedral_glass'));
+      expect(restoredShader.plateImagePath, isNull);
+
+      final cleared = shaderConfig.copyWith(clearPlateShaderId: true);
+      expect(cleared.plateShaderId, isNull);
+      expect(cleared.plateUsesShader, isFalse);
+    });
   });
 
   group('FontManager Engine Tests', () {

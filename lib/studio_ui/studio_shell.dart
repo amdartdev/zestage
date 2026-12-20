@@ -239,6 +239,7 @@ class _StudioShellState extends State<StudioShell> {
     widget.hub.setEcoMode(_settingsController.isEcoMode);
     widget.hub.setBroadcastLayout(_settingsController.settings.broadcastLayout);
     widget.hub.setOverlayLayout(_settingsController.settings.overlayLayout);
+    _syncCustomShadersToHub();
     _syncContentLayoutsToHub();
     if (_formattingController.fontFamily !=
         _settingsController.settings.defaultFontFamily) {
@@ -584,6 +585,7 @@ class _StudioShellState extends State<StudioShell> {
     widget.hub.setEcoMode(_settingsController.isEcoMode);
     widget.hub.setBroadcastLayout(s.broadcastLayout);
     widget.hub.setOverlayLayout(s.overlayLayout);
+    _syncCustomShadersToHub();
     _syncContentLayoutsToHub();
     _syncMarkdownOutput();
     final rawShortcuts = s.customShortcutsJson;
@@ -594,6 +596,10 @@ class _StudioShellState extends State<StudioShell> {
     } else if (_shortcutController.isAnyCustomized) {
       _shortcutController.resetAllToDefaults();
     }
+  }
+
+  void _syncCustomShadersToHub() {
+    widget.hub.setCustomShaders(widget.repository.getAllCustomShaders());
   }
 
   void _syncContentLayoutsToHub() {
@@ -672,6 +678,9 @@ class _StudioShellState extends State<StudioShell> {
 
   void _openWorkspace(StudioWorkspace workspace) {
     setState(() => _workspace = workspace);
+    if (workspace == StudioWorkspace.stage) {
+      _settingsController.refreshBroadcastAddresses();
+    }
     // Keep keyboard focus anchored inside StudioShell's Shortcuts subtree
     // when the previous workspace's focused widgets unmount.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1220,6 +1229,7 @@ class _StudioShellState extends State<StudioShell> {
         savedShaders: widget.repository.getAllCustomShaders(),
         onTakeLive: (liveShader) {
           widget.repository.saveCustomShader(liveShader);
+          _syncCustomShadersToHub();
           _selectBroadcastBackground(liveShader.toBackgroundSpec());
           setState(() {});
         },
@@ -1227,6 +1237,7 @@ class _StudioShellState extends State<StudioShell> {
     ).then((saved) {
       if (saved != null && mounted) {
         widget.repository.saveCustomShader(saved);
+        _syncCustomShadersToHub();
         setState(() {});
       }
     });
@@ -1242,11 +1253,17 @@ class _StudioShellState extends State<StudioShell> {
     });
   }
 
-  void _handleShareNetworkUrls() {
-    final port = _settingsController.settings.broadcastPort;
+  Future<void> _handleShareNetworkUrls() async {
+    if (_settingsController.settings.broadcastHost.isEmpty) {
+      await _settingsController.refreshBroadcastAddresses();
+    }
+    if (!mounted) return;
+    final stage = _settingsController.broadcastUrl('/stage');
+    final overlay = _settingsController.broadcastUrl('/overlay');
     final urlSummary =
-        'Stage Monitor: http://localhost:$port/stage | OBS Overlay: http://localhost:$port/overlay';
-    Clipboard.setData(ClipboardData(text: urlSummary));
+        'Stage Monitor: $stage | OBS Overlay: $overlay';
+    await Clipboard.setData(ClipboardData(text: urlSummary));
+    if (!mounted) return;
     _toasts.show('Copied broadcast endpoints ($urlSummary)');
   }
 
@@ -1469,17 +1486,13 @@ class _StudioShellState extends State<StudioShell> {
           'Broadcast Actions',
           () => _settingsController.setThemeMode(mode),
         ),
-      for (final background in const [
-        BackgroundSpec.shaderAurora,
-        BackgroundSpec.shaderWarmBokeh,
-        BackgroundSpec.shaderLightRays,
-        BackgroundSpec.shaderDeepOcean,
-        BackgroundSpec.shaderParticles,
-      ])
+      for (final preset in ShaderPreset.values)
         StudioCommand(
-          ShaderPreset.fromId(background.presetIdOrPath).displayName,
+          preset.displayName,
           'Live Backdrops',
-          () => _selectBroadcastBackground(background),
+          () => _selectBroadcastBackground(
+            BackgroundSpec.forShaderPreset(preset.id),
+          ),
         ),
       for (final shader in widget.repository.getAllCustomShaders())
         StudioCommand(
@@ -1699,6 +1712,7 @@ class _StudioShellState extends State<StudioShell> {
         StudioWorkspace.stage => StageMonitorWorkspace(
           hub: widget.hub,
           port: _settingsController.settings.broadcastPort,
+          host: _settingsController.resolveBroadcastHost(),
           step: _stepSlide,
         ),
         StudioWorkspace.slides => FloatingBayContainer(
@@ -1739,11 +1753,13 @@ class _StudioShellState extends State<StudioShell> {
                         embedded: true,
                         hub: widget.hub,
                         settingsController: _settingsController,
+                        mediaService: _mediaStorageService,
                       )
                     : BroadcastOutputLayoutDialog(
                         embedded: true,
                         hub: widget.hub,
                         settingsController: _settingsController,
+                        mediaService: _mediaStorageService,
                       ),
               ),
             ],

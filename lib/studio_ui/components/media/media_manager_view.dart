@@ -11,6 +11,7 @@ import '../../../domain/models/media_item.dart';
 import '../../../domain/models/projection_slide.dart';
 import '../../../domain/models/service_playlist.dart';
 import '../../../rendering/canvas/virtual_slide_canvas.dart';
+import '../../../rendering/shaders/procedural_shader_manager.dart';
 import '../common/search_input_field.dart';
 import '../common/studio_primitives.dart';
 
@@ -885,36 +886,13 @@ class _MediaManagerViewState extends State<MediaManagerView> {
     List<CustomShaderSpec> customShaders,
   ) {
     final list = <_TemplateItem>[
-      _TemplateItem(
-        id: 'aurora',
-        title: 'Northern Lights Aurora',
-        description: 'GLSL Procedural Shader • 60fps',
-        background: BackgroundSpec.shaderAurora,
-      ),
-      _TemplateItem(
-        id: 'bokeh',
-        title: 'Warm Floating Bokeh',
-        description: 'GLSL Procedural Shader • 60fps',
-        background: BackgroundSpec.shaderWarmBokeh,
-      ),
-      _TemplateItem(
-        id: 'light_rays',
-        title: 'Heavenly God Rays',
-        description: 'GLSL Procedural Shader • 60fps',
-        background: BackgroundSpec.shaderLightRays,
-      ),
-      _TemplateItem(
-        id: 'ocean',
-        title: 'Deep Ocean Waves',
-        description: 'GLSL Procedural Shader • 60fps',
-        background: BackgroundSpec.shaderDeepOcean,
-      ),
-      _TemplateItem(
-        id: 'particles',
-        title: 'Starlight Particles',
-        description: 'GLSL Procedural Shader • 60fps',
-        background: BackgroundSpec.shaderParticles,
-      ),
+      for (final preset in ShaderPreset.values)
+        _TemplateItem(
+          id: preset.id,
+          title: preset.displayName,
+          description: 'GLSL Procedural Shader • 60fps',
+          background: BackgroundSpec.forShaderPreset(preset.id),
+        ),
       _TemplateItem(
         id: 'royal_sanctuary',
         title: 'Royal Sanctuary',

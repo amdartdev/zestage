@@ -1,5 +1,3 @@
-import 'dart:io' show InternetAddressType, NetworkInterface;
-
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -7,12 +5,14 @@ import 'package:flutter/services.dart';
 import '../../broadcast/broadcast_hub.dart';
 import '../../broadcast/display_manager.dart';
 import '../../broadcast/markdown_text_output.dart';
+import '../../broadcast/server/broadcast_address.dart';
 import '../../broadcast/server/local_broadcast_server.dart';
 import '../../core/licensing/license_controller.dart';
 import '../../core/shortcuts/shortcut_controller.dart';
 import '../../core/theme/studio_theme.dart';
 import '../../data/database/bible_service.dart';
 import '../../settings/services/settings_controller.dart';
+import '../../settings/ui/broadcast_host_field.dart';
 import '../../settings/ui/slide_font_options.dart';
 import '../components/common/studio_button.dart';
 import '../components/common/studio_primitives.dart';
@@ -597,7 +597,6 @@ class _Broadcast extends StatefulWidget {
 class _BroadcastState extends State<_Broadcast> {
   String? _markdownPickerError;
   bool _choosingMarkdownFile = false;
-  Future<List<NetworkInterface>>? _markdownInterfaces;
 
   Future<void> _chooseMarkdownFile() async {
     setState(() {
@@ -773,13 +772,18 @@ class _BroadcastState extends State<_Broadcast> {
                   onPressed: changingPort ? null : _applyPort,
                 ),
               ),
+              BroadcastHostField(
+                settings: widget.settings,
+                host: current.broadcastHost,
+                onChanged: widget.settings.setBroadcastHost,
+              ),
               for (final (label, path) in const [
-                ('OBS overlay', 'overlay'),
-                ('Stage feed', 'stage'),
+                ('OBS overlay', '/overlay'),
+                ('Stage feed', '/stage'),
               ])
                 _FeedUrl(
                   label: label,
-                  url: 'http://localhost:${current.broadcastPort}/$path',
+                  url: widget.settings.broadcastUrl(path),
                   onFeedback: widget.onFeedback,
                 ),
             ],
@@ -792,45 +796,26 @@ class _BroadcastState extends State<_Broadcast> {
                 description: 'Makes live Bible and song text available through the local broadcast server.',
                 value: current.markdownHttpEnabled,
                 onChanged: (enabled) {
-                  if (enabled) _markdownInterfaces = null;
+                  if (enabled) widget.settings.refreshBroadcastAddresses();
                   widget.settings.updateSettings(
                     current.copyWith(markdownHttpEnabled: enabled),
                   );
                 },
               ),
               if (current.markdownHttpEnabled)
-                FutureBuilder<List<NetworkInterface>>(
-                  future: _markdownInterfaces ??= Future.sync(
-                    () => NetworkInterface.list(type: InternetAddressType.IPv4),
+                for (final address in {
+                  widget.settings.resolveBroadcastHost(),
+                  ...widget.settings.broadcastAddresses,
+                })
+                  _FeedUrl(
+                    label: 'Markdown feed',
+                    url: broadcastEndpoint(
+                      address,
+                      current.broadcastPort,
+                      LocalBroadcastServer.markdownPath,
+                    ).toString(),
+                    onFeedback: widget.onFeedback,
                   ),
-                  builder: (context, interfaces) {
-                    final addresses = {
-                      for (final interface in interfaces.data ?? const [])
-                        for (final address in interface.addresses)
-                          address.address,
-                    };
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: StudioSpacing.sm,
-                      children: [
-                        if (addresses.isEmpty)
-                          SelectableText(
-                            'http://<Zestage-PC-IP>:${current.broadcastPort}'
-                            '${LocalBroadcastServer.markdownPath}',
-                            style: StudioTypography.telemetry,
-                          ),
-                        for (final address in addresses)
-                          _FeedUrl(
-                            label: 'Markdown feed',
-                            url:
-                                'http://$address:${current.broadcastPort}'
-                                '${LocalBroadcastServer.markdownPath}',
-                            onFeedback: widget.onFeedback,
-                          ),
-                      ],
-                    );
-                  },
-                ),
               _SettingToggle(
                 title: 'Export live Bible and song text',
                 description: 'Writes the header, body, and footer to a file an OBS reader can parse.',

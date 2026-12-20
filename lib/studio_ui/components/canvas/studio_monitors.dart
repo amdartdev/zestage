@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../../broadcast/broadcast_hub.dart';
 import '../../../broadcast/models/broadcast_packet.dart';
+import '../../../broadcast/server/broadcast_address.dart';
 import '../../../core/theme/studio_theme.dart';
 import '../../../domain/models/projection_slide.dart';
 import '../../../domain/models/slide_style.dart';
@@ -108,6 +109,7 @@ class StudioProgramPreview extends StatelessWidget {
           holdBackground: hub.frozenSlide != null,
           typography: hub.projectedTypography,
           layout: hub.projectedBroadcastLayout,
+          customShaders: hub.customShaders,
           isEcoMode: hub.lowSpecEcoMode,
         ),
       ),
@@ -216,6 +218,7 @@ class _SecondaryFeedPreviewState extends State<SecondaryFeedPreview> {
                   displayState: hub.displayState,
                   typography: hub.projectedTypography,
                   layout: hub.projectedOverlayLayout,
+                  customShaders: hub.customShaders,
                   style: SlideStyle.lowerThirdDefault,
                 ),
         ),
@@ -250,10 +253,12 @@ class StageMonitorWorkspace extends StatefulWidget {
     super.key,
     required this.hub,
     required this.port,
+    this.host = 'localhost',
     required this.step,
   });
   final BroadcastHub hub;
   final int port;
+  final String host;
   final ValueChanged<int> step;
 
   @override
@@ -268,6 +273,9 @@ class _StageMonitorWorkspaceState extends State<StageMonitorWorkspace> {
   bool _editingNotes = false;
   String? _editingSlideId;
   bool _copiedUrl = false;
+
+  String get _stageUrl =>
+      broadcastEndpoint(widget.host, widget.port, '/stage').toString();
 
   @override
   void initState() {
@@ -328,8 +336,7 @@ class _StageMonitorWorkspaceState extends State<StageMonitorWorkspace> {
   }
 
   Future<void> _copyStageUrl() async {
-    final url = 'http://localhost:${widget.port}/stage';
-    await Clipboard.setData(ClipboardData(text: url));
+    await Clipboard.setData(ClipboardData(text: _stageUrl));
     if (!mounted) return;
     setState(() => _copiedUrl = true);
     Future<void>.delayed(const Duration(seconds: 2), () {
@@ -784,7 +791,7 @@ class _StageMonitorWorkspaceState extends State<StageMonitorWorkspace> {
                           ),
                           const SizedBox(height: StudioSpacing.sm),
                           Text(
-                            'http://localhost:${widget.port}/stage  (?mode=pulpit | musician | timer)',
+                            '$_stageUrl  (?mode=pulpit | musician | timer)',
                             style: StudioTypography.telemetry,
                           ),
                         ],

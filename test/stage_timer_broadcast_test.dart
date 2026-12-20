@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zestage/broadcast/broadcast_hub.dart';
 import 'package:zestage/broadcast/models/broadcast_packet.dart';
@@ -452,6 +453,7 @@ void main() {
                 builder: (context, _) => StageMonitorWorkspace(
                   hub: hub,
                   port: 7777,
+                  host: 'booth.local',
                   step: (_) {},
                 ),
               ),
@@ -489,6 +491,28 @@ void main() {
 
         expect(hub.liveSlide.speakerNotes, equals('Wrap up before communion'));
         expect(find.text('Wrap up before communion'), findsOneWidget);
+
+        final clipboard = <String>[];
+        final messenger = tester.binding.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'Clipboard.setData') {
+            clipboard.add((call.arguments as Map)['text'] as String);
+          }
+          return null;
+        });
+        addTearDown(
+          () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+        );
+        final copy = find.text('Copy Stage URL');
+        await tester.ensureVisible(copy);
+        await tester.tap(copy);
+        await tester.pump();
+        expect(clipboard, ['http://booth.local:7777/stage']);
+        expect(
+          find.textContaining('http://booth.local:7777/stage'),
+          findsOneWidget,
+        );
+        await tester.pump(const Duration(seconds: 2));
       },
     );
   });

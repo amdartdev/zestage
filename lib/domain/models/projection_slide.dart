@@ -183,7 +183,39 @@ class BackgroundSpec {
     accentColor: Color(0xFFA78BFA),
   );
 
-  /// Resolves a [BackgroundSpec] for one of the 5 built-in procedural shader presets.
+  static const BackgroundSpec shaderStainedGlass = BackgroundSpec(
+    type: BackgroundType.shaderPreset,
+    presetIdOrPath: 'stained_glass',
+    primaryColor: Color(0xFF07101F),
+    secondaryColor: Color(0xFF1E1B4B),
+    accentColor: Color(0xFFF59E0B),
+  );
+
+  static const BackgroundSpec shaderSanctuarySunburst = BackgroundSpec(
+    type: BackgroundType.shaderPreset,
+    presetIdOrPath: 'sanctuary_sunburst',
+    primaryColor: Color(0xFF0B0F19),
+    secondaryColor: Color(0xFF1E293B),
+    accentColor: Color(0xFFFBBF24),
+  );
+
+  static const BackgroundSpec shaderWorshipSilk = BackgroundSpec(
+    type: BackgroundType.shaderPreset,
+    presetIdOrPath: 'worship_silk',
+    primaryColor: Color(0xFF0B1026),
+    secondaryColor: Color(0xFF3B0764),
+    accentColor: Color(0xFFA78BFA),
+  );
+
+  static const BackgroundSpec shaderCandlelitHaze = BackgroundSpec(
+    type: BackgroundType.shaderPreset,
+    presetIdOrPath: 'candlelit_haze',
+    primaryColor: Color(0xFF180A04),
+    secondaryColor: Color(0xFF451A03),
+    accentColor: Color(0xFFF59E0B),
+  );
+
+  /// Resolves a [BackgroundSpec] for one of the built-in procedural shader presets.
   static BackgroundSpec forShaderPreset(String? presetId) {
     switch (presetId) {
       case 'bokeh':
@@ -194,6 +226,14 @@ class BackgroundSpec {
         return shaderDeepOcean;
       case 'particles':
         return shaderParticles;
+      case 'stained_glass':
+        return shaderStainedGlass;
+      case 'sanctuary_sunburst':
+        return shaderSanctuarySunburst;
+      case 'worship_silk':
+        return shaderWorshipSilk;
+      case 'candlelit_haze':
+        return shaderCandlelitHaze;
       case 'aurora':
       default:
         return shaderAurora;

@@ -51,6 +51,7 @@ class ProjectorOutputView extends StatelessWidget {
                     backgroundOverride: slide.background,
                     typography: hub.projectedTypography,
                     layoutConfig: hub.projectedBroadcastLayout,
+                    customShaders: hub.customShaders,
                     displayState: state,
                     holdBackground: hub.frozenSlide != null,
                     isEcoMode: hub.lowSpecEcoMode,

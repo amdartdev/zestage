@@ -1,15 +1,42 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../broadcast/broadcast_hub.dart';
 import '../../core/config/app_branding.dart';
 import '../../core/theme/studio_theme.dart';
+import '../../domain/models/custom_shader_spec.dart';
 import '../../domain/models/output_layout_config.dart';
 import '../../domain/models/projection_slide.dart';
 import '../../domain/models/slide_style.dart';
 import '../../domain/models/song_models.dart';
 import '../../domain/models/verse_annotation.dart';
 import '../layers/background_layer.dart';
+import '../shaders/procedural_shader_manager.dart';
 import '../../studio_ui/components/common/studio_primitives.dart';
+
+/// Resolves an exact plate shader id to a renderable [BackgroundSpec].
+///
+/// Saved custom shaders and curated presets render as their base procedural
+/// pattern with configured colors/speed/intensity. Unknown ids return `null`
+/// so callers can fall back to the solid plate color.
+BackgroundSpec? resolvePlateShaderBackground(
+  String? shaderId,
+  List<CustomShaderSpec> customShaders,
+) {
+  final id = shaderId?.trim();
+  if (id == null || id.isEmpty) return null;
+  for (final shader in customShaders) {
+    if (shader.id == id) return shader.toBackgroundSpec();
+  }
+  for (final preset in ShaderPreset.values) {
+    if (preset.id == id) return BackgroundSpec.forShaderPreset(id);
+  }
+  for (final shader in CustomShaderSpec.defaultPresets) {
+    if (shader.id == id) return shader.toBackgroundSpec();
+  }
+  return null;
+}
 
 /// Hardware-accelerated 16:9 slide compositor shared across the Operator Preview,
 /// Sanctuary Projector, and Native NDI Video Output.
@@ -27,6 +54,7 @@ class VirtualSlideCanvas extends StatelessWidget {
   final BroadcastTypographySpec typography;
   final BackgroundSpec? backgroundOverride;
   final OutputLayoutConfig? layoutConfig;
+  final List<CustomShaderSpec> customShaders;
   OutputLayoutConfig? get layout => layoutConfig;
 
   const VirtualSlideCanvas({
@@ -41,6 +69,7 @@ class VirtualSlideCanvas extends StatelessWidget {
     this.backgroundOverride,
     OutputLayoutConfig? layoutConfig,
     OutputLayoutConfig? layout,
+    this.customShaders = const [],
   }) : layoutConfig = layoutConfig ?? layout;
 
   @override
@@ -504,32 +533,29 @@ class VirtualSlideCanvas extends StatelessWidget {
           );
 
           if (effectiveLayout.cardBackgroundOpacity > 0.0) {
-            contentBox = Container(
-              padding: EdgeInsets.symmetric(
-                horizontal:
-                    effectiveLayout.paddingHorizontal * 0.6 * scaleFactor,
-                vertical: effectiveLayout.paddingVertical * 0.5 * scaleFactor,
-              ),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(
-                  alpha: effectiveLayout.cardBackgroundOpacity,
+            contentBox = _PlateSurface(
+              key: const ValueKey('lower_third_card_plate'),
+              layout: effectiveLayout,
+              borderRadius: BorderRadius.circular(12 * scaleFactor),
+              customShaders: customShaders,
+              holdMotion: holdMotion,
+              isEcoMode: isEcoMode,
+              showShadow: true,
+              border: effectiveLayout.showCardBorder
+                  ? Border.all(
+                      color: effectiveLayout.plateBorderColor,
+                      width: 1 * scaleFactor,
+                    )
+                  : null,
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal:
+                      effectiveLayout.paddingHorizontal * 0.6 * scaleFactor,
+                  vertical:
+                      effectiveLayout.paddingVertical * 0.5 * scaleFactor,
                 ),
-                borderRadius: BorderRadius.circular(12 * scaleFactor),
-                border: effectiveLayout.showCardBorder
-                    ? Border.all(
-                        color: Colors.white.withValues(alpha: 0.15),
-                        width: 1 * scaleFactor,
-                      )
-                    : null,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.5),
-                    blurRadius: 16 * scaleFactor,
-                    offset: Offset(0, 4 * scaleFactor),
-                  ),
-                ],
+                child: contentBox,
               ),
-              child: contentBox,
             );
           }
 
@@ -554,21 +580,21 @@ class VirtualSlideCanvas extends StatelessWidget {
               if (plate != null)
                 Positioned.fromRect(
                   rect: plate,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: StudioStageColors.ground.withValues(
-                        alpha: effectiveLayout.cardBackgroundOpacity,
-                      ),
-                      borderRadius: BorderRadius.circular(5 * scaleFactor),
-                      border: effectiveLayout.showCardBorder
-                          ? Border(
-                              top: BorderSide(
-                                color: StudioProjectionColors.gold,
-                                width: scaleFactor,
-                              ),
-                            )
-                          : null,
-                    ),
+                  child: _PlateSurface(
+                    key: const ValueKey('lower_third_plate'),
+                    layout: effectiveLayout,
+                    borderRadius: BorderRadius.circular(5 * scaleFactor),
+                    customShaders: customShaders,
+                    holdMotion: holdMotion,
+                    isEcoMode: isEcoMode,
+                    border: effectiveLayout.showCardBorder
+                        ? Border(
+                            top: BorderSide(
+                              color: effectiveLayout.plateBorderColor,
+                              width: scaleFactor,
+                            ),
+                          )
+                        : null,
                   ),
                 ),
               for (final entry in elementWidgets.entries)
@@ -739,5 +765,138 @@ class VirtualSlideCanvas extends StatelessWidget {
       default:
         return Alignment.center;
     }
+  }
+}
+
+/// Backdrop surface for a lower-third plate (solid color, image, or shader).
+///
+/// Only fills the plate's own bounds; the surrounding 16:9 frame stays
+/// transparent. Plate opacity applies to the backdrop while the optional
+/// border stays opaque.
+class _PlateSurface extends StatelessWidget {
+  const _PlateSurface({
+    super.key,
+    required this.layout,
+    required this.borderRadius,
+    required this.customShaders,
+    required this.holdMotion,
+    required this.isEcoMode,
+    this.border,
+    this.showShadow = false,
+    this.child,
+  });
+
+  final OutputLayoutConfig layout;
+  final BorderRadius borderRadius;
+  final List<CustomShaderSpec> customShaders;
+  final bool holdMotion;
+  final bool isEcoMode;
+  final Border? border;
+  final bool showShadow;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    final borderForDecoration =
+        border != null && border!.isUniform ? borderRadius : null;
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: borderRadius,
+        boxShadow: showShadow
+            ? [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.5),
+                  blurRadius: 16,
+                  offset: const Offset(0, 4),
+                ),
+              ]
+            : null,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        fit: StackFit.passthrough,
+        children: [
+          Positioned.fill(child: _buildBackground()),
+          ?child,
+          if (border != null)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: borderForDecoration,
+                    border: border,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBackground() {
+    final opacity = layout.cardBackgroundOpacity.clamp(0.0, 1.0);
+    if (opacity <= 0.0) return const SizedBox.expand();
+
+    Widget surface;
+    switch (layout.plateBackgroundType) {
+      case PlateBackgroundType.solid:
+        surface = ColoredBox(
+          key: const ValueKey('plate_solid_background'),
+          color: layout.plateBackgroundColor,
+        );
+      case PlateBackgroundType.image:
+        final path = layout.plateImagePath?.trim();
+        final imageFile = (path != null && path.isNotEmpty)
+            ? File(path)
+            : null;
+        if (imageFile != null && imageFile.existsSync()) {
+          surface = Image.file(
+            imageFile,
+            key: const ValueKey('plate_image_background'),
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            errorBuilder: (context, error, stackTrace) => ColoredBox(
+              color: layout.plateBackgroundColor,
+            ),
+          );
+        } else {
+          surface = ColoredBox(
+            key: const ValueKey('plate_solid_background'),
+            color: layout.plateBackgroundColor,
+          );
+        }
+      case PlateBackgroundType.shader:
+        final background = resolvePlateShaderBackground(
+          layout.plateShaderId,
+          customShaders,
+        );
+        if (background == null) {
+          surface = ColoredBox(
+            key: const ValueKey('plate_solid_background'),
+            color: layout.plateBackgroundColor,
+          );
+        } else {
+          surface = TickerMode(
+            enabled: !holdMotion,
+            child: ProceduralShaderBackground(
+              key: const ValueKey('plate_shader_background'),
+              preset: ShaderPreset.fromId(background.presetIdOrPath),
+              primaryColor: background.primaryColor,
+              secondaryColor: background.secondaryColor,
+              accentColor: background.accentColor,
+              speed: background.speed,
+              intensity: background.intensity,
+              isEcoMode: isEcoMode,
+            ),
+          );
+        }
+    }
+
+    return Opacity(
+      key: const ValueKey('plate_background_opacity'),
+      opacity: opacity,
+      child: surface,
+    );
   }
 }
