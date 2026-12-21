@@ -19,12 +19,14 @@ class SongEditorDialog extends StatefulWidget {
   final LibraryRepository repository;
   final SongItem? initialSong;
   final String? defaultSongbookId;
+  final ValueChanged<SongItem>? onSaved;
 
   const SongEditorDialog({
     super.key,
     required this.repository,
     this.initialSong,
     this.defaultSongbookId,
+    this.onSaved,
   });
 
   static Future<bool?> show({
@@ -32,6 +34,7 @@ class SongEditorDialog extends StatefulWidget {
     required LibraryRepository repository,
     SongItem? initialSong,
     String? defaultSongbookId,
+    ValueChanged<SongItem>? onSaved,
   }) {
     return showDialog<bool>(
       context: context,
@@ -40,6 +43,7 @@ class SongEditorDialog extends StatefulWidget {
         repository: repository,
         initialSong: initialSong,
         defaultSongbookId: defaultSongbookId,
+        onSaved: onSaved,
       ),
     );
   }
@@ -299,11 +303,16 @@ class _SongEditorDialogState extends State<SongEditorDialog> {
       return;
     }
     final song = _buildSongModel();
-    widget.repository.saveSong(
+    final savedDbId = widget.repository.saveSong(
       songbookId: _selectedSongbookId,
       song: song,
       duplicatePolicy: DuplicateSongPolicy.update,
     );
+    final persisted = savedDbId > 0
+        ? (widget.repository.getSongById(savedDbId) ??
+              song.copyWith(dbId: savedDbId))
+        : song;
+    widget.onSaved?.call(persisted);
     Navigator.of(context).pop(true);
   }
 
