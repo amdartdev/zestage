@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [1.1.0+13] - 2026-12-21
+
 ### Added
 - **Modular Cue Editor (`packages/cue_editor`)**:
   - Extracted a zero-coupled, reusable cue editor package with `CueDocument`, `CueBlock`, `CueTextSpan`, attributed text editing, inline emphasis toolbar, color picker, and eyedropper.
