@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:cue_editor/cue_editor.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zestage/broadcast/broadcast_hub.dart';
@@ -522,8 +523,8 @@ void main() {
       expect(find.text('Program'), findsOneWidget);
       expect(find.text('Secondary Feed'), findsOneWidget);
 
-      // Verify verse rows have SelectableText for selection in container
-      expect(find.byType(SelectableText), findsWidgets);
+      // Verify cue editor blocks are rendered in the Cue Deck
+      expect(find.byType(CueEditorView), findsOneWidget);
 
       // Unmount widget cleanly to dispose controllers and listeners
       await tester.pumpWidget(const SizedBox());

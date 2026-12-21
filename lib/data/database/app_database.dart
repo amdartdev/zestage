@@ -977,6 +977,21 @@ class AppDatabase {
     return _db.updatedRows > 0;
   }
 
+  /// Returns a single song by its SQLite primary key, or `null` if not found.
+  SongItem? getSongById(int dbId, {bool loadVerses = true}) {
+    final rows = _db.select(
+      '''
+      SELECT id, songbook_id, song_number, title, author, copyright, ccli_number, tonality
+      FROM songs
+      WHERE id = ?
+      LIMIT 1;
+      ''',
+      [dbId],
+    );
+    final songs = _hydrateSongs(rows, loadVerses: loadVerses);
+    return songs.isEmpty ? null : songs.first;
+  }
+
   /// Returns all songs belonging to [songbookId], ordered by song_number then title.
   List<SongItem> getSongsInBook(String songbookId, {bool loadVerses = true}) {
     final rows = _db.select(
@@ -1761,6 +1776,8 @@ class LibraryRepository {
   bool deleteSong(int songDbId) => database.deleteSong(songDbId);
 
   bool deleteSongBook(String songbookId) => database.deleteSongBook(songbookId);
+
+  SongItem? getSongById(int dbId) => database.getSongById(dbId);
 
   List<SongItem> getSongsInBook(String songbookId) =>
       database.getSongsInBook(songbookId);

@@ -15,6 +15,7 @@ class PlaylistItem {
   final String subtitle;
   final List<ProjectionSlide> slides;
   final String? presentationDeckId;
+  final int? songDbId;
 
   PlaylistItem({
     required this.id,
@@ -23,6 +24,7 @@ class PlaylistItem {
     required this.subtitle,
     required this.slides,
     this.presentationDeckId,
+    this.songDbId,
   });
 
   static int _sectionDividerCounter = 0;
@@ -35,6 +37,7 @@ class PlaylistItem {
     category: SlideCategory.song,
     title: song.title,
     subtitle: song.author,
+    songDbId: song.dbId ?? int.tryParse(song.id),
     slides: [
       for (var i = 0; i < song.verses.length; i++)
         () {
@@ -164,6 +167,7 @@ class PlaylistItem {
     String? subtitle,
     List<ProjectionSlide>? slides,
     String? presentationDeckId,
+    int? songDbId,
   }) {
     return PlaylistItem(
       id: id ?? this.id,
@@ -172,6 +176,7 @@ class PlaylistItem {
       subtitle: subtitle ?? this.subtitle,
       slides: slides ?? this.slides,
       presentationDeckId: presentationDeckId ?? this.presentationDeckId,
+      songDbId: songDbId ?? this.songDbId,
     );
   }
 
@@ -182,6 +187,7 @@ class PlaylistItem {
     'subtitle': subtitle,
     'slides': slides.map((s) => s.toJson()).toList(),
     if (presentationDeckId != null) 'presentationDeckId': presentationDeckId,
+    if (songDbId != null) 'songDbId': songDbId,
   };
 
   factory PlaylistItem.fromJson(Map<String, dynamic> json) {
@@ -197,6 +203,7 @@ class PlaylistItem {
           .map((s) => ProjectionSlide.fromJson(s as Map<String, dynamic>))
           .toList(),
       presentationDeckId: json['presentationDeckId'] as String?,
+      songDbId: (json['songDbId'] as num?)?.toInt(),
     );
   }
 }

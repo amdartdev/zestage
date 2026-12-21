@@ -1,0 +1,17 @@
+name: cue_editor
+description: Modular, zero-dependency Flutter WYSIWYG cue and preview editor with attributed text spans and unified toolbar.
+version: 0.1.0
+publish_to: 'none'
+
+environment:
+  sdk: ^3.13.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.14.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0

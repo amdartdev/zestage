@@ -188,9 +188,12 @@ class BroadcastHub extends ChangeNotifier {
        _typography = initialTypography,
        _broadcastLayout = initialBroadcastLayout,
        _overlayLayout = initialOverlayLayout,
-       _liveSlide = initialSlide.copyWith(
-         background: initialBackground ?? initialSlide.background,
-       ),
+       _liveFromDeck = initialSlide.category == SlideCategory.presentation,
+       _liveSlide = initialSlide.category == SlideCategory.presentation
+           ? initialSlide
+           : initialSlide.copyWith(
+               background: initialBackground ?? initialSlide.background,
+             ),
        _server = server ?? LocalBroadcastServer(),
        _ndiSender = ndiSender ?? NdiSenderService();
 
@@ -301,13 +304,21 @@ class BroadcastHub extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Whether the active live slide originated from a presentation deck.
+  bool get isLiveFromDeck => _liveFromDeck;
+
+  /// Whether the currently projected slide (respecting Freeze) originated from
+  /// a presentation deck and should render with its own background and layout.
+  bool get isProjectedFromDeck => _frozenSnapshot?.fromDeck ?? _liveFromDeck;
+
   /// The slide actually shown on the live projector (respects Freeze mode).
   ProjectionSlide get projectedSlide => frozenSlide ?? _liveSlide;
   ProjectionSlide? get frozenSlide => _frozenSnapshot?.slide;
   BroadcastTypographySpec get projectedTypography =>
       _frozenSnapshot?.typography ?? _typography;
   OutputLayoutConfig get projectedBroadcastLayout =>
-      _frozenSnapshot?.broadcastLayout ?? _broadcastLayout;
+      _frozenSnapshot?.broadcastLayout ??
+      (_liveFromDeck ? OutputLayoutConfig.standard : _broadcastLayout);
   OutputLayoutConfig get projectedOverlayLayout =>
       _frozenSnapshot?.overlayLayout ?? _overlayLayout;
 
@@ -335,9 +346,12 @@ class BroadcastHub extends ChangeNotifier {
     ProjectionSlide? nextSlide,
     bool fromDeck = false,
   }) {
-    _liveSlide = slide.copyWith(background: _activeBackground);
-    _liveFromDeck = fromDeck;
-    if (!fromDeck) {
+    final isDeck = fromDeck || slide.category == SlideCategory.presentation;
+    _liveSlide = isDeck
+        ? slide
+        : slide.copyWith(background: _activeBackground);
+    _liveFromDeck = isDeck;
+    if (!isDeck) {
       _applyContentLayoutForCategory(slide.category);
     }
     if (nextSlide != null) {
@@ -401,8 +415,11 @@ class BroadcastHub extends ChangeNotifier {
   }
 
   void updateLiveSlide(ProjectionSlide slide, {bool fromDeck = false}) {
-    if (_liveSlide.id != slide.id || _liveFromDeck != fromDeck) return;
-    _liveSlide = slide.copyWith(background: _liveSlide.background);
+    final isDeck = fromDeck || slide.category == SlideCategory.presentation;
+    if (_liveSlide.id != slide.id || _liveFromDeck != isDeck) return;
+    _liveSlide = isDeck
+        ? slide
+        : slide.copyWith(background: _liveSlide.background);
     _publishMarkdown();
     _broadcastCurrentSlide();
     notifyListeners();
@@ -573,7 +590,9 @@ class BroadcastHub extends ChangeNotifier {
   /// Changes the background preset across the broadcast (Preview, Projector, and NDI).
   void setBackground(BackgroundSpec background) {
     _activeBackground = background;
-    _liveSlide = _liveSlide.copyWith(background: background);
+    if (!_liveFromDeck) {
+      _liveSlide = _liveSlide.copyWith(background: background);
+    }
     _broadcastCurrentSlide();
     notifyListeners();
   }
@@ -601,7 +620,9 @@ class BroadcastHub extends ChangeNotifier {
             ),
             fromDeck: _liveFromDeck,
             typography: _typography,
-            broadcastLayout: _broadcastLayout,
+            broadcastLayout: _liveFromDeck
+                ? OutputLayoutConfig.standard
+                : _broadcastLayout,
             overlayLayout: _overlayLayout,
           );
           break;

@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zestage/data/database/app_database.dart';
@@ -6,6 +7,7 @@ import 'package:zestage/domain/models/bible_models.dart';
 import 'package:zestage/domain/models/presentation_deck.dart';
 import 'package:zestage/domain/models/projection_slide.dart';
 import 'package:zestage/domain/models/service_playlist.dart';
+import 'package:zestage/rendering/canvas/virtual_slide_canvas.dart';
 import 'package:zestage/studio_ui/components/slide_studio/slide_studio_modal.dart';
 
 /// Test double for BibleService providing offline canned scripture responses.
@@ -533,5 +535,86 @@ void main() {
       expect(find.text('Cue Slide Live'), findsOneWidget);
       expect(find.text('Import .zdeck'), findsOneWidget);
     });
+
+    testWidgets(
+      'hovering thumbnails after selecting another slide keeps constant card height without overflow or shader animation',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1400, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        // Save a deck with a long title so the Open Deck dropdown renders.
+        repository.savePresentation(
+          PresentationDeck.create(title: 'Sunday Sermon Notes Extended Title')
+              .copyWith(
+                slides: const [
+                  ProjectionSlide(
+                    id: 'saved_s1',
+                    category: SlideCategory.custom,
+                    template: SlideTemplate.titleSubtitle,
+                    header: 'Sunday Sermon',
+                    subHeader: 'Walking by Faith',
+                    body: '',
+                    footer: '',
+                  ),
+                ],
+              ),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData.dark(),
+            home: Scaffold(
+              body: SlideStudioModal(
+                embedded: true,
+                repository: repository,
+                bibleService: bibleService,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+
+        // All thumbnail canvases must hold background animation to prevent
+        // competing GLSL shader tickers across the strip.
+        final canvases = tester
+            .widgetList<VirtualSlideCanvas>(find.byType(VirtualSlideCanvas))
+            .toList();
+        final heldCanvases = canvases.where((c) => c.holdBackground).toList();
+        expect(heldCanvases.length, greaterThanOrEqualTo(2));
+
+        final slide1Card = find.byKey(const ValueKey('slide_initial_1'));
+        final slide2Card = find.byKey(const ValueKey('slide_initial_2'));
+        final heightBeforeHover = tester.getSize(slide1Card).height;
+
+        // Select slide 2, then hover over slide 1 near its bottom edge.
+        await tester.tap(slide2Card);
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+
+        final gesture = await tester.createGesture(
+          kind: PointerDeviceKind.mouse,
+        );
+        await gesture.addPointer(location: Offset.zero);
+        addTearDown(gesture.removePointer);
+
+        final slide1Rect = tester.getRect(slide1Card);
+        await gesture.moveTo(
+          Offset(slide1Rect.center.dx, slide1Rect.bottom - 10),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        // Card height must not change on hover (preventing infinite hover-resize loops).
+        expect(tester.getSize(slide1Card).height, equals(heightBeforeHover));
+        expect(find.byIcon(Icons.copy_rounded), findsOneWidget);
+
+        // Moving pointer away cleanly exits hover.
+        await gesture.moveTo(const Offset(5, 5));
+        await tester.pump();
+        expect(tester.getSize(slide1Card).height, equals(heightBeforeHover));
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }

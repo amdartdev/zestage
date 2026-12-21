@@ -1,6 +1,9 @@
 import 'dart:async';
 
+import 'package:cue_editor/cue_editor.dart';
+
 import 'components/canvas/studio_monitors.dart';
+import 'components/common/cue_content.dart';
 import 'components/common/shortcut_cheatsheet_dialog.dart';
 import 'components/common/studio_button.dart';
 import 'components/common/studio_primitives.dart';
@@ -44,9 +47,11 @@ import 'components/common/import_archive_dialog.dart';
 import 'components/library/bible_translations_dialog.dart';
 import 'components/library/content_library_panel.dart';
 import 'components/library/scripture_passage.dart';
+import 'components/library/song_editor_dialog.dart';
 import 'components/library/songbook_catalog_dialog.dart';
 import 'components/licensing/evaluation_reminder_dialog.dart';
 import 'components/media/media_manager_view.dart';
+import 'components/sequence/cue_document_adapter.dart';
 import 'components/sequence/empty_workspace_state.dart';
 import 'components/sequence/slide_sequence_list.dart';
 import 'components/service_plan/missing_translations_dialog.dart';
@@ -138,6 +143,12 @@ class _StudioShellState extends State<StudioShell> {
   // Decoupled formatting & selection controller
   late final SlideFormattingController _formattingController;
 
+  // Modular WYSIWYG Cue Editor controller (Songs, Bibles, text cues)
+  late final CueEditorController _cueEditorController;
+  String? _editingDeckSlideId;
+  Timer? _songLibrarySaveTimer;
+  PlaylistItem? _pendingSongSaveItem;
+
   PlaylistItem? get _currentPlaylistItem {
     if (_standalonePreviewItem != null) {
       return _standalonePreviewItem;
@@ -179,6 +190,12 @@ class _StudioShellState extends State<StudioShell> {
     FocusManager.instance.addEarlyKeyEventHandler(_handleGlobalKey);
     _formattingController = SlideFormattingController();
     _formattingController.addListener(_onFormattingChanged);
+    _cueEditorController = CueEditorController(
+      onBeforeUnlockEdit: _confirmUnlockBibleCueBlock,
+      onBlockCued: (index, _) => _selectSlide(index),
+      onBlockTextChanged: _handleCueBlockTextChanged,
+      onBlockSpansChanged: _handleCueBlockSpansChanged,
+    );
     _playlist =
         widget.playlist ?? ServicePlaylist(name: 'Sunday Morning Service');
     _bibleService = widget.bibleService ?? BibleService();
@@ -221,6 +238,7 @@ class _StudioShellState extends State<StudioShell> {
       }
       if (restoredPlan != null) {
         restoredPlan.applyTo(_playlist);
+        _hydratePlaylistFromLibrary();
         _activePlanId = restoredPlan.id;
         final report = ServicePlanAssetVerifier.detectMissingTranslations(
           restoredPlan,
@@ -259,6 +277,7 @@ class _StudioShellState extends State<StudioShell> {
       );
       _projectPlaylistSlide(initialSlide, nextSlide: nextSlide);
     }
+    _syncCueEditorDocument();
 
     _syncMarkdownOutput();
 
@@ -310,11 +329,13 @@ class _StudioShellState extends State<StudioShell> {
       bibleService: _bibleService,
       activePlanId: _activePlanId,
       onPlanLoaded: (plan) {
+        _hydratePlaylistFromLibrary();
         setState(() {
           _activePlanId = plan.id;
           _activeItemIndex = _playlist.items.isNotEmpty ? 0 : -1;
           _activeSlideIndex = 0;
         });
+        _syncCueEditorDocument();
         _settingsController.updateSettings(
           _settingsController.settings.copyWith(
             lastActiveServicePlanId: plan.id,
@@ -343,6 +364,7 @@ class _StudioShellState extends State<StudioShell> {
       _activeSlideIndex = 0;
       _warningItemIndices = const {};
     });
+    _syncCueEditorDocument();
     _settingsController.updateSettings(
       _settingsController.settings.copyWith(lastActiveServicePlanId: newId),
     );
@@ -516,6 +538,7 @@ class _StudioShellState extends State<StudioShell> {
       if (res == MissingTranslationResolution.cancel) return;
 
       plan.applyTo(_playlist);
+      _hydratePlaylistFromLibrary();
       _activePlanId = plan.id;
       _settingsController.updateSettings(
         _settingsController.settings.copyWith(lastActiveServicePlanId: plan.id),
@@ -527,8 +550,10 @@ class _StudioShellState extends State<StudioShell> {
             ? report.affectedItemIndices
             : const {};
       });
+      _syncCueEditorDocument();
     } else {
       plan.applyTo(_playlist);
+      _hydratePlaylistFromLibrary();
       _activePlanId = plan.id;
       _settingsController.updateSettings(
         _settingsController.settings.copyWith(lastActiveServicePlanId: plan.id),
@@ -538,6 +563,7 @@ class _StudioShellState extends State<StudioShell> {
         _activeSlideIndex = 0;
         _warningItemIndices = const {};
       });
+      _syncCueEditorDocument();
     }
   }
 
@@ -677,7 +703,13 @@ class _StudioShellState extends State<StudioShell> {
   void _openOutputLayoutDesigner() => _openWorkspace(StudioWorkspace.layouts);
 
   void _openWorkspace(StudioWorkspace workspace) {
+    final leavingSlides =
+        _workspace == StudioWorkspace.slides &&
+        workspace != StudioWorkspace.slides;
     setState(() => _workspace = workspace);
+    if (leavingSlides) {
+      _refreshLoadedDeckFromLibrary(_editorDeck?.id);
+    }
     if (workspace == StudioWorkspace.stage) {
       _settingsController.refreshBroadcastAddresses();
     }
@@ -736,12 +768,15 @@ class _StudioShellState extends State<StudioShell> {
 
   @override
   void dispose() {
+    _flushPendingSongSave();
+    _songLibrarySaveTimer?.cancel();
     FocusManager.instance.removeEarlyKeyEventHandler(_handleGlobalKey);
     _toasts.dispose();
     _autosaveTimer?.cancel();
     _playlist.removeListener(_onPlaylistModified);
     _settingsController.removeListener(_onSettingsChanged);
     _formattingController.removeListener(_onFormattingChanged);
+    _cueEditorController.dispose();
     _searchFocusNode.dispose();
     _shellFocusNode.dispose();
     _shellFocusScopeNode.dispose();
@@ -847,17 +882,20 @@ class _StudioShellState extends State<StudioShell> {
   }
 
   void _previewLibraryItem(PlaylistItem item) {
+    _flushPendingSongSave();
     _formattingController.clearSelection();
     setState(() {
       _standalonePreviewItem = item;
       _activeItemIndex = -1;
       _activeSlideIndex = 0;
+      _editingDeckSlideId = null;
     });
     if (item.slides.isNotEmpty) {
       _formattingController.updateActiveSlideAnnotations(
         item.slides.first.annotations,
       );
     }
+    _syncCueEditorDocument();
   }
 
   void _addCurrentPreviewItemToService() {
@@ -869,16 +907,23 @@ class _StudioShellState extends State<StudioShell> {
       _standalonePreviewItem = null;
       _activeItemIndex = newIdx;
     });
+    _syncCueEditorDocument();
     _toasts.show('Added "${item.title}" to Service Plan');
   }
 
   void _selectPlaylistItem(int itemIndex) {
     if (itemIndex < 0 || itemIndex >= _playlist.items.length) return;
+    _flushPendingSongSave();
+    final hydrated = _resolveLivePlaylistItem(_playlist.items[itemIndex]);
+    if (!identical(hydrated, _playlist.items[itemIndex])) {
+      _playlist.updateItem(itemIndex, hydrated);
+    }
     _formattingController.clearSelection();
     setState(() {
       _standalonePreviewItem = null;
       _activeItemIndex = itemIndex;
       _activeSlideIndex = 0;
+      _editingDeckSlideId = null;
     });
     final slide = _currentSlide;
     if (slide != null) {
@@ -886,6 +931,7 @@ class _StudioShellState extends State<StudioShell> {
       _formattingController.updateActiveSlideAnnotations(slide.annotations);
       _projectPlaylistSlide(slide, nextSlide: nextSlide);
     }
+    _syncCueEditorDocument();
   }
 
   void _selectSlide(int slideIndex) {
@@ -901,6 +947,7 @@ class _StudioShellState extends State<StudioShell> {
     final nextSlide = _computeNextSlide(_activeItemIndex, slideIndex);
     _formattingController.updateActiveSlideAnnotations(slide.annotations);
     _projectPlaylistSlide(slide, nextSlide: nextSlide);
+    _syncCueEditorDocument();
   }
 
   void _stepSlide(int delta) {
@@ -1003,6 +1050,10 @@ class _StudioShellState extends State<StudioShell> {
   }
 
   void _toggleFormatEmphasis(EmphasisType type) {
+    if (_cueEditorController.hasSelection) {
+      _cueEditorController.toggleEmphasis(emphasisToCueEmphasis(type));
+      return;
+    }
     if (_formattingController.hasActiveSelection) {
       final updated = _formattingController.toggleEmphasisForSelection(type);
       if (updated != null) {
@@ -1018,6 +1069,24 @@ class _StudioShellState extends State<StudioShell> {
   }
 
   void _applyHighlightColor(int colorIndex) {
+    if (_cueEditorController.hasSelection) {
+      switch (colorIndex) {
+        case 1:
+          _cueEditorController.setHighlightColor(
+            StudioColors.highlightGoldArgb,
+          );
+          return;
+        case 2:
+          _cueEditorController.setTextColor(StudioColors.textGoldArgb);
+          return;
+        case 3:
+          _cueEditorController.setTextColor(StudioColors.textCyanArgb);
+          return;
+        case 4:
+          _cueEditorController.toggleEmphasis(CueEmphasis.spotlightDim);
+          return;
+      }
+    }
     if (!_formattingController.hasActiveSelection) return;
     final updated = switch (colorIndex) {
       1 => _formattingController.setHighlightColorForSelection(
@@ -1038,6 +1107,10 @@ class _StudioShellState extends State<StudioShell> {
   }
 
   void _togglePastorSpotlight() {
+    if (_cueEditorController.hasSelection) {
+      _cueEditorController.toggleEmphasis(CueEmphasis.spotlightDim);
+      return;
+    }
     if (_formattingController.hasActiveSelection) {
       final updated = _formattingController.toggleEmphasisForSelection(
         EmphasisType.spotlightDim,
@@ -1274,6 +1347,7 @@ class _StudioShellState extends State<StudioShell> {
       _activeItemIndex = -1;
       _activeSlideIndex = 0;
     });
+    _syncCueEditorDocument();
     widget.hub.projectSlide(
       const ProjectionSlide(
         id: 'standby',
@@ -1314,6 +1388,7 @@ class _StudioShellState extends State<StudioShell> {
     widget.hub.setNextSlide(
       _computeNextSlide(_activeItemIndex, _activeSlideIndex),
     );
+    _syncCueEditorDocument();
   }
 
   void _deletePlanItem(int index) {
@@ -1330,6 +1405,7 @@ class _StudioShellState extends State<StudioShell> {
         _activeItemIndex--;
       }
     });
+    _syncCueEditorDocument();
   }
 
   bool _cheatsheetOpen = false;
@@ -1603,9 +1679,12 @@ class _StudioShellState extends State<StudioShell> {
             ),
             _ClearCueEmphasisIntent: CallbackAction<_ClearCueEmphasisIntent>(
               onInvoke: (_) {
-                if (_formattingController.hasActiveSelection &&
-                    !FocusSafeStudioAction.isTextInputFocused()) {
-                  _handleAnnotationsUpdated(const []);
+                if (!FocusSafeStudioAction.isTextInputFocused()) {
+                  if (_cueEditorController.hasAnySpansOnTargetBlock) {
+                    _cueEditorController.clearActiveBlockSpans();
+                  } else if (_formattingController.hasActiveSelection) {
+                    _handleAnnotationsUpdated(const []);
+                  }
                 }
                 return null;
               },
@@ -1619,8 +1698,9 @@ class _StudioShellState extends State<StudioShell> {
               autofocus: true,
               child: Scaffold(
               backgroundColor: context.studioPalette.page,
-              body: StudioToastOverlay(
-                controller: _toasts,
+              body: CueEyeDropperScope(
+                child: StudioToastOverlay(
+                  controller: _toasts,
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final compact = constraints.maxWidth <= 1200;
@@ -1697,6 +1777,7 @@ class _StudioShellState extends State<StudioShell> {
                     );
                   },
                 ),
+                ),
               ),
             ),
           ),
@@ -1724,6 +1805,7 @@ class _StudioShellState extends State<StudioShell> {
             bibleService: _bibleService,
             initialDeck: _editorDeck,
             onSaveToService: _addItemToPlan,
+            onDeckSaved: (deck) => _refreshLoadedDeckFromLibrary(deck.id),
             onCueLive: (slide) =>
                 widget.hub.projectSlide(slide, fromDeck: true),
             onLiveEdit: (slide) =>
@@ -1980,9 +2062,495 @@ class _StudioShellState extends State<StudioShell> {
     );
   }
 
+  static const _songStanzaOptions = <CueBlockOption>[
+    CueBlockOption(
+      id: 'V',
+      label: 'Verse',
+      description: 'Add a new numbered Verse',
+    ),
+    CueBlockOption(
+      id: 'C',
+      label: 'Chorus',
+      description: 'Add a Chorus stanza',
+    ),
+    CueBlockOption(
+      id: 'P',
+      label: 'Pre-Chorus',
+      description: 'Add a Pre-Chorus stanza',
+    ),
+    CueBlockOption(
+      id: 'B',
+      label: 'Bridge',
+      description: 'Add a Bridge stanza',
+    ),
+    CueBlockOption(
+      id: 'T',
+      label: 'Tag',
+      description: 'Add a Tag stanza',
+    ),
+    CueBlockOption(
+      id: 'O',
+      label: 'Outro',
+      description: 'Add an Outro stanza',
+    ),
+  ];
+
+  /// Resolves the latest Library content for a Service Plan [item] linked via
+  /// `presentationDeckId` (Decks) or `songDbId` (Songs), falling back to [item]
+  /// if the referenced Library entry does not exist locally.
+  PlaylistItem _resolveLivePlaylistItem(PlaylistItem item) {
+    if (item.category == SlideCategory.presentation &&
+        item.presentationDeckId != null) {
+      final deck = widget.repository.loadPresentation(item.presentationDeckId!);
+      if (deck != null) {
+        return deck.toPlaylistItem().copyWith(id: item.id);
+      }
+      return item;
+    }
+    if (item.category == SlideCategory.song && item.songDbId != null) {
+      final song = widget.repository.getSongById(item.songDbId!);
+      if (song != null) {
+        final rebuilt = PlaylistItem.fromSong(
+          song,
+          songFooterFormat: _settingsController.settings.songFooterFormat,
+        ).copyWith(id: item.id);
+        final byId = {for (final s in item.slides) s.id: s};
+        final mergedSlides = [
+          for (final s in rebuilt.slides)
+            if (byId[s.id] case final prev?)
+              s.copyWith(
+                showChords: prev.showChords,
+                chordTransposeSemitones: prev.chordTransposeSemitones,
+                annotations: prev.body == s.body
+                    ? prev.annotations
+                    : const [],
+              )
+            else
+              s,
+        ];
+        return rebuilt.copyWith(slides: mergedSlides);
+      }
+    }
+    return item;
+  }
+
+  void _hydratePlaylistFromLibrary() {
+    for (var i = 0; i < _playlist.items.length; i++) {
+      final current = _playlist.items[i];
+      final hydrated = _resolveLivePlaylistItem(current);
+      if (!identical(hydrated, current)) {
+        _playlist.updateItem(i, hydrated);
+      }
+    }
+  }
+
+  void _syncCueEditorDocument() {
+    final item = _currentPlaylistItem;
+    if (item == null ||
+        item.slides.isEmpty ||
+        item.category == SlideCategory.presentation) {
+      _cueEditorController.setDocument(const CueDocument(id: 'empty'));
+      return;
+    }
+    final activeIdx = _activeSlideIndex.clamp(0, item.slides.length - 1);
+    _cueEditorController.setDocument(
+      playlistItemToCueDocument(item),
+      activeBlockId: item.slides[activeIdx].id,
+      liveBlockId: widget.hub.liveSlide.id,
+    );
+  }
+
+  Future<bool> _confirmUnlockBibleCueBlock(CueBlock block) {
+    return StudioOperationAlertDialog.show(
+      context,
+      title: 'Edit Scripture in Cue?',
+      message:
+          'You are about to edit the text of "${block.label}" in the Cue Deck.',
+      detailLabel: 'CUE ONLY',
+      detailNote:
+          'Changes apply to this cue and service plan only. Your installed Bible translation will remain unchanged.',
+      tone: StudioAlertTone.warning,
+      confirmLabel: 'Edit Cue',
+    );
+  }
+
+  void _handleCueBlockTextChanged(int index, CueBlock block) {
+    final item = _currentPlaylistItem;
+    if (item == null || index < 0 || index >= item.slides.length) return;
+    final updatedSlide = applyCueBlockToSlide(item.slides[index], block);
+    _updateSlideAtIndex(index, updatedSlide);
+    if (widget.hub.liveSlide.id == updatedSlide.id) {
+      widget.hub.updateLiveSlide(updatedSlide, fromDeck: false);
+    }
+    if (item.category == SlideCategory.song) {
+      final updatedItem = _currentPlaylistItem;
+      if (updatedItem != null) {
+        _scheduleSongLibrarySync(updatedItem);
+      }
+    }
+    setState(() {});
+  }
+
+  void _handleCueBlockSpansChanged(int index, CueBlock block) {
+    final item = _currentPlaylistItem;
+    if (item == null || index < 0 || index >= item.slides.length) return;
+    final updatedSlide = applyCueBlockToSlide(item.slides[index], block);
+    _updateSlideAtIndex(index, updatedSlide);
+    if (widget.hub.liveSlide.id == updatedSlide.id) {
+      widget.hub.replaceLiveAnnotations(updatedSlide.annotations);
+    }
+    _formattingController.updateActiveSlideAnnotations(
+      updatedSlide.annotations,
+    );
+    setState(() {});
+  }
+
+  void _scheduleSongLibrarySync(PlaylistItem item) {
+    _pendingSongSaveItem = item;
+    _songLibrarySaveTimer?.cancel();
+    _songLibrarySaveTimer = Timer(
+      const Duration(milliseconds: 400),
+      _flushPendingSongSave,
+    );
+  }
+
+  void _flushPendingSongSave() {
+    _songLibrarySaveTimer?.cancel();
+    _songLibrarySaveTimer = null;
+    final item = _pendingSongSaveItem;
+    _pendingSongSaveItem = null;
+    if (item == null || item.category != SlideCategory.song) return;
+    _persistSongItemToLibrary(item);
+  }
+
+  SongItem? _resolveLibrarySong(PlaylistItem item) {
+    if (item.songDbId != null) {
+      final byId = widget.repository.getSongById(item.songDbId!);
+      if (byId != null) return byId;
+    }
+    final idMatch = RegExp(r'^song_(\d+)_').firstMatch(item.id);
+    if (idMatch != null) {
+      final parsed = int.tryParse(idMatch.group(1)!);
+      if (parsed != null) {
+        final byParsed = widget.repository.getSongById(parsed);
+        if (byParsed != null) return byParsed;
+      }
+    }
+    final candidates = widget.repository.searchSongs(item.title);
+    for (final candidate in candidates) {
+      if (candidate.title.toLowerCase() == item.title.toLowerCase()) {
+        return candidate;
+      }
+    }
+    return null;
+  }
+
+  void _persistSongItemToLibrary(PlaylistItem item) {
+    final existing = _resolveLibrarySong(item);
+    if (existing == null) return;
+
+    final updatedVerses = <SongVerseItem>[];
+    for (var i = 0; i < item.slides.length; i++) {
+      final slide = item.slides[i];
+      if (i < existing.verses.length) {
+        updatedVerses.add(
+          existing.verses[i].copyWith(rawLyrics: slide.body),
+        );
+      } else {
+        updatedVerses.add(
+          SongVerseItem(
+            id: 'v_$i',
+            tag: _tagFromStanzaLabel(slide.stanzaTag ?? slide.header, i),
+            label: slide.stanzaTag ?? slide.header,
+            rawLyrics: slide.body,
+          ),
+        );
+      }
+    }
+
+    final updatedSong = existing.copyWith(verses: updatedVerses);
+    widget.repository.saveSong(
+      songbookId: existing.songbookId ?? 'sb_my_songs',
+      song: updatedSong,
+      duplicatePolicy: DuplicateSongPolicy.update,
+    );
+    _syncSongAcrossPlaylist(updatedSong, skipItemId: item.id);
+  }
+
+  String _tagFromStanzaLabel(String label, int index) {
+    final lower = label.trim().toLowerCase();
+    final numMatch = RegExp(r'(\d+)$').firstMatch(lower);
+    final numSuffix = numMatch?.group(1) ?? '';
+    if (lower.startsWith('pre-chorus') || lower.startsWith('prechorus')) {
+      return 'P$numSuffix';
+    }
+    if (lower.startsWith('chorus')) return 'C$numSuffix';
+    if (lower.startsWith('bridge')) return 'B$numSuffix';
+    if (lower.startsWith('tag')) return 'T$numSuffix';
+    if (lower.startsWith('outro')) return 'O$numSuffix';
+    if (lower.startsWith('verse')) {
+      return 'V${numSuffix.isEmpty ? index + 1 : numSuffix}';
+    }
+    return 'V${index + 1}';
+  }
+
+  void _syncSongAcrossPlaylist(SongItem savedSong, {String? skipItemId}) {
+    final dbId = savedSong.dbId;
+    if (dbId == null) return;
+    final rebuilt = PlaylistItem.fromSong(
+      savedSong,
+      songFooterFormat: _settingsController.settings.songFooterFormat,
+    );
+    for (var i = 0; i < _playlist.items.length; i++) {
+      final entry = _playlist.items[i];
+      if (entry.songDbId == dbId && entry.id != skipItemId) {
+        _playlist.updateItem(i, rebuilt.copyWith(id: entry.id));
+      }
+    }
+    if (_standalonePreviewItem?.songDbId == dbId &&
+        _standalonePreviewItem?.id != skipItemId) {
+      _standalonePreviewItem = rebuilt.copyWith(id: _standalonePreviewItem!.id);
+    }
+  }
+
+  void _handleAddSongStanza(CueBlockOption option) {
+    final item = _currentPlaylistItem;
+    if (item == null || item.category != SlideCategory.song) return;
+
+    final prefix = option.label.toLowerCase();
+    final existingCount = item.slides.where((s) {
+      final label = (s.stanzaTag ?? s.header).trim().toLowerCase();
+      return label == prefix || label.startsWith('$prefix ');
+    }).length;
+
+    final nextLabel = option.id == 'V'
+        ? 'Verse ${existingCount + 1}'
+        : existingCount == 0
+        ? option.label
+        : '${option.label} ${existingCount + 1}';
+    final footer = item.slides.isNotEmpty
+        ? item.slides.first.footer
+        : item.title;
+    final newSlide = ProjectionSlide(
+      id: '${item.songDbId ?? item.id}_v_${DateTime.now().microsecondsSinceEpoch}',
+      category: SlideCategory.song,
+      header: nextLabel,
+      body: '',
+      footer: footer,
+      stanzaTag: nextLabel,
+    );
+
+    final updatedItem = item.copyWith(
+      slides: [...item.slides, newSlide],
+    );
+    setState(() {
+      if (_standalonePreviewItem?.id == item.id) {
+        _standalonePreviewItem = updatedItem;
+      } else if (_activeItemIndex >= 0 &&
+          _activeItemIndex < _playlist.items.length) {
+        _playlist.updateItem(_activeItemIndex, updatedItem);
+      }
+      _activeSlideIndex = updatedItem.slides.length - 1;
+    });
+
+    _syncCueEditorDocument();
+    _cueEditorController.focusBlock(newSlide.id);
+    _scheduleSongLibrarySync(updatedItem);
+  }
+
+  void _handleAddDeckSlide(SlideTemplate template) {
+    final item = _currentPlaylistItem;
+    if (item == null || item.category != SlideCategory.presentation) return;
+
+    final slideNumber = item.slides.length + 1;
+    final defaultHeader = switch (template) {
+      SlideTemplate.scriptureCallout => 'Scripture Reference',
+      SlideTemplate.keyQuote => 'Key Quote',
+      SlideTemplate.twoColumn => 'Comparison',
+      _ => 'Slide $slideNumber',
+    };
+    final deckId = item.presentationDeckId;
+    final deck = deckId != null
+        ? widget.repository.loadPresentation(deckId)
+        : null;
+    final inheritedBackground =
+        deck?.defaultBackground ??
+        (item.slides.isNotEmpty
+            ? item.slides.last.background
+            : BackgroundSpec.shaderAurora);
+    final newSlide = ProjectionSlide(
+      id: 'slide_${DateTime.now().microsecondsSinceEpoch}',
+      category: SlideCategory.presentation,
+      template: template,
+      header: defaultHeader,
+      body: '',
+      footer: item.title,
+      bullets: template == SlideTemplate.headingBullets ? const [] : const [],
+      background: inheritedBackground,
+    );
+
+    final updatedItem = item.copyWith(
+      slides: [...item.slides, newSlide],
+    );
+    setState(() {
+      if (_standalonePreviewItem?.id == item.id) {
+        _standalonePreviewItem = updatedItem;
+      } else if (_activeItemIndex >= 0 &&
+          _activeItemIndex < _playlist.items.length) {
+        _playlist.updateItem(_activeItemIndex, updatedItem);
+      }
+      _activeSlideIndex = updatedItem.slides.length - 1;
+      _editingDeckSlideId = newSlide.id;
+    });
+
+    if (deckId != null && deck != null) {
+      widget.repository.savePresentation(
+        deck.copyWith(
+          slides: [...deck.slides, newSlide],
+          updatedAt: DateTime.now(),
+        ),
+      );
+      _refreshLoadedDeckFromLibrary(deckId, skipItemId: item.id);
+    }
+  }
+
+  Future<void> _openCueSongEditor(PlaylistItem item) async {
+    _flushPendingSongSave();
+    final existing = _resolveLibrarySong(item);
+    final initialSong =
+        existing ??
+        SongItem(
+          id: item.id,
+          songbookId: 'sb_my_songs',
+          title: item.title,
+          author: item.subtitle,
+          copyright: 'Public Domain',
+          verses: [
+            for (var i = 0; i < item.slides.length; i++)
+              SongVerseItem(
+                id: 'v_$i',
+                tag: 'V${i + 1}',
+                label: item.slides[i].stanzaTag ?? item.slides[i].header,
+                rawLyrics: item.slides[i].body,
+              ),
+          ],
+        );
+
+    await SongEditorDialog.show(
+      context: context,
+      repository: widget.repository,
+      initialSong: initialSong,
+      onSaved: (savedSong) {
+        if (!mounted) return;
+        final wasLive = item.slides.any(
+          (s) => s.id == widget.hub.liveSlide.id,
+        );
+        final rebuilt = PlaylistItem.fromSong(
+          savedSong,
+          songFooterFormat: _settingsController.settings.songFooterFormat,
+        ).copyWith(id: item.id);
+        final clampedIdx = rebuilt.slides.isEmpty
+            ? 0
+            : _activeSlideIndex.clamp(0, rebuilt.slides.length - 1);
+
+        setState(() {
+          if (_standalonePreviewItem?.id == item.id) {
+            _standalonePreviewItem = rebuilt;
+          } else if (_activeItemIndex >= 0 &&
+              _activeItemIndex < _playlist.items.length &&
+              _playlist.items[_activeItemIndex].id == item.id) {
+            _playlist.updateItem(_activeItemIndex, rebuilt);
+          }
+          _activeSlideIndex = clampedIdx;
+        });
+
+        if (wasLive && rebuilt.slides.isNotEmpty) {
+          _projectPlaylistSlide(
+            rebuilt.slides[clampedIdx],
+            nextSlide: _computeNextSlide(_activeItemIndex, clampedIdx),
+          );
+        }
+        _syncSongAcrossPlaylist(savedSong, skipItemId: item.id);
+        _syncCueEditorDocument();
+        _toasts.show('Updated "${savedSong.title}"');
+      },
+    );
+  }
+
+  void _handleSaveEditedDeckSlide(int slideIndex, ProjectionSlide updatedSlide) {
+    final item = _currentPlaylistItem;
+    if (item == null || slideIndex < 0 || slideIndex >= item.slides.length) {
+      return;
+    }
+    _updateSlideAtIndex(slideIndex, updatedSlide);
+    setState(() => _editingDeckSlideId = null);
+
+    if (widget.hub.liveSlide.id == updatedSlide.id) {
+      widget.hub.updateLiveSlide(updatedSlide, fromDeck: true);
+    }
+
+    final deckId = item.presentationDeckId;
+    if (deckId != null) {
+      final deck = widget.repository.loadPresentation(deckId);
+      if (deck != null && slideIndex < deck.slides.length) {
+        final nextSlides = List<ProjectionSlide>.from(deck.slides);
+        nextSlides[slideIndex] = updatedSlide;
+        widget.repository.savePresentation(
+          deck.copyWith(slides: nextSlides, updatedAt: DateTime.now()),
+        );
+        _refreshLoadedDeckFromLibrary(deckId, skipItemId: item.id);
+        _toasts.show('Saved slide & updated deck in Library');
+        return;
+      }
+    }
+    _toasts.show('Updated slide in Cue Deck');
+  }
+
+  void _refreshLoadedDeckFromLibrary(String? deckId, {String? skipItemId}) {
+    if (deckId == null) return;
+    final deck = widget.repository.loadPresentation(deckId);
+    if (deck == null) return;
+    final rebuilt = deck.toPlaylistItem();
+
+    if (_standalonePreviewItem?.presentationDeckId == deckId &&
+        _standalonePreviewItem?.id != skipItemId) {
+      setState(() {
+        _standalonePreviewItem = rebuilt.copyWith(
+          id: _standalonePreviewItem!.id,
+        );
+        _activeSlideIndex = rebuilt.slides.isEmpty
+            ? 0
+            : _activeSlideIndex.clamp(0, rebuilt.slides.length - 1);
+      });
+    }
+    for (var i = 0; i < _playlist.items.length; i++) {
+      final entry = _playlist.items[i];
+      if (entry.presentationDeckId == deckId && entry.id != skipItemId) {
+        _playlist.updateItem(
+          i,
+          rebuilt.copyWith(id: entry.id),
+        );
+      }
+    }
+    if (widget.hub.isLiveFromDeck) {
+      for (final slide in rebuilt.slides) {
+        if (slide.id == widget.hub.liveSlide.id) {
+          widget.hub.updateLiveSlide(slide, fromDeck: true);
+          break;
+        }
+      }
+    }
+  }
+
   Widget _buildCueDeck(BuildContext context) {
     final item = _currentPlaylistItem;
     final palette = context.studioPalette;
+    final cueTheme = cueEditorThemeFromStudio(context);
+    final useCueEditor =
+        item != null &&
+        item.slides.isNotEmpty &&
+        item.category != SlideCategory.presentation;
+
     return FloatingBayContainer(
       title: item == null ? 'Cue Deck' : 'Cue Deck · ${item.title}',
       child: Column(
@@ -2030,6 +2598,24 @@ class _StudioShellState extends State<StudioShell> {
                   onPressed: _addCurrentPreviewItemToService,
                 ),
               if (item?.category == SlideCategory.song)
+                StudioButton(
+                  label: 'Edit Song',
+                  icon: Icons.edit_note_rounded,
+                  dense: true,
+                  tooltip: 'Open full Song Editor (stanzas, chords, metadata)',
+                  onPressed: () => _openCueSongEditor(item!),
+                ),
+              if (item?.category == SlideCategory.presentation)
+                StudioButton(
+                  label: 'Edit in Studio',
+                  icon: Icons.edit_note_rounded,
+                  dense: true,
+                  tooltip: 'Open full Slide Studio for this deck',
+                  onPressed: () => _showCreateCustomSlideDialog(
+                    presentationId: item!.presentationDeckId,
+                  ),
+                ),
+              if (item?.category == SlideCategory.song)
                 SongChordControlsBar(
                   chordsEnabled: _currentSlide?.showChords == true,
                   transposeSemitones:
@@ -2040,6 +2626,13 @@ class _StudioShellState extends State<StudioShell> {
                 ),
             ],
           ),
+          if (useCueEditor) ...[
+            const SizedBox(height: StudioSpacing.sm),
+            CueEditorToolbar(
+              controller: _cueEditorController,
+              theme: cueTheme,
+            ),
+          ],
           Divider(color: palette.border),
           Expanded(
             child: item == null || item.slides.isEmpty
@@ -2053,10 +2646,32 @@ class _StudioShellState extends State<StudioShell> {
                       onCreateCustomSlide: _showCreateCustomSlideDialog,
                     ),
                   )
-                : SlideSequenceList(
+                : useCueEditor
+                ? CueEditorView(
                     key: _lastBibleSearchPreview?.item == item
                         ? ValueKey(item.id)
                         : null,
+                    controller: _cueEditorController,
+                    theme: cueTheme,
+                    grid: _gridCues,
+                    compact: _compactCues,
+                    textAlign: _cueAlignment,
+                    textScale: [0.85, 1.0, 1.25][_cueScale],
+                    blockSubHeaderBuilder: (_, index, _) {
+                      if (index < 0 || index >= item.slides.length) return null;
+                      final slide = item.slides[index];
+                      if (!slide.showChords) return null;
+                      return CueChordPills(slide: slide);
+                    },
+                    addBlockLabel: 'Add Stanza',
+                    addBlockOptions: item.category == SlideCategory.song
+                        ? _songStanzaOptions
+                        : const [],
+                    onAddBlockOption: item.category == SlideCategory.song
+                        ? _handleAddSongStanza
+                        : null,
+                  )
+                : SlideSequenceList(
                     slides: item.slides,
                     activeSlideIndex: _activeSlideIndex,
                     controller: _formattingController,
@@ -2067,6 +2682,17 @@ class _StudioShellState extends State<StudioShell> {
                     textScale: [0.85, 1.0, 1.25][_cueScale],
                     liveSlideId: widget.hub.liveSlide.id,
                     onAnnotationsUpdated: _handleAnnotationsUpdated,
+                    editingSlideId: _editingDeckSlideId,
+                    onEditSlideRequested: (index) {
+                      if (index >= 0 && index < item.slides.length) {
+                        setState(() => _editingDeckSlideId = item.slides[index].id);
+                      }
+                    },
+                    onCancelEdit: () => setState(() => _editingDeckSlideId = null),
+                    onSlideEdited: _handleSaveEditedDeckSlide,
+                    editScopeHint: 'Syncs to Deck Library',
+                    onAddSlideWithTemplate: _handleAddDeckSlide,
+                    isDeckItem: item.category == SlideCategory.presentation,
                   ),
           ),
         ],
