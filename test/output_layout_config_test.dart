@@ -517,13 +517,17 @@ void main() {
         expect(hub.broadcastLayout, equals(OutputLayoutConfig.lyricsCentered));
         expect(hub.overlayLayout, equals(songOverlay));
 
-        // Projecting a Deck slide (fromDeck: true) does not overwrite layout
+        // Projecting a Deck slide (fromDeck: true) does not overwrite stored
+        // broadcastLayout, but projects using the deck's native standard layout
         hub.projectSlide(bibleSlide, fromDeck: true);
         expect(hub.broadcastLayout, equals(OutputLayoutConfig.lyricsCentered));
+        expect(hub.projectedBroadcastLayout, equals(OutputLayoutConfig.standard));
 
         // Projecting a Presentation slide does not apply Song/Bible templates
+        // and projects with its native standard layout
         hub.projectSlide(deckSlide);
         expect(hub.broadcastLayout, equals(OutputLayoutConfig.lyricsCentered));
+        expect(hub.projectedBroadcastLayout, equals(OutputLayoutConfig.standard));
 
         // Projecting a Bible slide switches back to scriptureClassic
         hub.projectSlide(bibleSlide);
@@ -538,6 +542,88 @@ void main() {
         expect(
           hub.projectedBroadcastLayout,
           equals(OutputLayoutConfig.scriptureClassic),
+        );
+      },
+    );
+
+    test(
+      'deck slides preserve their own background and standard layout on main outputs without clobbering library state',
+      () {
+        final hub = BroadcastHub(
+          initialSlide: songSlide,
+          initialBackground: BackgroundSpec.deepOcean,
+          initialBroadcastLayout: OutputLayoutConfig.lyricsCentered,
+        );
+        addTearDown(hub.dispose);
+
+        final styledDeckSlide = const ProjectionSlide(
+          id: 'deck_s1',
+          category: SlideCategory.custom,
+          template: SlideTemplate.twoColumn,
+          header: 'Sermon Point 1',
+          body: 'Left side',
+          secondaryBody: 'Right side',
+          footer: 'Series Title',
+          background: BackgroundSpec.warmGoldGlow,
+        );
+
+        // Library song uses global background and lyricsCentered layout
+        expect(hub.projectedSlide.background, equals(BackgroundSpec.deepOcean));
+        expect(
+          hub.projectedBroadcastLayout,
+          equals(OutputLayoutConfig.lyricsCentered),
+        );
+
+        // Projecting a deck slide keeps its own background and standard layout
+        hub.projectSlide(styledDeckSlide, fromDeck: true);
+        expect(hub.isLiveFromDeck, isTrue);
+        expect(hub.isProjectedFromDeck, isTrue);
+        expect(
+          hub.projectedSlide.background,
+          equals(BackgroundSpec.warmGoldGlow),
+        );
+        expect(hub.projectedBroadcastLayout, equals(OutputLayoutConfig.standard));
+        expect(hub.broadcastLayout, equals(OutputLayoutConfig.lyricsCentered));
+        expect(hub.activeBackground, equals(BackgroundSpec.deepOcean));
+
+        // Live-editing a deck slide's background updates the projected background
+        final updatedBgDeckSlide = styledDeckSlide.copyWith(
+          background: BackgroundSpec.shaderStainedGlass,
+        );
+        hub.updateLiveSlide(updatedBgDeckSlide, fromDeck: true);
+        expect(
+          hub.projectedSlide.background,
+          equals(BackgroundSpec.shaderStainedGlass),
+        );
+
+        // Changing global background does not overwrite a live deck slide
+        hub.setBackground(BackgroundSpec.royalSanctuary);
+        expect(hub.activeBackground, equals(BackgroundSpec.royalSanctuary));
+        expect(
+          hub.projectedSlide.background,
+          equals(BackgroundSpec.shaderStainedGlass),
+        );
+
+        // Freezing on a deck slide preserves deck background & standard layout
+        hub.setDisplayState(ScreenDisplayState.frozen);
+        hub.projectSlide(songSlide);
+        expect(hub.isProjectedFromDeck, isTrue);
+        expect(
+          hub.projectedSlide.background,
+          equals(BackgroundSpec.shaderStainedGlass),
+        );
+        expect(hub.projectedBroadcastLayout, equals(OutputLayoutConfig.standard));
+
+        // Unfreezing reveals the library song with global background & lyricsCentered
+        hub.setDisplayState(ScreenDisplayState.frozen);
+        expect(hub.isProjectedFromDeck, isFalse);
+        expect(
+          hub.projectedSlide.background,
+          equals(BackgroundSpec.royalSanctuary),
+        );
+        expect(
+          hub.projectedBroadcastLayout,
+          equals(OutputLayoutConfig.lyricsCentered),
         );
       },
     );

@@ -605,6 +605,125 @@ class StudioConfirmDialog extends StatelessWidget {
   }
 }
 
+/// Reusable guarded-operation alert dialog built on [StudioDialogFrame] and
+/// [StudioAlertBanner].
+///
+/// Presents a semantic tone icon, a clear summary of the operation the user is
+/// about to carry out, and an optional scope/impact callout (e.g. warning that
+/// editing a Bible cue modifies only the active cue/service plan).
+class StudioOperationAlertDialog extends StatelessWidget {
+  const StudioOperationAlertDialog({
+    super.key,
+    required this.title,
+    required this.message,
+    this.detailNote,
+    this.detailLabel,
+    this.tone = StudioAlertTone.warning,
+    this.confirmLabel = 'Continue',
+    this.cancelLabel = 'Cancel',
+    this.destructive = false,
+  });
+
+  final String title;
+  final String message;
+  final String? detailNote;
+  final String? detailLabel;
+  final StudioAlertTone tone;
+  final String confirmLabel;
+  final String cancelLabel;
+  final bool destructive;
+
+  static Future<bool> show(
+    BuildContext context, {
+    required String title,
+    required String message,
+    String? detailNote,
+    String? detailLabel,
+    StudioAlertTone tone = StudioAlertTone.warning,
+    String confirmLabel = 'Continue',
+    String cancelLabel = 'Cancel',
+    bool destructive = false,
+  }) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (_) => StudioOperationAlertDialog(
+        title: title,
+        message: message,
+        detailNote: detailNote,
+        detailLabel: detailLabel,
+        tone: tone,
+        confirmLabel: confirmLabel,
+        cancelLabel: cancelLabel,
+        destructive: destructive,
+      ),
+    );
+    return result == true;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.studioPalette;
+    final (Color ink, IconData icon) = switch (tone) {
+      StudioAlertTone.warning => (palette.accent, Icons.warning_amber_rounded),
+      StudioAlertTone.error => (palette.liveSoftText, Icons.error_outline_rounded),
+      StudioAlertTone.info => (palette.telemetry, Icons.info_outline_rounded),
+    };
+
+    return StudioDialogFrame(
+      title: title,
+      maxWidth: 480,
+      maxHeight: detailNote != null ? 300 : 240,
+      footer: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          StudioButton(
+            label: cancelLabel,
+            onPressed: () => Navigator.of(context).pop(false),
+          ),
+          const SizedBox(width: StudioSpacing.sm),
+          StudioButton(
+            label: confirmLabel,
+            variant: destructive
+                ? StudioButtonVariant.danger
+                : StudioButtonVariant.primary,
+            onPressed: () => Navigator.of(context).pop(true),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Icon(icon, size: 20, color: ink),
+              ),
+              const SizedBox(width: StudioSpacing.sm),
+              Expanded(
+                child: Text(
+                  message,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ),
+            ],
+          ),
+          if (detailNote != null) ...[
+            const SizedBox(height: StudioSpacing.md),
+            StudioAlertBanner(
+              label: detailLabel,
+              message: detailNote!,
+              tone: tone,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 /// Standardized single-field text prompt dialog built on [StudioDialogFrame].
 class StudioTextInputDialog extends StatefulWidget {
   const StudioTextInputDialog({

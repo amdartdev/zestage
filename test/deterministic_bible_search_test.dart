@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:cue_editor/cue_editor.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zestage/broadcast/broadcast_hub.dart';
 import 'package:zestage/core/theme/studio_theme.dart';
@@ -15,7 +16,6 @@ import 'package:zestage/settings/models/app_settings.dart';
 import 'package:zestage/settings/services/settings_controller.dart';
 import 'package:zestage/studio_ui/components/library/content_library_panel.dart';
 import 'package:zestage/studio_ui/components/library/scripture_explorer_panel.dart';
-import 'package:zestage/studio_ui/components/sequence/slide_sequence_list.dart';
 import 'package:zestage/studio_ui/studio_shell.dart';
 
 String _buildTestKjvJson() {
@@ -462,9 +462,10 @@ void main() {
       expect(find.text('Ch. 3'), findsNothing);
       await tester.enterText(search, 'ps 23:2-3');
       await tester.pump();
-      final cards = find.byType(SlideSequenceList);
-      final preview = tester.widget<SlideSequenceList>(cards).slides;
-      expect(preview.first.body, contains('He maketh me to lie down'));
+      final cards = find.byType(CueEditorView);
+      final previewId = tester.widget<CueEditorView>(cards).controller.document.id;
+      final preview = tester.widget<CueEditorView>(cards).controller.blocks;
+      expect(preview.first.text, contains('He maketh me to lie down'));
       await selectTab(0);
       await tester.enterText(search, 'another search');
       await tester.pump();
@@ -473,7 +474,10 @@ void main() {
         tester.widget<TextField>(search).controller!.text,
         'Psalms 23:2-3',
       );
-      expect(tester.widget<SlideSequenceList>(cards).slides, same(preview));
+      expect(
+        tester.widget<CueEditorView>(cards).controller.document.id,
+        previewId,
+      );
 
       final clear = find.descendant(
         of: library,
@@ -490,7 +494,10 @@ void main() {
       expect(tester.widget<TextField>(search).controller!.text, isEmpty);
       expect(find.text('All (66)'), findsOneWidget);
       expect(find.text('Ch. 3'), findsNothing);
-      expect(tester.widget<SlideSequenceList>(cards).slides, same(preview));
+      expect(
+        tester.widget<CueEditorView>(cards).controller.document.id,
+        previewId,
+      );
 
       await tester.enterText(search, 'ps 23');
       await tester.pump();
@@ -549,10 +556,11 @@ void main() {
         of: library,
         matching: find.byType(TextField),
       );
-      final cards = find.byType(SlideSequenceList);
-      SlideSequenceList sequence() => tester.widget<SlideSequenceList>(cards);
+      final cards = find.byType(CueEditorView);
+      CueDocument doc() => tester.widget<CueEditorView>(cards).controller.document;
+      List<CueBlock> blocks() => doc().blocks;
       List<int?> verses() =>
-          sequence().slides.map((slide) => slide.verseNumber).toList();
+          blocks().map((b) => b.metadata['verseNumber'] as int?).toList();
       Future<void> type(String value) async {
         await tester.enterText(search, value);
         await tester.pump();
@@ -561,9 +569,9 @@ void main() {
       tester.widget<ContentLibraryPanel>(library).onTabSelected(2);
       await tester.pump();
       await type('John 3:16');
-      final previous = sequence().slides;
+      final previousId = doc().id;
       await type('James');
-      expect(sequence().slides, same(previous));
+      expect(doc().id, previousId);
       expect(find.text('James (5 ch)'), findsOneWidget);
       final chapter = find.descendant(of: explorer, matching: find.text('2'));
       await tester.tap(chapter);
@@ -580,17 +588,17 @@ void main() {
 
       await type('James 2:3');
       expect(verses(), [3]);
-      final single = sequence().slides;
+      final singleId = doc().id;
       for (final query in ['James 2:', 'James 2:3–', 'James 2:999']) {
         await type(query);
-        expect(sequence().slides, same(single));
+        expect(doc().id, singleId);
       }
       await type('James 2:3–5');
       expect(verses(), [3, 4, 5]);
-      final range = sequence().slides;
+      final rangeId = doc().id;
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pump();
-      expect(sequence().slides, same(range));
+      expect(doc().id, rangeId);
 
       await tester.tap(find.byTooltip('Switch Bible Translation'));
       await tester.pump();
@@ -599,26 +607,26 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(verses(), [3, 4, 5]);
-      expect(sequence().slides.every((slide) => slide.footer == 'ALT'), isTrue);
+      expect(blocks().every((b) => b.metadata['footer'] == 'ALT'), isTrue);
       await tester.tap(
         find.descendant(of: library, matching: find.text('KJV')),
       );
       await tester.pump();
       expect(verses(), [3, 4, 5]);
-      expect(sequence().slides.every((slide) => slide.footer == 'KJV'), isTrue);
+      expect(blocks().every((b) => b.metadata['footer'] == 'KJV'), isTrue);
 
-      final translated = sequence().slides;
+      final translatedId = doc().id;
       await type('faith without works');
-      expect(sequence().slides, same(translated));
+      expect(doc().id, translatedId);
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pump();
         expect(verses(), [17, 26]);
-      final matches = sequence().slides;
+      final matchesId = doc().id;
       await type('no-such-verse-text');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pump();
       expect(find.text('No matching verses.'), findsOneWidget);
-      expect(sequence().slides, same(matches));
+      expect(doc().id, matchesId);
       expect(hub.liveSlide.id, initial.id);
       expect(playlist.items, isEmpty);
 

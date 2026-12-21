@@ -72,7 +72,7 @@ class _NdiFrameCapturerState extends State<NdiFrameCapturer>
         NdiOutputMode.transparentLowerThird) {
       return false;
     }
-    final bgType = widget.hub.activeBackground.type;
+    final bgType = widget.hub.projectedSlide.background.type;
     return bgType == BackgroundType.shaderPreset ||
         bgType == BackgroundType.videoLoop;
   }

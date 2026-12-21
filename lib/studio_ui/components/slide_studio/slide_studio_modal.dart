@@ -34,6 +34,7 @@ class SlideStudioModal extends StatefulWidget {
   final BibleService bibleService;
   final PresentationDeck? initialDeck;
   final ValueChanged<PlaylistItem>? onSaveToService;
+  final ValueChanged<PresentationDeck>? onDeckSaved;
 
   const SlideStudioModal({
     super.key,
@@ -44,6 +45,7 @@ class SlideStudioModal extends StatefulWidget {
     required this.bibleService,
     this.initialDeck,
     this.onSaveToService,
+    this.onDeckSaved,
   });
 
   /// Displays the modal dialog.
@@ -74,7 +76,6 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
   late PresentationDeck _deck;
   int _activeSlideIndex = 0;
   int _activeTab = 0; // 0 = WYSIWYG, 1 = Smart Paste
-  int? _hoveredSlideIndex;
 
   final SlideStudioHistory _history = SlideStudioHistory();
 
@@ -486,6 +487,7 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
       updatedAt: DateTime.now(),
     );
     widget.repository.savePresentation(_deck);
+    widget.onDeckSaved?.call(_deck);
     StudioToastOverlay.show(context, 'Saved "${_deck.title}" to Library');
   }
 
@@ -581,6 +583,7 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
     );
     // Also auto-save to library for persistence
     widget.repository.savePresentation(_deck);
+    widget.onDeckSaved?.call(_deck);
 
     final item = _deck.toPlaylistItem();
     if (widget.onSaveToService != null) {
@@ -836,10 +839,14 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
           ),
           if (savedDecks != null && savedDecks.isNotEmpty)
             SizedBox(
-              width: 140,
+              width: 160,
               child: StudioDropdown<String>(
                 value: null,
-                hint: const Text('Open Deck'),
+                isExpanded: true,
+                hint: const Text(
+                  'Open Deck',
+                  overflow: TextOverflow.ellipsis,
+                ),
                 items: [
                   for (final deck in savedDecks)
                     DropdownMenuItem(
@@ -1032,235 +1039,16 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
             itemBuilder: (context, index) {
               final slide = _deck.slides[index];
               final isSelected = index == _activeSlideIndex;
-              final isHovered = index == _hoveredSlideIndex;
 
-              return ReorderableDragStartListener(
+              return _SlideThumbnailCard(
                 key: ValueKey(slide.id),
                 index: index,
-                child: MouseRegion(
-                  onEnter: (_) => setState(() => _hoveredSlideIndex = index),
-                  onExit: (_) {
-                    if (_hoveredSlideIndex == index) {
-                      setState(() => _hoveredSlideIndex = null);
-                    }
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: InkWell(
-                      onTap: () => _selectSlide(index),
-                      borderRadius: BorderRadius.circular(8),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: isSelected ? colors.card : colors.background,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: isSelected
-                                ? colors.lime
-                                : colors.borderLight,
-                            width: isSelected ? 1.5 : 1.0,
-                          ),
-                        ),
-                        padding: const EdgeInsets.all(8),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: isSelected
-                                        ? colors.deepGreen
-                                        : colors.elevated,
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  child: Text(
-                                    '${index + 1}'.padLeft(2, '0'),
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.bold,
-                                      color: isSelected
-                                          ? colors.lime
-                                          : colors.textMuted,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    slide.header.isNotEmpty
-                                        ? slide.header
-                                        : slide.template.displayName,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: isSelected
-                                          ? FontWeight.w600
-                                          : FontWeight.w400,
-                                      color: colors.textPrimary,
-                                    ),
-                                  ),
-                                ),
-                                if (isHovered) ...[
-                                  InkWell(
-                                    onTap: () => _duplicateSlide(index),
-                                    borderRadius: BorderRadius.circular(4),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(2),
-                                      child: Icon(
-                                        Icons.copy_rounded,
-                                        size: 13,
-                                        color: colors.textMuted,
-                                      ),
-                                    ),
-                                  ),
-                                  if (_deck.slides.length > 1)
-                                    InkWell(
-                                      onTap: () => _deleteSlide(index),
-                                      borderRadius: BorderRadius.circular(4),
-                                      child: const Padding(
-                                        padding: EdgeInsets.all(2),
-                                        child: Icon(
-                                          Icons.delete_outline_rounded,
-                                          size: 14,
-                                          color: Colors.redAccent,
-                                        ),
-                                      ),
-                                    ),
-                                ] else
-                                  PopupMenuButton<String>(
-                                    padding: EdgeInsets.zero,
-                                    icon: Icon(
-                                      Icons.more_vert_rounded,
-                                      size: 16,
-                                      color: colors.textMuted,
-                                    ),
-                                    onSelected: (action) {
-                                      if (action == 'duplicate') {
-                                        _duplicateSlide(index);
-                                      } else if (action == 'delete') {
-                                        _deleteSlide(index);
-                                      }
-                                    },
-                                    itemBuilder: (ctx) => [
-                                      const PopupMenuItem(
-                                        value: 'duplicate',
-                                        child: Row(
-                                          children: [
-                                            Icon(Icons.copy_rounded, size: 14),
-                                            SizedBox(width: 8),
-                                            Text(
-                                              'Duplicate Slide',
-                                              style: TextStyle(fontSize: 12),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      if (_deck.slides.length > 1)
-                                        const PopupMenuItem(
-                                          value: 'delete',
-                                          child: Row(
-                                            children: [
-                                              Icon(
-                                                Icons.delete_outline_rounded,
-                                                size: 14,
-                                                color: Colors.redAccent,
-                                              ),
-                                              SizedBox(width: 8),
-                                              Text(
-                                                'Delete Slide',
-                                                style: TextStyle(
-                                                  fontSize: 12,
-                                                  color: Colors.redAccent,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(4),
-                              child: SizedBox(
-                                height: 65,
-                                child: IgnorePointer(
-                                  child: VirtualSlideCanvas(
-                                    slide: slide,
-                                    isEcoMode: true,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    slide.template.displayName,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      color: colors.textMuted,
-                                    ),
-                                  ),
-                                ),
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (slide.speakerNotes.trim().isNotEmpty)
-                                      Padding(
-                                        padding: const EdgeInsets.only(
-                                          right: 4,
-                                        ),
-                                        child: Tooltip(
-                                          message: 'Has private speaker notes',
-                                          child: Icon(
-                                            Icons.sticky_note_2_outlined,
-                                            size: 12,
-                                            color: colors.textMuted,
-                                          ),
-                                        ),
-                                      ),
-                                    if (slide.isProgressiveReveal &&
-                                        slide.totalSteps > 0)
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 4,
-                                          vertical: 1,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: colors.deepGreen,
-                                          borderRadius: BorderRadius.circular(
-                                            3,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          '${slide.totalSteps} steps',
-                                          style: TextStyle(
-                                            fontSize: 9,
-                                            fontWeight: FontWeight.w600,
-                                            color: colors.lime,
-                                          ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+                slide: slide,
+                isSelected: isSelected,
+                canDelete: _deck.slides.length > 1,
+                onSelect: () => _selectSlide(index),
+                onDuplicate: () => _duplicateSlide(index),
+                onDelete: () => _deleteSlide(index),
               );
             },
           ),
@@ -2000,6 +1788,292 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Isolated slide thumbnail card with fixed-height header actions and static
+/// (non-animating) background preview.
+///
+/// Keeping hover state local and clamping the header row to a constant height
+/// prevents hover-triggered layout shifts and avoids rebuilding the entire
+/// [SlideStudioModal] or live GLSL shaders when moving the pointer across cards.
+class _SlideThumbnailCard extends StatefulWidget {
+  const _SlideThumbnailCard({
+    super.key,
+    required this.index,
+    required this.slide,
+    required this.isSelected,
+    required this.canDelete,
+    required this.onSelect,
+    required this.onDuplicate,
+    required this.onDelete,
+  });
+
+  final int index;
+  final ProjectionSlide slide;
+  final bool isSelected;
+  final bool canDelete;
+  final VoidCallback onSelect;
+  final VoidCallback onDuplicate;
+  final VoidCallback onDelete;
+
+  @override
+  State<_SlideThumbnailCard> createState() => _SlideThumbnailCardState();
+}
+
+class _SlideThumbnailCardState extends State<_SlideThumbnailCard> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.studioColors;
+    final slide = widget.slide;
+    final isSelected = widget.isSelected;
+
+    return ReorderableDelayedDragStartListener(
+      index: widget.index,
+      child: MouseRegion(
+        onEnter: (_) {
+          if (!_hovered) setState(() => _hovered = true);
+        },
+        onExit: (_) {
+          if (_hovered) setState(() => _hovered = false);
+        },
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: InkWell(
+            onTap: widget.onSelect,
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              decoration: BoxDecoration(
+                color: isSelected ? colors.card : colors.background,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: isSelected ? colors.lime : colors.borderLight,
+                  width: 1.5,
+                ),
+              ),
+              padding: const EdgeInsets.all(8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Constant 24px height prevents hover-resize oscillation loops.
+                  SizedBox(
+                    height: 24,
+                    child: Row(
+                      children: [
+                        ReorderableDragStartListener(
+                          index: widget.index,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? colors.deepGreen
+                                  : colors.elevated,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              '${widget.index + 1}'.padLeft(2, '0'),
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: isSelected
+                                    ? colors.lime
+                                    : colors.textMuted,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            slide.header.isNotEmpty
+                                ? slide.header
+                                : slide.template.displayName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: isSelected
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
+                              color: colors.textPrimary,
+                            ),
+                          ),
+                        ),
+                        if (_hovered) ...[
+                          InkWell(
+                            onTap: widget.onDuplicate,
+                            borderRadius: BorderRadius.circular(4),
+                            child: SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: Center(
+                                child: Icon(
+                                  Icons.copy_rounded,
+                                  size: 13,
+                                  color: colors.textMuted,
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (widget.canDelete)
+                            InkWell(
+                              onTap: widget.onDelete,
+                              borderRadius: BorderRadius.circular(4),
+                              child: const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: Center(
+                                  child: Icon(
+                                    Icons.delete_outline_rounded,
+                                    size: 14,
+                                    color: Colors.redAccent,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ] else
+                          PopupMenuButton<String>(
+                            padding: EdgeInsets.zero,
+                            tooltip: 'Slide actions',
+                            onSelected: (action) {
+                              if (action == 'duplicate') {
+                                widget.onDuplicate();
+                              } else if (action == 'delete') {
+                                widget.onDelete();
+                              }
+                            },
+                            itemBuilder: (ctx) => [
+                              const PopupMenuItem(
+                                value: 'duplicate',
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.copy_rounded, size: 14),
+                                    SizedBox(width: 8),
+                                    Text(
+                                      'Duplicate Slide',
+                                      style: TextStyle(fontSize: 12),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (widget.canDelete)
+                                const PopupMenuItem(
+                                  value: 'delete',
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.delete_outline_rounded,
+                                        size: 14,
+                                        color: Colors.redAccent,
+                                      ),
+                                      SizedBox(width: 8),
+                                      Text(
+                                        'Delete Slide',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: Colors.redAccent,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                            child: SizedBox(
+                              width: 24,
+                              height: 24,
+                              child: Center(
+                                child: Icon(
+                                  Icons.more_vert_rounded,
+                                  size: 16,
+                                  color: colors.textMuted,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  RepaintBoundary(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: SizedBox(
+                        height: 65,
+                        child: IgnorePointer(
+                          child: VirtualSlideCanvas(
+                            slide: slide,
+                            isEcoMode: true,
+                            holdBackground: true,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          slide.template.displayName,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: colors.textMuted,
+                          ),
+                        ),
+                      ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (slide.speakerNotes.trim().isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 4),
+                              child: Tooltip(
+                                message: 'Has private speaker notes',
+                                child: Icon(
+                                  Icons.sticky_note_2_outlined,
+                                  size: 12,
+                                  color: colors.textMuted,
+                                ),
+                              ),
+                            ),
+                          if (slide.isProgressiveReveal &&
+                              slide.totalSteps > 0)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colors.deepGreen,
+                                borderRadius: BorderRadius.circular(3),
+                              ),
+                              child: Text(
+                                '${slide.totalSteps} steps',
+                                style: TextStyle(
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w600,
+                                  color: colors.lime,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

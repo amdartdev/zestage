@@ -1,0 +1,105 @@
+# Changelog
+
+All notable changes to **Zestage** are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) with Flutter build numbers (`major.minor.patch+build`).
+
+---
+
+## [Unreleased]
+
+---
+
+## [1.1.0+13] - 2026-12-21
+
+### Added
+- **Modular Cue Editor (`packages/cue_editor`)**:
+  - Extracted a zero-coupled, reusable cue editor package with `CueDocument`, `CueBlock`, `CueTextSpan`, attributed text editing, inline emphasis toolbar, color picker, and eyedropper.
+  - Integrated live Cue Deck editing for Songs and Presentation Decks with automatic sync back to the local Library database and Service Plan items.
+  - Added reusable `StudioOperationAlertDialog` confirmation guard before unlocking read-only Bible cue blocks for cue-only edits.
+  - Added inline "Add Stanza" controls for Songs and layout-picker "Add Slide · Choose Layout" cards for Presentation Decks directly inside Cue Deck.
+- **Lower-Third Plate Customization & New Shader Presets**:
+  - Added customizable lower-third plate backgrounds supporting solid colors, managed images, and procedural GLSL shaders across Preview, NDI, and OBS Browser Source (`/overlay`).
+  - Added new built-in procedural shader presets (`stained_glass`, `sanctuary_sunburst`, `worship_silk`, `candlelit_haze`).
+- **Configurable Broadcast Feed Host**:
+  - Added configurable broadcast host selection with automatic LAN IP detection for sharing `/stage`, `/overlay`, and `/overlay.md` endpoints across local network devices.
+
+### Changed
+- **Presentation Deck Output Fidelity**:
+  - Presentation deck slides now preserve their own per-slide `BackgroundSpec` and native Slide Studio layout (`OutputLayoutConfig.standard` + `SlideTemplate`) across all main outputs (Program Preview, Projector Output, and Fullscreen NDI) instead of inheriting the global library background or Song/Bible output layout.
+  - Global background changes (`BroadcastHub.setBackground`) no longer clobber an active live deck slide, and Freeze snapshots retain the deck slide's background and layout.
+  - Continuous NDI animated-background capture now inspects `projectedSlide.background.type` so animated deck slides stream smoothly even when the global library backdrop is static.
+  - Newly added deck slides in Cue Deck inherit the deck's `defaultBackground`, and decks saved in Slide Studio immediately sync live changes to `BroadcastHub`.
+
+### Fixed
+- **Slide Studio Thumbnail Hover Stutter & App Hang**:
+  - Fixed an infinite hover-resize oscillation loop in `SlideStudioModal` caused by swapping the ~40–48px `PopupMenuButton` with 17px hover icons inside the parent state.
+  - Extracted `_SlideThumbnailCard` with local hover state, a fixed `24px` header row, constant `1.5px` border width, static `holdBackground: true` thumbnail previews inside `RepaintBoundary` widgets, and scoped drag handles (`ReorderableDragStartListener` on the index badge + `ReorderableDelayedDragStartListener` on the card).
+- **Slide Studio Header Overflow**:
+  - Fixed a `RenderFlex` right-overflow on the `Open Deck` dropdown in embedded Slide Studio when saved deck titles exceed the dropdown width.
+- **Cue Deck Deck-Slide Cards**:
+  - Fixed duplicate bullet text rendering on `Heading + Bullet List` deck slides in Cue Deck (no longer renders raw `slide.body` above `slide.bullets`).
+  - Fixed missing template badges on deck slides created in Slide Studio (`SlideCategory.custom` slides inside a presentation deck now consistently display their `SlideTemplate` badge).
+
+---
+
+## [1.0.0+12] - 2026-12-18
+
+### Added
+- **Offline Evaluation Licensing**:
+  - Implemented offline Ed25519 WinRAR-style evaluation licensing, evaluation reminder prompts, and added project `LICENSE`.
+- **Accessibility & OBS Markdown Release Archive**:
+  - Finalized accessibility coverage across studio controls and bundled the OBS Markdown reader script in the release archive.
+- **Documentation & Community Tooling**:
+  - Rewrote `README.md` storefront and launched the Jaspr end-user documentation site with GitHub Pages deployment (`deploy-docs.yml`).
+  - Added `CONTRIBUTING.md`, pull request template, and structured GitHub issue forms.
+- **Automated Release Pipeline**:
+  - Added GitHub Actions Windows release workflow (`release.yml`) and vendored `bible_json_db` for reproducible offline builds.
+
+### Changed
+- **Flutter 3.50 Upgrade**:
+  - Migrated `package:flutter/material.dart` imports to `material_ui` and upgraded `screen_retriever` for Flutter 3.50 compatibility.
+
+---
+
+## [1.0.0-rc.2+11] - 2026-12-14
+
+### Fixed
+- **Test Stabilization & Responsive Layouts**:
+  - Stabilized the RC.1 unit and widget test suite and resolved responsive layout edge cases across narrow and wide studio window sizes.
+
+---
+
+## [1.0.0-rc.1+10] - 2026-12-14
+
+### Added
+- **Windows Global Background Hotkeys**:
+  - Added configurable Windows system-wide background keyboard shortcuts (`WindowsGlobalHotkeys`) so operators can trigger live cues and panic modes even when Zestage does not have OS window focus.
+
+---
+
+## [1.0.0-rc.1+9] - 2026-12-14
+
+### Added
+- **Slide & Sermon Notes Studio (Milestone 10 Polish)**:
+  - Polished 3-column WYSIWYG Slide Studio with layout templates (`Title + Subtitle`, `Heading + Bullet List`, `Scripture Callout`, `Two-Column Comparison`, `Key Quote / Point`, `Blank Canvas`), progressive bullet reveal stepper, per-slide backgrounds and dim scrim, Undo/Redo history, `.zdeck` import/export, and Sermon Smart Paste live preview.
+- **Dynamic Keyboard Shortcuts & Hardware Macros (Milestone 11 Polish)**:
+  - Polished customizable shortcut bindings, conflict resolution UI, live `F1`/`?` keyboard shortcuts cheat sheet, and panic-shortcut focus retention.
+  - Restored Windows scan-code support for Deckboard and hardware macro pads.
+- **Universal Songs Module & Offline-First Songbook Catalog**:
+  - Added universal song/collection importers, open `.zsongs` archive format, responsive Song Editor dialog, and collection CRUD management.
+  - Added offline-first Songbook Catalog with custom feeds, bulk import, and OpenSongBook integration.
+- **Stage Confidence Monitor Upgrade**:
+  - Added live private speaker notes editing synced exclusively over `/ws/stage`.
+  - Added synchronized stage clock and countdown/stopwatch/count-to-time timer with overtime handling and booth alerts.
+- **Output Layout Templates & Auto-Switching**:
+  - Added saved output layout templates, a micro-animated floating templates drawer, category-aware preview loading, song stanza title mapping, configurable song footer format, and automatic Broadcast/Overlay layout switching for Song vs. Bible slides.
+- **OBS & Live Markdown Output Feeds**:
+  - Added opt-in live Markdown HTTP endpoint (`/overlay.md`) alongside file-based output.
+  - Added Pango markup export for live text decorations and emphasis annotations.
+  - Added support for third-party OBS text sources in the OBS Markdown reader script.
+
+### Changed
+- **Studio UI Component Architecture**:
+  - Extracted reusable studio primitives (`BroadcastHeaderBar`, `StudioCard`, `StudioDropdown`, `StudioTextInputDialog`, `SongChordControlsBar`), unified toasts via `StudioToastOverlay.show`, adopted `sizer` responsive sizing, pruned legacy files, and introduced a shared studio test harness.
