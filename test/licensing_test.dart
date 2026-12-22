@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zestage/core/licensing/license_config.dart';
 import 'package:zestage/core/licensing/license_controller.dart';
 import 'package:zestage/core/licensing/license_models.dart';
 import 'package:zestage/core/licensing/license_verifier.dart';
@@ -14,6 +15,49 @@ import 'package:zestage/studio_ui/workspaces/settings_license.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('LicenseConfig (Dev/Test vs Release/Live isolation)', () {
+    test('release mode is locked to live docs URL and production public key', () {
+      final config = LicenseConfig.resolve(
+        isReleaseMode: true,
+        envOverride: 'test',
+        testCheckoutUrlOverride: 'https://evil.example',
+        testPublicKeyOverride: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+      );
+      expect(config.environment, LicenseEnvironment.live);
+      expect(config.isLiveMode, isTrue);
+      expect(config.isTestMode, isFalse);
+      expect(config.purchaseUrl, LicenseConfig.liveDocsLicenseUrl);
+      expect(config.publicKeyBase64, LicenseVerifier.defaultPublicKeyBase64);
+    });
+
+    test('dev mode defaults to test checkout URL and test public key', () {
+      final config = LicenseConfig.resolve(isReleaseMode: false);
+      expect(config.environment, LicenseEnvironment.test);
+      expect(config.isTestMode, isTrue);
+      expect(config.purchaseUrl, LicenseConfig.defaultTestCheckoutUrl);
+      expect(config.publicKeyBase64, LicenseConfig.defaultTestPublicKeyBase64);
+    });
+
+    test('dev mode supports explicit live override and custom test overrides', () {
+      final liveInDev = LicenseConfig.resolve(
+        isReleaseMode: false,
+        envOverride: 'live',
+      );
+      expect(liveInDev.isLiveMode, isTrue);
+      expect(liveInDev.purchaseUrl, LicenseConfig.liveDocsLicenseUrl);
+      expect(liveInDev.publicKeyBase64, LicenseVerifier.defaultPublicKeyBase64);
+
+      final customTest = LicenseConfig.resolve(
+        isReleaseMode: false,
+        testCheckoutUrlOverride: 'https://custom-test.example',
+        testPublicKeyOverride: 'custom-test-key',
+      );
+      expect(customTest.isTestMode, isTrue);
+      expect(customTest.purchaseUrl, 'https://custom-test.example');
+      expect(customTest.publicKeyBase64, 'custom-test-key');
+    });
+  });
 
   group('LicenseVerifier (Offline Ed25519)', () {
     test('verifies an interoperable checkout service license key', () async {

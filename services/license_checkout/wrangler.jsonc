@@ -7,6 +7,7 @@
   "workers_dev": true,
   "vars": {
     "STRIPE_MODE": "test",
+    "PAYSTACK_MODE": "test",
     "LICENSE_MODE": "test",
     "CHECKOUT_PROVIDER": "paystack"
   },
@@ -14,7 +15,7 @@
     {
       "binding": "DB",
       "database_name": "zestage-license-orders-test",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "011d1ad4-5459-4c81-9707-fddba3a1ef00",
       "migrations_dir": "migrations"
     }
   ],
@@ -23,6 +24,7 @@
       "name": "zestage-license-checkout",
       "vars": {
         "STRIPE_MODE": "live",
+        "PAYSTACK_MODE": "live",
         "LICENSE_MODE": "live",
         "CHECKOUT_PROVIDER": "paystack"
       },
@@ -30,7 +32,7 @@
         {
           "binding": "DB",
           "database_name": "zestage-license-orders",
-          "database_id": "00000000-0000-0000-0000-000000000000",
+          "database_id": "fdec7626-32c6-4f49-b645-b003daf9dd5f",
           "migrations_dir": "migrations"
         }
       ]

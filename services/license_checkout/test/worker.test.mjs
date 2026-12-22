@@ -320,6 +320,12 @@ test('Paystack is the default checkout provider and lists all three offers', asy
   assert.match(await (await handle(
     new Request('https://checkout.example/buy/multi_campus'), env,
   )).text(), /name="extraCampuses"/);
+  const form = await handle(new Request('https://checkout.example/buy/church'), env);
+  assert.equal(form.status, 200);
+  assert.match(
+    form.headers.get('content-security-policy') ?? '',
+    /form-action 'self' https:\/\/checkout\.paystack\.com/,
+  );
   assert.equal((await handle(new Request('https://checkout.example/buy/church'), {
     ...env, PAYSTACK_WEBHOOK_SECRET: '',
   })).status, 503);

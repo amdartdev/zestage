@@ -118,10 +118,14 @@ class _SettingsLicenseSectionState extends State<SettingsLicenseSection> {
 
   Future<void> _copyPurchaseLink() async {
     await Clipboard.setData(
-      const ClipboardData(text: LicenseController.purchaseUrl),
+      ClipboardData(text: LicenseController.purchaseUrl),
     );
     if (!mounted) return;
-    widget.onFeedback('Copied license page URL');
+    widget.onFeedback(
+      LicenseController.isTestMode
+          ? 'Copied test checkout URL'
+          : 'Copied license page URL',
+    );
   }
 
   Future<void> _openPurchase() async {
@@ -163,7 +167,22 @@ class _SettingsLicenseSectionState extends State<SettingsLicenseSection> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  StudioSectionHeader(title: 'License Status', trailing: badge),
+                  StudioSectionHeader(
+                    title: 'License Status',
+                    trailing: Wrap(
+                      spacing: StudioSpacing.xs,
+                      runSpacing: StudioSpacing.xs,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (LicenseController.isTestMode)
+                          const StudioStatusBadge(
+                            label: 'TEST CHECKOUT',
+                            status: StudioBadgeStatus.accent,
+                          ),
+                        badge,
+                      ],
+                    ),
+                  ),
                   const SizedBox(height: StudioSpacing.md),
                   if (state.isLicensed && payload != null) ...[
                     Text(
@@ -313,7 +332,7 @@ class _SettingsLicenseSectionState extends State<SettingsLicenseSection> {
                   ),
                   const SizedBox(height: StudioSpacing.sm),
                   Text(
-                    'Docs & Licensing: ${LicenseController.purchaseUrl}',
+                    '${LicenseController.isTestMode ? 'Test Checkout' : 'Docs & Licensing'}: ${LicenseController.purchaseUrl}',
                     style: StudioTypography.telemetry.copyWith(
                       color: palette.textMuted,
                     ),

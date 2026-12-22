@@ -106,6 +106,38 @@ Multi-Campus manual fulfillment also requires `"extraCampuses": 2` (integer
 call a secure webhook/API after payment confirmation. The fulfillment endpoint
 is idempotent by `orderId`.
 
+## Environments & URLs (Test vs Live)
+
+| Environment | Worker name | Checkout URL | Paystack / License mode | D1 database |
+| --- | --- | --- | --- | --- |
+| **Test (dev)** | `zestage-license-checkout-test` | `https://zestage-license-checkout-test.smilezmo101.workers.dev` | `test` (`sk_test_...` + test Ed25519 key) | `zestage-license-orders-test` |
+| **Live (production)** | `zestage-license-checkout` | `https://zestage-license-checkout.smilezmo101.workers.dev` | `live` (`sk_live_...` + production Ed25519 key) | `zestage-license-orders` |
+
+Use the npm scripts in `services/license_checkout` to keep test and live deployments isolated:
+
+```powershell
+# Test worker
+npm run migrate:test
+npm run deploy:test
+npm run secrets:test
+npm run tail:test
+
+# Live worker
+npm run migrate:live
+npm run deploy:live
+npm run secrets:live
+npm run tail:live
+```
+
+### App & Docs switching
+
+- **Flutter app (`lib/core/licensing/license_config.dart`)**:
+  - **Debug/dev builds (`!kReleaseMode`)** automatically open the **test** checkout URL (`https://zestage-license-checkout-test.smilezmo101.workers.dev`) and verify against the **test** Ed25519 public key. Pass `--dart-define=ZESTAGE_LICENSE_ENV=live` in debug mode if you explicitly want to test the live flow.
+  - **Release builds (`kReleaseMode`)** are strictly locked to the **docs license page** (`https://amdartdev.github.io/zestage/license/`) and the **production** Ed25519 public key — test URLs and keys can never leak into a release build.
+- **Docs site (`website/content/license.md`)**:
+  - Links directly to the live worker's `/buy/church`, `/buy/multi_campus`, and `/buy/supporter` endpoints.
+  - Re-run `python website/tool/configure_license_checkout.py` (optionally with `ZESTAGE_LICENSE_CHECKOUT_URL` set) to regenerate the CTA links if the live checkout domain ever changes.
+
 ## Shared fulfillment setup
 
 1. Install and test:

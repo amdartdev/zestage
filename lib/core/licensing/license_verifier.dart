@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
 
+import 'license_config.dart';
 import 'license_models.dart';
 
 /// Pure-Dart, 100% offline Ed25519 license key signer and verifier.
@@ -17,15 +18,22 @@ class LicenseVerifier {
 
   /// Production Ed25519 public key (32 bytes, base64-encoded).
   static const String defaultPublicKeyBase64 =
-      'k2EO4gwwKsqONBNyxEH8K10Gd2LMKc3q7Qjd2XC6pzg=';
+      '7Zz1sWKSvkVm3z9cfZ8exV5kT/dwgZQUDjrJPFids/4=';
 
   final Ed25519 _algorithm;
   final String publicKeyBase64;
 
   LicenseVerifier({
-    this.publicKeyBase64 = defaultPublicKeyBase64,
+    String? publicKeyBase64,
     Ed25519? algorithm,
-  }) : _algorithm = algorithm ?? Ed25519();
+  }) : publicKeyBase64 =
+           publicKeyBase64 ?? LicenseConfig.current.publicKeyBase64,
+       _algorithm = algorithm ?? Ed25519();
+
+  factory LicenseVerifier.production({Ed25519? algorithm}) => LicenseVerifier(
+    publicKeyBase64: defaultPublicKeyBase64,
+    algorithm: algorithm,
+  );
 
   /// Generates a new Ed25519 keypair and returns base64-encoded `(seed, publicKey)`.
   static Future<({String privateSeedBase64, String publicKeyBase64})>

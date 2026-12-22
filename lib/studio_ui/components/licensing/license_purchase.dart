@@ -18,7 +18,7 @@ Future<bool> openLicensePurchase({Future<bool> Function(Uri)? launch}) async {
     // Fall back to copying the link.
   }
   await Clipboard.setData(
-    const ClipboardData(text: LicenseController.purchaseUrl),
+    ClipboardData(text: LicenseController.purchaseUrl),
   );
   return false;
 }

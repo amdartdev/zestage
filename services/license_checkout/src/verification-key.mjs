@@ -1,1 +1,1 @@
-export const productionPublicKeyBase64 = 'k2EO4gwwKsqONBNyxEH8K10Gd2LMKc3q7Qjd2XC6pzg=';
+export const productionPublicKeyBase64 = '7Zz1sWKSvkVm3z9cfZ8exV5kT/dwgZQUDjrJPFids/4=';

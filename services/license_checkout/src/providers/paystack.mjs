@@ -67,6 +67,17 @@ export function priceLabel(tier) {
   return `${base} + ${formatMoney(config.extraCampus.currency, config.extraCampus.amount)} per additional campus`;
 }
 
+export function pricePieces(tier) {
+  const config = offerConfig(tier);
+  if (!config) return null;
+  const base = formatMoney(config.currency, config.amount);
+  if (!config.extraCampus) return { base, note: null };
+  return {
+    base,
+    note: `+ ${formatMoney(config.extraCampus.currency, config.extraCampus.amount)} per additional campus`,
+  };
+}
+
 function sameToken(left, right) {
   if (typeof left !== 'string' || typeof right !== 'string' || left.length !== right.length) {
     return false;
@@ -268,12 +279,16 @@ export function createProvider() {
     webhookPath,
     callbackPath,
     collectsCustomerDetails: true,
+    // The checkout form posts same-origin, then redirects to Paystack. Browsers
+    // enforce form-action on that redirect target too.
+    formActionOrigins: ['https://checkout.paystack.com'],
     checkoutNote: 'One-time payment. Your license is perpetual and never expires.',
     isConfigured: (env) => isConfigured(env),
     assertConfigured: (env) => assertConfigured(env),
     testMode: (env) => modeFor(env) === 'test',
     availableTiers: () => availableTiers(),
     priceLabel: (tier) => priceLabel(tier),
+    pricePieces: (tier) => pricePieces(tier),
     createCheckout: (options) => createCheckout(options),
 
     async parseWebhook(request, env) {
