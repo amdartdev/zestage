@@ -20,7 +20,7 @@ import '../components/library/bible_translations_dialog.dart';
 import 'settings_license.dart';
 import 'settings_shortcuts.dart';
 
-enum _Section {
+enum SettingsSection {
   bibles(
     'Bible Versions',
     Icons.menu_book_outlined,
@@ -52,7 +52,7 @@ enum _Section {
     'View evaluation status, activate an offline license key, and check version info.',
   );
 
-  const _Section(this.label, this.icon, this.description);
+  const SettingsSection(this.label, this.icon, this.description);
   final String label;
   final IconData icon;
   final String description;
@@ -69,6 +69,7 @@ class SettingsWorkspace extends StatefulWidget {
     required this.onFeedback,
     required this.onRecordingChanged,
     this.licenseController,
+    this.initialSection,
   });
 
   final SettingsController settingsController;
@@ -79,6 +80,7 @@ class SettingsWorkspace extends StatefulWidget {
   final ValueChanged<String> onFeedback;
   final ValueChanged<bool> onRecordingChanged;
   final LicenseController? licenseController;
+  final SettingsSection? initialSection;
 
   @override
   State<SettingsWorkspace> createState() => _SettingsWorkspaceState();
@@ -86,8 +88,24 @@ class SettingsWorkspace extends StatefulWidget {
 
 class _SettingsWorkspaceState extends State<SettingsWorkspace> {
   final _compactScroll = ScrollController();
-  _Section _section = _Section.bibles;
+  late SettingsSection _section;
   LicenseController? _ownedLicenseController;
+
+  @override
+  void initState() {
+    super.initState();
+    _section = widget.initialSection ?? SettingsSection.bibles;
+  }
+
+  @override
+  void didUpdateWidget(covariant SettingsWorkspace oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialSection != null &&
+        widget.initialSection != oldWidget.initialSection &&
+        widget.initialSection != _section) {
+      _section = widget.initialSection!;
+    }
+  }
 
   LicenseController get _licenseController =>
       widget.licenseController ?? (_ownedLicenseController ??= LicenseController());
@@ -168,7 +186,7 @@ class _SettingsWorkspaceState extends State<SettingsWorkspace> {
         columns: columns,
         gap: StudioSpacing.xs,
         children: [
-          for (final section in _Section.values)
+          for (final section in SettingsSection.values)
             _SectionButton(
               section: section,
               selected: _section == section,
@@ -203,7 +221,7 @@ class _SettingsWorkspaceState extends State<SettingsWorkspace> {
         ),
       ],
     );
-    if (_section == _Section.bibles) {
+    if (_section == SettingsSection.bibles) {
       return _SettingsSurface(
         child: BibleVersionsManager(
           service: widget.bibleService,
@@ -234,32 +252,32 @@ class _SettingsWorkspaceState extends State<SettingsWorkspace> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (_section != _Section.shortcuts) ...[
+                if (_section != SettingsSection.shortcuts) ...[
                   heading,
                   const SizedBox(height: StudioSpacing.lg),
                 ],
                 switch (_section) {
-                  _Section.displays => _Displays(
+                  SettingsSection.displays => _Displays(
                     settings: settings,
                     displayManager: widget.displayManager,
                   ),
-                  _Section.broadcast => _Broadcast(
+                  SettingsSection.broadcast => _Broadcast(
                     settings: settings,
                     hub: widget.hub,
                     onFeedback: widget.onFeedback,
                   ),
-                  _Section.appearance => _Appearance(settings: settings),
-                  _Section.shortcuts => SettingsShortcuts(
+                  SettingsSection.appearance => _Appearance(settings: settings),
+                  SettingsSection.shortcuts => SettingsShortcuts(
                     heading: heading,
                     controller: widget.shortcutController,
                     onSaved: settings.updateCustomShortcuts,
                     onRecordingChanged: widget.onRecordingChanged,
                   ),
-                  _Section.license => SettingsLicenseSection(
+                  SettingsSection.license => SettingsLicenseSection(
                     controller: _licenseController,
                     onFeedback: widget.onFeedback,
                   ),
-                  _Section.bibles => const SizedBox.shrink(),
+                  SettingsSection.bibles => const SizedBox.shrink(),
                 },
               ],
             ),
@@ -277,7 +295,7 @@ class _SectionButton extends StatelessWidget {
     required this.onPressed,
   });
 
-  final _Section section;
+  final SettingsSection section;
   final bool selected;
   final VoidCallback onPressed;
 

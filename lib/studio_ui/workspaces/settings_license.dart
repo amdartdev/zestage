@@ -233,7 +233,8 @@ class _SettingsLicenseSectionState extends State<SettingsLicenseSection> {
                           ? 'Your ${state.evaluationDays}-day evaluation has ended. '
                                 'All features remain unlocked with zero watermarks.'
                           : 'Day ${state.daysElapsed + 1} of ${state.evaluationDays}-day '
-                                'evaluation. All features remain unlocked forever.',
+                                'evaluation. All features remain unlocked forever—you '
+                                'can purchase and activate a one-time license anytime.',
                       style: Theme.of(context).textTheme.bodyMedium
                           ?.copyWith(color: palette.textSecondary),
                     ),
