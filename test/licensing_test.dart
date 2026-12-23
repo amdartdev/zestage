@@ -10,6 +10,7 @@ import 'package:zestage/core/licensing/license_controller.dart';
 import 'package:zestage/core/licensing/license_models.dart';
 import 'package:zestage/core/licensing/license_verifier.dart';
 import 'package:zestage/core/theme/studio_theme.dart';
+import 'package:zestage/domain/models/projection_slide.dart';
 import 'package:zestage/studio_ui/components/licensing/evaluation_reminder_dialog.dart';
 import 'package:zestage/studio_ui/components/licensing/license_purchase.dart';
 import 'package:zestage/studio_ui/components/navigation/studio_workspace_rail.dart';
@@ -468,7 +469,15 @@ void main() {
           clock: () => now,
           initialFirstRunAt: DateTime.utc(2026, 1, 1),
         );
-        final hub = BroadcastHub();
+        final hub = BroadcastHub(
+          initialSlide: const ProjectionSlide(
+            id: 'eval_test_slide',
+            category: SlideCategory.custom,
+            header: 'Welcome',
+            body: 'Sunday Service',
+            footer: '',
+          ),
+        );
         addTearDown(() {
           controller.dispose();
           hub.dispose();
