@@ -1,0 +1,24 @@
+{
+  "name": "zestage-license-checkout",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "dev": "wrangler dev",
+    "deploy:test": "wrangler deploy",
+    "deploy:live": "wrangler deploy --env production",
+    "migrate:test": "wrangler d1 migrations apply zestage-license-orders-test --remote",
+    "migrate:live": "wrangler d1 migrations apply zestage-license-orders --env production --remote",
+    "secrets:test": "wrangler secret list",
+    "secrets:live": "wrangler secret list --env production",
+    "tail:test": "wrangler tail",
+    "tail:live": "wrangler tail --env production"
+  },
+  "dependencies": {
+    "stripe": "23.4.0"
+  },
+  "devDependencies": {
+    "wrangler": "4.176.0"
+  }
+}

@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
@@ -31,6 +31,10 @@ class LicensePayload {
   final LicenseTier tier;
   final DateTime issuedAt;
 
+  /// Number of additional campuses for multi-campus licenses.
+  /// `null` means a single-site license.
+  final int? extraCampuses;
+
   const LicensePayload({
     this.version = 1,
     required this.licenseId,
@@ -38,7 +42,11 @@ class LicensePayload {
     required this.email,
     required this.tier,
     required this.issuedAt,
+    this.extraCampuses,
   });
+
+  /// Total campuses covered (1 base campus plus any additional campuses).
+  int get campusesCovered => 1 + (extraCampuses ?? 0);
 
   Map<String, dynamic> toJson() => {
     'v': version,
@@ -47,6 +55,7 @@ class LicensePayload {
     'email': email,
     'tier': tier.id,
     'issuedAt': issuedAt.toUtc().toIso8601String(),
+    if (extraCampuses != null) 'extraCampuses': extraCampuses,
   };
 
   /// Deterministic UTF-8 JSON encoding used for Ed25519 signing and verification.
@@ -59,6 +68,7 @@ class LicensePayload {
     final email = json['email'];
     final tier = json['tier'];
     final issuedAtRaw = json['issuedAt'];
+    final extraCampusesRaw = json['extraCampuses'];
 
     if (version is! int || version < 1) return null;
     if (licenseId is! String || licenseId.trim().isEmpty) return null;
@@ -68,6 +78,16 @@ class LicensePayload {
     final issuedAt = DateTime.tryParse(issuedAtRaw)?.toUtc();
     if (issuedAt == null) return null;
 
+    int? extraCampuses;
+    if (extraCampusesRaw != null) {
+      if (extraCampusesRaw is! int ||
+          extraCampusesRaw < 1 ||
+          extraCampusesRaw > 50) {
+        return null;
+      }
+      extraCampuses = extraCampusesRaw;
+    }
+
     return LicensePayload(
       version: version,
       licenseId: licenseId.trim(),
@@ -75,6 +95,7 @@ class LicensePayload {
       email: email.trim(),
       tier: LicenseTier.fromId(tier is String ? tier : null),
       issuedAt: issuedAt,
+      extraCampuses: extraCampuses,
     );
   }
 }

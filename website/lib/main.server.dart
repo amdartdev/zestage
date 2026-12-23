@@ -60,6 +60,7 @@ void main() {
                     text: 'Installation & Portable Mode',
                     href: '/getting-started/installation',
                   ),
+                  SidebarLink(text: 'Buy a Zestage License', href: '/license'),
                 ],
               ),
               SidebarGroup(

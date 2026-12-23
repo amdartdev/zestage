@@ -38,6 +38,11 @@ jobs:
         working-directory: website
         run: dart pub get
 
+      - name: Configure license checkout links
+        env:
+          ZESTAGE_LICENSE_CHECKOUT_URL: ${{ vars.ZESTAGE_LICENSE_CHECKOUT_URL }}
+        run: python3 website/tool/configure_license_checkout.py
+
       - name: Build static Jaspr docs site
         working-directory: website
         run: dart pub global run jaspr_cli:jaspr build

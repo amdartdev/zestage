@@ -1,18 +1,82 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zestage/core/licensing/license_config.dart';
 import 'package:zestage/core/licensing/license_controller.dart';
 import 'package:zestage/core/licensing/license_models.dart';
 import 'package:zestage/core/licensing/license_verifier.dart';
 import 'package:zestage/core/theme/studio_theme.dart';
 import 'package:zestage/studio_ui/components/licensing/evaluation_reminder_dialog.dart';
+import 'package:zestage/studio_ui/components/licensing/license_purchase.dart';
 import 'package:zestage/studio_ui/workspaces/settings_license.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  group('LicenseConfig (Dev/Test vs Release/Live isolation)', () {
+    test('release mode is locked to live docs URL and production public key', () {
+      final config = LicenseConfig.resolve(
+        isReleaseMode: true,
+        envOverride: 'test',
+        testCheckoutUrlOverride: 'https://evil.example',
+        testPublicKeyOverride: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+      );
+      expect(config.environment, LicenseEnvironment.live);
+      expect(config.isLiveMode, isTrue);
+      expect(config.isTestMode, isFalse);
+      expect(config.purchaseUrl, LicenseConfig.liveDocsLicenseUrl);
+      expect(config.publicKeyBase64, LicenseVerifier.defaultPublicKeyBase64);
+    });
+
+    test('dev mode defaults to test checkout URL and test public key', () {
+      final config = LicenseConfig.resolve(isReleaseMode: false);
+      expect(config.environment, LicenseEnvironment.test);
+      expect(config.isTestMode, isTrue);
+      expect(config.purchaseUrl, LicenseConfig.defaultTestCheckoutUrl);
+      expect(config.publicKeyBase64, LicenseConfig.defaultTestPublicKeyBase64);
+    });
+
+    test('dev mode supports explicit live override and custom test overrides', () {
+      final liveInDev = LicenseConfig.resolve(
+        isReleaseMode: false,
+        envOverride: 'live',
+      );
+      expect(liveInDev.isLiveMode, isTrue);
+      expect(liveInDev.purchaseUrl, LicenseConfig.liveDocsLicenseUrl);
+      expect(liveInDev.publicKeyBase64, LicenseVerifier.defaultPublicKeyBase64);
+
+      final customTest = LicenseConfig.resolve(
+        isReleaseMode: false,
+        testCheckoutUrlOverride: 'https://custom-test.example',
+        testPublicKeyOverride: 'custom-test-key',
+      );
+      expect(customTest.isTestMode, isTrue);
+      expect(customTest.purchaseUrl, 'https://custom-test.example');
+      expect(customTest.publicKeyBase64, 'custom-test-key');
+    });
+  });
+
   group('LicenseVerifier (Offline Ed25519)', () {
+    test('verifies an interoperable checkout service license key', () async {
+      final fixture = jsonDecode(
+        File('services/license_checkout/test/fixtures/interop.json')
+            .readAsStringSync(),
+      ) as Map<String, dynamic>;
+      final key = fixture['key'] as String;
+      final verifier = LicenseVerifier(
+        publicKeyBase64: fixture['publicKey'] as String,
+      );
+      final result = await verifier.verifyKey(key);
+      expect(result.success, isTrue);
+      expect(result.payload!.licenseId, 'ZST-STRIPE-INTEROP');
+      expect(result.payload!.licensee, 'Grace Church');
+      expect(result.payload!.tier, LicenseTier.church);
+      expect((await LicenseVerifier().verifyKey(key)).success, isFalse);
+    });
+
     test('signs and verifies a valid license payload offline', () async {
       final pair = await LicenseVerifier.generateKeyPair();
       final payload = LicensePayload(
@@ -90,73 +154,119 @@ void main() {
       }
     });
 
-    test(
-      'tracks 40-day evaluation window, persists activation, and clears cleanly',
-      () async {
-        final pair = await LicenseVerifier.generateKeyPair();
-        final verifier = LicenseVerifier(publicKeyBase64: pair.publicKeyBase64);
-        var now = DateTime.utc(2026, 1, 1);
+    test('tracks 40-day evaluation window, persists activation, and clears cleanly', () async {
+      final pair = await LicenseVerifier.generateKeyPair();
+      final verifier = LicenseVerifier(publicKeyBase64: pair.publicKeyBase64);
+      var now = DateTime.utc(2026, 1, 1);
 
-        final controller = LicenseController(
-          verifier: verifier,
-          clock: () => now,
-        );
-        await controller.initialize(customDirectory: tempDir);
+      final controller = LicenseController(
+        verifier: verifier,
+        clock: () => now,
+      );
+      await controller.initialize(customDirectory: tempDir);
 
-        expect(controller.state.status, EvaluationStatus.evaluating);
-        expect(controller.state.daysRemaining, 40);
-        expect(controller.state.shouldPromptOnStartup, isFalse);
+      expect(controller.state.status, EvaluationStatus.evaluating);
+      expect(controller.state.daysRemaining, 40);
+      expect(controller.state.shouldPromptOnStartup, isFalse);
 
-        // Advance 45 days on a fresh startup -> evaluationEnded, prompts once
-        now = DateTime.utc(2026, 2, 15);
-        final expiredController = LicenseController(
-          verifier: verifier,
-          clock: () => now,
-        );
-        await expiredController.initialize(customDirectory: tempDir);
+      // Advance 45 days on a fresh startup -> evaluationEnded, prompts once
+      now = DateTime.utc(2026, 2, 15);
+      final expiredController = LicenseController(
+        verifier: verifier,
+        clock: () => now,
+      );
+      await expiredController.initialize(customDirectory: tempDir);
 
-        expect(expiredController.state.status, EvaluationStatus.evaluationEnded);
-        expect(expiredController.state.daysRemaining, 0);
-        expect(expiredController.state.shouldPromptOnStartup, isTrue);
+      expect(expiredController.state.status, EvaluationStatus.evaluationEnded);
+      expect(expiredController.state.daysRemaining, 0);
+      expect(expiredController.state.shouldPromptOnStartup, isTrue);
 
-        // Activate a valid offline key
-        final key = await LicenseVerifier.signPayload(
-          payload: LicensePayload(
-            licenseId: 'ZST-CHURCH-1',
-            licensee: 'Calvary Sanctuary',
-            email: 'admin@calvary.org',
-            tier: LicenseTier.church,
-            issuedAt: now,
-          ),
-          privateSeedBase64: pair.privateSeedBase64,
-        );
-        final res = await expiredController.activateKey(key);
-        expect(res.success, isTrue);
-        expect(expiredController.isLicensed, isTrue);
-        expect(expiredController.state.shouldPromptOnStartup, isFalse);
+      // Activate a valid offline key
+      final key = await LicenseVerifier.signPayload(
+        payload: LicensePayload(
+          licenseId: 'ZST-CHURCH-1',
+          licensee: 'Calvary Sanctuary',
+          email: 'admin@calvary.org',
+          tier: LicenseTier.church,
+          issuedAt: now,
+        ),
+        privateSeedBase64: pair.privateSeedBase64,
+      );
+      final res = await expiredController.activateKey(key);
+      expect(res.success, isTrue);
+      expect(expiredController.isLicensed, isTrue);
+      expect(expiredController.state.shouldPromptOnStartup, isFalse);
 
-        // Reload from disk on a brand-new controller -> stays licensed offline
-        final reloaded = LicenseController(
-          verifier: verifier,
-          clock: () => now,
-        );
-        await reloaded.initialize(customDirectory: tempDir);
-        expect(reloaded.isLicensed, isTrue);
-        expect(reloaded.state.payload?.licensee, 'Calvary Sanctuary');
+      // Reload from disk on a brand-new controller -> stays licensed offline
+      final reloaded = LicenseController(verifier: verifier, clock: () => now);
+      await reloaded.initialize(customDirectory: tempDir);
+      expect(reloaded.isLicensed, isTrue);
+      expect(reloaded.state.payload?.licensee, 'Calvary Sanctuary');
 
-        // Clear license -> returns to evaluationEnded
-        await reloaded.clearLicense();
-        expect(reloaded.isLicensed, isFalse);
-        expect(reloaded.state.status, EvaluationStatus.evaluationEnded);
+      // Clear license -> returns to evaluationEnded
+      await reloaded.clearLicense();
+      expect(reloaded.isLicensed, isFalse);
+      expect(reloaded.state.status, EvaluationStatus.evaluationEnded);
 
-        controller.dispose();
-        expiredController.dispose();
-        reloaded.dispose();
-      },
-    );
+      controller.dispose();
+      expiredController.dispose();
+      reloaded.dispose();
+    });
+
+    test('multi-campus keys carry the extra campus count', () async {
+      final pair = await LicenseVerifier.generateKeyPair();
+      final verifier = LicenseVerifier(
+        publicKeyBase64: pair.publicKeyBase64,
+      );
+      final key = await LicenseVerifier.signPayload(
+        payload: LicensePayload(
+          licenseId: 'ZST-CAMPUS-3',
+          licensee: 'Grace Church',
+          email: 'media@grace.org',
+          tier: LicenseTier.multiCampus,
+          issuedAt: DateTime.utc(2026, 5, 1),
+          extraCampuses: 2,
+        ),
+        privateSeedBase64: pair.privateSeedBase64,
+      );
+      final result = await verifier.verifyKey(key);
+      expect(result.success, isTrue);
+      expect(result.payload?.extraCampuses, 2);
+      expect(result.payload?.campusesCovered, 3);
+    });
   });
 
   group('Licensing UI Widgets', () {
+    testWidgets('opens the checkout and copies the link if launching fails', (
+      tester,
+    ) async {
+      final copied = <String>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied.add((call.arguments as Map)['text'] as String);
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      Uri? launched;
+      expect(
+        await openLicensePurchase(
+          launch: (uri) async {
+            launched = uri;
+            return true;
+          },
+        ),
+        isTrue,
+      );
+      expect(launched.toString(), LicenseController.purchaseUrl);
+      expect(copied, isEmpty);
+      expect(await openLicensePurchase(launch: (_) async => false), isFalse);
+      expect(copied, [LicenseController.purchaseUrl]);
+    });
+
     testWidgets(
       'EvaluationReminderDialog allows instant dismissal and inline key activation',
       (tester) async {

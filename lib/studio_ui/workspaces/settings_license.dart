@@ -11,6 +11,7 @@ import '../../core/theme/studio_theme.dart';
 import '../components/common/studio_button.dart';
 import '../components/common/studio_primitives.dart';
 import '../components/common/studio_status_badge.dart';
+import '../components/licensing/license_purchase.dart';
 
 /// Settings → License & About section implementing Zestage's WinRAR-style
 /// offline evaluation and Ed25519 license activation flow.
@@ -104,9 +105,8 @@ class _SettingsLicenseSectionState extends State<SettingsLicenseSection> {
         child: Text(
           'Zestage will return to evaluation mode on this machine. '
           'You can re-enter your license key anytime.',
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: context.studioPalette.textSecondary,
-          ),
+          style: Theme.of(context).textTheme.bodyMedium
+              ?.copyWith(color: context.studioPalette.textSecondary),
         ),
       ),
     );
@@ -118,10 +118,20 @@ class _SettingsLicenseSectionState extends State<SettingsLicenseSection> {
 
   Future<void> _copyPurchaseLink() async {
     await Clipboard.setData(
-      const ClipboardData(text: LicenseController.purchaseUrl),
+      ClipboardData(text: LicenseController.purchaseUrl),
     );
     if (!mounted) return;
-    widget.onFeedback('Copied license page URL');
+    widget.onFeedback(
+      LicenseController.isTestMode
+          ? 'Copied test checkout URL'
+          : 'Copied license page URL',
+    );
+  }
+
+  Future<void> _openPurchase() async {
+    final opened = await openLicensePurchase();
+    if (!mounted || opened) return;
+    widget.onFeedback('Copied license checkout URL to clipboard');
   }
 
   @override
@@ -159,7 +169,19 @@ class _SettingsLicenseSectionState extends State<SettingsLicenseSection> {
                 children: [
                   StudioSectionHeader(
                     title: 'License Status',
-                    trailing: badge,
+                    trailing: Wrap(
+                      spacing: StudioSpacing.xs,
+                      runSpacing: StudioSpacing.xs,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (LicenseController.isTestMode)
+                          const StudioStatusBadge(
+                            label: 'TEST CHECKOUT',
+                            status: StudioBadgeStatus.accent,
+                          ),
+                        badge,
+                      ],
+                    ),
                   ),
                   const SizedBox(height: StudioSpacing.md),
                   if (state.isLicensed && payload != null) ...[
@@ -174,9 +196,8 @@ class _SettingsLicenseSectionState extends State<SettingsLicenseSection> {
                       children: [
                         Text(
                           'Tier: ${payload.tier.displayName}',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: palette.textSecondary,
-                          ),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: palette.textSecondary),
                         ),
                         Text(
                           'ID: ${payload.licenseId}',
@@ -184,6 +205,12 @@ class _SettingsLicenseSectionState extends State<SettingsLicenseSection> {
                             color: palette.textMuted,
                           ),
                         ),
+                        if (payload.extraCampuses != null)
+                          Text(
+                            'Campuses: ${payload.campusesCovered}',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: palette.textSecondary),
+                          ),
                         if (payload.email.isNotEmpty)
                           Text(
                             payload.email,
@@ -204,12 +231,11 @@ class _SettingsLicenseSectionState extends State<SettingsLicenseSection> {
                     Text(
                       state.status == EvaluationStatus.evaluationEnded
                           ? 'Your ${state.evaluationDays}-day evaluation has ended. '
-                              'All features remain unlocked with zero watermarks.'
+                                'All features remain unlocked with zero watermarks.'
                           : 'Day ${state.daysElapsed + 1} of ${state.evaluationDays}-day '
-                              'evaluation. All features remain unlocked forever.',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: palette.textSecondary,
-                      ),
+                                'evaluation. All features remain unlocked forever.',
+                      style: Theme.of(context).textTheme.bodyMedium
+                          ?.copyWith(color: palette.textSecondary),
                     ),
                     const SizedBox(height: StudioSpacing.sm),
                     ClipRRect(
@@ -240,9 +266,8 @@ class _SettingsLicenseSectionState extends State<SettingsLicenseSection> {
                       const SizedBox(height: StudioSpacing.xs),
                       Text(
                         _error!,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: palette.emergencyRed,
-                        ),
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: palette.emergencyRed),
                       ),
                     ],
                     const SizedBox(height: StudioSpacing.sm),
@@ -251,7 +276,9 @@ class _SettingsLicenseSectionState extends State<SettingsLicenseSection> {
                       runSpacing: StudioSpacing.xs,
                       children: [
                         StudioButton(
-                          label: _activating ? 'Verifying…' : 'Activate License',
+                          label: _activating
+                              ? 'Verifying…'
+                              : 'Activate License',
                           icon: Icons.verified_outlined,
                           variant: StudioButtonVariant.primary,
                           onPressed: _activating ? null : _activateFromText,
@@ -261,6 +288,12 @@ class _SettingsLicenseSectionState extends State<SettingsLicenseSection> {
                           icon: Icons.file_open_outlined,
                           variant: StudioButtonVariant.secondary,
                           onPressed: _activating ? null : _loadLicenseFile,
+                        ),
+                        StudioButton(
+                          label: 'Buy License',
+                          icon: Icons.open_in_new,
+                          variant: StudioButtonVariant.secondary,
+                          onPressed: _openPurchase,
                         ),
                         StudioButton(
                           label: 'Copy License Link',
@@ -294,13 +327,12 @@ class _SettingsLicenseSectionState extends State<SettingsLicenseSection> {
                     'watermarks, and zero feature lockouts. Purchasing a '
                     'one-time license supports ongoing development and removes '
                     'the startup reminder.',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: palette.textSecondary,
-                    ),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: palette.textSecondary),
                   ),
                   const SizedBox(height: StudioSpacing.sm),
                   Text(
-                    'Docs & Licensing: ${LicenseController.purchaseUrl}',
+                    '${LicenseController.isTestMode ? 'Test Checkout' : 'Docs & Licensing'}: ${LicenseController.purchaseUrl}',
                     style: StudioTypography.telemetry.copyWith(
                       color: palette.textMuted,
                     ),
