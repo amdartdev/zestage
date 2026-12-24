@@ -4,13 +4,16 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zestage/broadcast/broadcast_hub.dart';
 import 'package:zestage/core/licensing/license_config.dart';
 import 'package:zestage/core/licensing/license_controller.dart';
 import 'package:zestage/core/licensing/license_models.dart';
 import 'package:zestage/core/licensing/license_verifier.dart';
 import 'package:zestage/core/theme/studio_theme.dart';
+import 'package:zestage/domain/models/projection_slide.dart';
 import 'package:zestage/studio_ui/components/licensing/evaluation_reminder_dialog.dart';
 import 'package:zestage/studio_ui/components/licensing/license_purchase.dart';
+import 'package:zestage/studio_ui/components/navigation/studio_workspace_rail.dart';
 import 'package:zestage/studio_ui/workspaces/settings_license.dart';
 
 void main() {
@@ -396,6 +399,150 @@ void main() {
 
         expect(controller.isLicensed, isFalse);
         expect(find.text('EVALUATION · 31 DAYS LEFT'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'EvaluationReminderDialog supports purchasing and opening settings during 40-day evaluation',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1280, 860));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final pair = await LicenseVerifier.generateKeyPair();
+        final verifier = LicenseVerifier(publicKeyBase64: pair.publicKeyBase64);
+        final now = DateTime.utc(2026, 1, 11);
+        final controller = LicenseController(
+          verifier: verifier,
+          clock: () => now,
+          initialFirstRunAt: DateTime.utc(2026, 1, 1),
+        );
+        addTearDown(controller.dispose);
+        var openedSettings = false;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: StudioTheme.darkTheme,
+            home: Scaffold(
+              body: Builder(
+                builder: (ctx) => ElevatedButton(
+                  onPressed: () => EvaluationReminderDialog.show(
+                    context: ctx,
+                    licenseController: controller,
+                    onOpenLicenseSettings: () => openedSettings = true,
+                  ),
+                  child: const Text('Open Support'),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Open Support'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('EVALUATION · 30 DAYS LEFT'), findsOneWidget);
+        expect(
+          find.text('Support Zestage anytime during your evaluation.'),
+          findsOneWidget,
+        );
+        expect(find.text('Buy License'), findsOneWidget);
+        expect(find.text('Close'), findsOneWidget);
+
+        await tester.tap(find.text('License Settings'));
+        await tester.pumpAndSettle();
+        expect(openedSettings, isTrue);
+        expect(find.text('Support Zestage'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'StudioWorkspaceRail and StatusTelemetryBar show Buy License during evaluation and hide once licensed',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1280, 860));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final pair = await LicenseVerifier.generateKeyPair();
+        final verifier = LicenseVerifier(publicKeyBase64: pair.publicKeyBase64);
+        final now = DateTime.utc(2026, 1, 11);
+        final controller = LicenseController(
+          verifier: verifier,
+          clock: () => now,
+          initialFirstRunAt: DateTime.utc(2026, 1, 1),
+        );
+        final hub = BroadcastHub(
+          initialSlide: const ProjectionSlide(
+            id: 'eval_test_slide',
+            category: SlideCategory.custom,
+            header: 'Welcome',
+            body: 'Sunday Service',
+            footer: '',
+          ),
+        );
+        addTearDown(() {
+          controller.dispose();
+          hub.dispose();
+        });
+        var dialogOpens = 0;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: StudioTheme.darkTheme,
+            home: Scaffold(
+              body: Column(
+                children: [
+                  Expanded(
+                    child: Row(
+                      children: [
+                        StudioWorkspaceRail(
+                          value: StudioWorkspace.live,
+                          collapsed: false,
+                          compact: false,
+                          onSelect: (_) {},
+                          onToggle: () {},
+                          licenseController: controller,
+                          onOpenLicenseDialog: () => dialogOpens++,
+                        ),
+                      ],
+                    ),
+                  ),
+                  StatusTelemetryBar(
+                    hub: hub,
+                    projectorActive: false,
+                    clock: () => now,
+                    licenseController: controller,
+                    onOpenLicenseDialog: () => dialogOpens++,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(find.byKey(const ValueKey('rail-buy-license')), findsOneWidget);
+        expect(find.byKey(const ValueKey('status-buy-license')), findsOneWidget);
+        expect(find.text('Eval · 30d left · Buy License'), findsOneWidget);
+
+        await tester.tap(find.byKey(const ValueKey('rail-buy-license')));
+        await tester.tap(find.byKey(const ValueKey('status-buy-license')));
+        expect(dialogOpens, 2);
+
+        final key = await LicenseVerifier.signPayload(
+          payload: LicensePayload(
+            licenseId: 'ZST-EVAL-BUY-1',
+            licensee: 'Grace Church',
+            email: 'media@grace.org',
+            tier: LicenseTier.church,
+            issuedAt: now,
+          ),
+          privateSeedBase64: pair.privateSeedBase64,
+        );
+        final activation = await controller.activateKey(key);
+        expect(activation.success, isTrue);
+        await tester.pump();
+
+        expect(find.byKey(const ValueKey('rail-buy-license')), findsNothing);
+        expect(find.byKey(const ValueKey('status-buy-license')), findsNothing);
       },
     );
   });

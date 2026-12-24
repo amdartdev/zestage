@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/config/app_branding.dart';
 import '../../../core/licensing/license_controller.dart';
+import '../../../core/licensing/license_models.dart';
 import '../../../core/theme/studio_theme.dart';
 import '../common/studio_button.dart';
 import '../common/studio_primitives.dart';
@@ -91,21 +92,41 @@ class _EvaluationReminderDialogState extends State<EvaluationReminderDialog> {
   Widget build(BuildContext context) {
     final palette = context.studioPalette;
     final state = widget.licenseController.state;
+    final isEvaluationEnded = state.status == EvaluationStatus.evaluationEnded;
+    final statusBadge = isEvaluationEnded
+        ? StudioStatusBadge(
+            label: 'DAY ${state.daysElapsed} · EVALUATION',
+            status: StudioBadgeStatus.accent,
+          )
+        : StudioStatusBadge(
+            label: 'EVALUATION · ${state.daysRemaining} DAYS LEFT',
+            status: StudioBadgeStatus.telemetry,
+          );
 
     return StudioDialogFrame(
       title: 'Support ${AppBranding.displayName}',
-      maxWidth: 520,
-      maxHeight: _showKeyInput ? 460 : 340,
+      maxWidth: 540,
+      maxHeight: _showKeyInput ? 470 : 350,
       footer: Wrap(
         spacing: StudioSpacing.sm,
         runSpacing: StudioSpacing.xs,
         alignment: WrapAlignment.end,
         children: [
           StudioButton(
-            label: 'Continue Evaluating',
+            label: isEvaluationEnded ? 'Continue Evaluating' : 'Close',
             variant: StudioButtonVariant.secondary,
             onPressed: () => Navigator.of(context).pop(),
           ),
+          if (widget.onOpenLicenseSettings != null)
+            StudioButton(
+              label: 'License Settings',
+              icon: Icons.settings_outlined,
+              variant: StudioButtonVariant.secondary,
+              onPressed: () {
+                Navigator.of(context).pop();
+                widget.onOpenLicenseSettings!();
+              },
+            ),
           if (!_showKeyInput)
             StudioButton(
               label: 'Enter License Key',
@@ -134,10 +155,12 @@ class _EvaluationReminderDialogState extends State<EvaluationReminderDialog> {
               runSpacing: StudioSpacing.xs,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                StudioStatusBadge(
-                  label: 'DAY ${state.daysElapsed} · EVALUATION',
-                  status: StudioBadgeStatus.accent,
-                ),
+                statusBadge,
+                if (LicenseController.isTestMode)
+                  const StudioStatusBadge(
+                    label: 'TEST CHECKOUT',
+                    status: StudioBadgeStatus.accent,
+                  ),
                 Text(
                   'v${AppBranding.version}',
                   style: StudioTypography.telemetry.copyWith(
@@ -148,17 +171,25 @@ class _EvaluationReminderDialogState extends State<EvaluationReminderDialog> {
             ),
             const SizedBox(height: StudioSpacing.md),
             Text(
-              'Your ${state.evaluationDays}-day evaluation period has ended.',
+              isEvaluationEnded
+                  ? 'Your ${state.evaluationDays}-day evaluation period has ended.'
+                  : 'Support ${AppBranding.displayName} anytime during your evaluation.',
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: StudioSpacing.xs),
             Text(
-              '${AppBranding.displayName} remains 100% functional with zero '
-              'watermarks or feature limits—your Sunday service will never be '
-              'interrupted. If your church or ministry uses '
-              '${AppBranding.displayName} regularly, please consider purchasing '
-              'a one-time license to remove this reminder and support ongoing '
-              'development.',
+              isEvaluationEnded
+                  ? '${AppBranding.displayName} remains 100% functional with zero '
+                        'watermarks or feature limits—your Sunday service will never be '
+                        'interrupted. If your church or ministry uses '
+                        '${AppBranding.displayName} regularly, please consider purchasing '
+                        'a one-time license to remove this reminder and support ongoing '
+                        'development.'
+                  : 'You are on day ${state.daysElapsed + 1} of your '
+                        '${state.evaluationDays}-day evaluation. All features remain '
+                        'unlocked with zero watermarks. You can purchase a one-time '
+                        'perpetual license now to support development and activate '
+                        'offline whenever you are ready.',
               style: Theme.of(context).textTheme.bodyMedium
                   ?.copyWith(color: palette.textSecondary),
             ),

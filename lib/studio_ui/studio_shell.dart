@@ -50,6 +50,7 @@ import 'components/library/scripture_passage.dart';
 import 'components/library/song_editor_dialog.dart';
 import 'components/library/songbook_catalog_dialog.dart';
 import 'components/licensing/evaluation_reminder_dialog.dart';
+import 'components/licensing/license_purchase.dart';
 import 'components/media/media_manager_view.dart';
 import 'components/sequence/cue_document_adapter.dart';
 import 'components/sequence/empty_workspace_state.dart';
@@ -93,6 +94,7 @@ class StudioShell extends StatefulWidget {
 class _StudioShellState extends State<StudioShell> {
   // Navigation & View state
   StudioWorkspace _workspace = StudioWorkspace.live;
+  SettingsSection _settingsSection = SettingsSection.bibles;
   bool _railCollapsed = false;
   bool _overlayLayout = false;
   bool _quickJumpOpen = false;
@@ -177,11 +179,25 @@ class _StudioShellState extends State<StudioShell> {
     if (controller == null || !controller.state.shouldPromptOnStartup) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !controller.state.shouldPromptOnStartup) return;
-      EvaluationReminderDialog.show(
-        context: context,
-        licenseController: controller,
-      );
+      _openLicenseDialog();
     });
+  }
+
+  void _openLicenseDialog() {
+    final controller = widget.licenseController;
+    if (controller == null) return;
+    EvaluationReminderDialog.show(
+      context: context,
+      licenseController: controller,
+      onOpenLicenseSettings: () =>
+          _openSettingsSection(SettingsSection.license),
+    );
+  }
+
+  Future<void> _openLicensePurchaseDirect() async {
+    final opened = await openLicensePurchase();
+    if (!mounted || opened) return;
+    _toast('Copied license checkout URL to clipboard');
   }
 
   @override
@@ -699,6 +715,11 @@ class _StudioShellState extends State<StudioShell> {
   }
 
   void _openSettings() => _openWorkspace(StudioWorkspace.settings);
+
+  void _openSettingsSection(SettingsSection section) {
+    setState(() => _settingsSection = section);
+    _openWorkspace(StudioWorkspace.settings);
+  }
 
   void _openOutputLayoutDesigner() => _openWorkspace(StudioWorkspace.layouts);
 
@@ -1531,6 +1552,18 @@ class _StudioShellState extends State<StudioShell> {
         _openShortcutCheatsheet,
         shortcutHint: 'F1 / ?',
       ),
+      if (widget.licenseController != null &&
+          !widget.licenseController!.isLicensed)
+        StudioCommand(
+          'Buy Zestage License',
+          'License',
+          _openLicensePurchaseDirect,
+        ),
+      StudioCommand(
+        'License & About Settings',
+        'Settings',
+        () => _openSettingsSection(SettingsSection.license),
+      ),
       StudioCommand(
         'Rename Service Plan',
         'Service Plans',
@@ -1750,6 +1783,9 @@ class _StudioShellState extends State<StudioShell> {
                                         collapsed: _railCollapsed,
                                         onSelect: _openWorkspace,
                                         onToggle: _toggleRail,
+                                        licenseController:
+                                            widget.licenseController,
+                                        onOpenLicenseDialog: _openLicenseDialog,
                                       ),
                                       const SizedBox(
                                         width: StudioSpacing.bayGap,
@@ -1765,6 +1801,8 @@ class _StudioShellState extends State<StudioShell> {
                                 hub: widget.hub,
                                 projectorActive:
                                     _displayManager.isProjectorLive,
+                                licenseController: widget.licenseController,
+                                onOpenLicenseDialog: _openLicenseDialog,
                               ),
                             ],
                           ),
@@ -1867,6 +1905,7 @@ class _StudioShellState extends State<StudioShell> {
           onFeedback: _toast,
           bibleService: _bibleService,
           licenseController: widget.licenseController,
+          initialSection: _settingsSection,
           onRecordingChanged: (recording) =>
               _recordingSettingsShortcut = recording,
         ),

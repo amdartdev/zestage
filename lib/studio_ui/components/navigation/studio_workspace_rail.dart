@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../broadcast/broadcast_hub.dart';
+import '../../../core/licensing/license_controller.dart';
+import '../../../core/licensing/license_models.dart';
 import '../../../core/theme/studio_theme.dart';
 import '../../../domain/models/projection_slide.dart';
 import '../common/studio_button.dart';
@@ -29,6 +31,8 @@ class StudioWorkspaceRail extends StatelessWidget {
     required this.compact,
     required this.onSelect,
     required this.onToggle,
+    this.licenseController,
+    this.onOpenLicenseDialog,
   });
 
   final StudioWorkspace value;
@@ -36,6 +40,8 @@ class StudioWorkspaceRail extends StatelessWidget {
   final bool compact;
   final ValueChanged<StudioWorkspace> onSelect;
   final VoidCallback onToggle;
+  final LicenseController? licenseController;
+  final VoidCallback? onOpenLicenseDialog;
 
   @override
   Widget build(BuildContext context) {
@@ -89,6 +95,35 @@ class StudioWorkspaceRail extends StatelessWidget {
               ),
             ),
             section('System'),
+            if (licenseController != null && onOpenLicenseDialog != null)
+              ListenableBuilder(
+                listenable: licenseController!,
+                builder: (context, _) {
+                  if (licenseController!.isLicensed) {
+                    return const SizedBox.shrink();
+                  }
+                  final state = licenseController!.state;
+                  final tooltip =
+                      state.status == EvaluationStatus.evaluationEnded
+                      ? 'Buy License (evaluation ended)'
+                      : 'Buy License (${state.daysRemaining} days left in evaluation)';
+                  return Container(
+                    height: 38,
+                    margin: const EdgeInsets.only(bottom: StudioSpacing.sm),
+                    child: StudioButton(
+                      key: const ValueKey('rail-buy-license'),
+                      label: collapsed ? null : 'Buy License',
+                      icon: Icons.verified_user_outlined,
+                      tooltip: tooltip,
+                      leading: !collapsed,
+                      alignment: Alignment.centerLeft,
+                      dense: true,
+                      variant: StudioButtonVariant.ghost,
+                      onPressed: onOpenLicenseDialog,
+                    ),
+                  );
+                },
+              ),
             destination(StudioWorkspace.settings),
             const Divider(),
             StudioButton(
@@ -149,11 +184,15 @@ class StatusTelemetryBar extends StatelessWidget {
     required this.hub,
     required this.projectorActive,
     this.clock,
+    this.licenseController,
+    this.onOpenLicenseDialog,
   });
 
   final BroadcastHub hub;
   final bool projectorActive;
   final DateTime Function()? clock;
+  final LicenseController? licenseController;
+  final VoidCallback? onOpenLicenseDialog;
 
   @override
   Widget build(BuildContext context) {
@@ -200,6 +239,45 @@ class StatusTelemetryBar extends StatelessWidget {
             const Padding(
               padding: EdgeInsets.only(right: StudioSpacing.md),
               child: Text('Eco preview'),
+            ),
+          if (licenseController != null && onOpenLicenseDialog != null)
+            ListenableBuilder(
+              listenable: licenseController!,
+              builder: (context, _) {
+                if (licenseController!.isLicensed) {
+                  return const SizedBox.shrink();
+                }
+                final state = licenseController!.state;
+                final ended = state.status == EvaluationStatus.evaluationEnded;
+                final text = ended
+                    ? 'Evaluation ended · Buy License'
+                    : 'Eval · ${state.daysRemaining}d left · Buy License';
+                final tint = ended ? palette.accent : palette.textSecondary;
+                return Padding(
+                  padding: const EdgeInsets.only(right: StudioSpacing.md),
+                  child: Tooltip(
+                    message: 'Purchase or activate a Zestage license',
+                    child: InkWell(
+                      key: const ValueKey('status-buy-license'),
+                      borderRadius: BorderRadius.circular(StudioRadii.xs),
+                      onTap: onOpenLicenseDialog,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        child: Text(
+                          text,
+                          style: StudioTypography.telemetry.copyWith(
+                            color: tint,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
             ),
           StudioClock(clock: clock),
         ],
