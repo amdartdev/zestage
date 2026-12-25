@@ -1,0 +1,12 @@
+{
+  "publicKey": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+  "key": "ZESTAGE-LIC1.eyJ2IjoxLCJpZCI6IlpTVC1TVFJJUEUtSU5URVJPUCIsImxpY2Vuc2VlIjoiR3JhY2UgQ2h1cmNoIiwiZW1haWwiOiJ0ZXN0QGV4YW1wbGUuY29tIiwidGllciI6ImNodXJjaCIsImlzc3VlZEF0IjoiMjAyNi0xMi0xOFQwMDowMDowMC4wMDBaIn0.bIn1Suvy3HNXobrk4896oxRRaiSxSl7vkC1_iE2YjtRxe8KnW_puMKZ4fetXgkQN1QP1zvUUQkJhAPwZWOv9Aw",
+  "payload": {
+    "v": 1,
+    "id": "ZST-STRIPE-INTEROP",
+    "licensee": "Grace Church",
+    "email": "test@example.com",
+    "tier": "church",
+    "issuedAt": "2026-12-18T00:00:00.000Z"
+  }
+}

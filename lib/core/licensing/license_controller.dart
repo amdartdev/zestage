@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import 'license_config.dart';
 import 'license_models.dart';
 import 'license_verifier.dart';
 
@@ -15,7 +16,8 @@ import 'license_verifier.dart';
 /// or disables any application feature.
 class LicenseController extends ChangeNotifier {
   static const String licenseFileName = 'zestage_license.json';
-  static const String purchaseUrl = 'https://amdartdev.github.io/zestage/';
+  static String get purchaseUrl => LicenseConfig.current.purchaseUrl;
+  static bool get isTestMode => LicenseConfig.current.isTestMode;
 
   final LicenseVerifier _verifier;
   final DateTime Function() _clock;

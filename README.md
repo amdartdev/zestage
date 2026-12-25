@@ -89,5 +89,5 @@ Zestage follows a church-friendly **perpetual evaluation (WinRAR-style)** model 
 
 - **40-day silent evaluation** with 100% of features unlocked and zero watermarks.
 - After 40 days, a single dismissible reminder appears once on startup—never during live projection.
-- Purchase a one-time license and activate offline in **Settings → License & About** (by pasting your `ZESTAGE-LIC1...` key or loading a `.zlic` file) to remove the reminder permanently.
+- [Purchase a one-time license](https://amdartdev.github.io/zestage/license/) and receive a signed key by email after payment is confirmed. Activate offline in **Settings → License & About** by pasting your `ZESTAGE-LIC1...` key or loading the attached `.zlic` file.
 
