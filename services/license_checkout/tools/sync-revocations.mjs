@@ -18,16 +18,16 @@ function parseArgs(argv) {
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === '--env' && argv[i + 1]) {
+    if (arg === '--env' && i + 1 < argv.length) {
       options.env = argv[++i];
       if (options.env === 'test') options.database = 'zestage-license-orders-test';
-    } else if (arg === '--database' && argv[i + 1]) {
+    } else if (arg === '--database' && i + 1 < argv.length) {
       options.database = argv[++i];
-    } else if (arg === '--ids' && argv[i + 1]) {
+    } else if (arg === '--ids' && i + 1 < argv.length) {
       options.ids = argv[++i].split(',').map((s) => s.trim()).filter(Boolean);
-    } else if (arg === '--input' && argv[i + 1]) {
+    } else if (arg === '--input' && i + 1 < argv.length) {
       options.input = argv[++i];
-    } else if (arg === '--output' && argv[i + 1]) {
+    } else if (arg === '--output' && i + 1 < argv.length) {
       options.output = resolve(argv[++i]);
     }
   }
@@ -35,14 +35,14 @@ function parseArgs(argv) {
 }
 
 function loadIdsFromD1(options) {
+  const wranglerBin = resolve(serviceRoot, 'node_modules/wrangler/bin/wrangler.js');
   const args = [
-    'wrangler', 'd1', 'execute', options.database,
+    wranglerBin, 'd1', 'execute', options.database,
     ...(options.env && options.env !== 'test' ? ['--env', options.env] : []),
     '--remote', '--json', '--command',
     'SELECT license_id FROM license_orders WHERE revoked_at IS NOT NULL ORDER BY license_id ASC',
   ];
-  const npxBin = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-  const raw = execFileSync(npxBin, args, {
+  const raw = execFileSync(process.execPath, args, {
     cwd: serviceRoot,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'inherit'],
