@@ -1,7 +1,7 @@
 ﻿import Stripe from 'stripe';
 import { D1OrderStore } from './d1-store.mjs';
 import { createMailer } from './mailer.mjs';
-import { assertFulfillmentConfigured, fulfillPaidOrder } from './fulfillment.mjs';
+import { assertFulfillmentConfigured, fulfillPaidOrder, revokeOrder } from './fulfillment.mjs';
 import { offers, formatMoney } from './offers.mjs';
 import { maxExtraCampuses } from './license.mjs';
 import { createProvider as createStripeProvider } from './providers/stripe.mjs';
@@ -429,6 +429,52 @@ async function handleManualFulfillment(request, env, mailerFactory) {
   }
 }
 
+async function handleManualRevocation(request, env) {
+  const expected = env.FULFILLMENT_SECRET;
+  if (typeof expected !== 'string' || expected.length < 32) {
+    return reply(503, 'Manual revocation is not configured.');
+  }
+  const provided = request.headers.get('X-Fulfillment-Secret') ??
+    request.headers.get('Authorization')?.replace(/^Bearer\s+/i, '');
+  if (!sameToken(provided, expected)) return reply(401, 'Unauthorized.');
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return reply(400, 'Invalid JSON payload.');
+  }
+  const orderId = typeof body?.orderId === 'string' ? body.orderId.trim() : '';
+  const licenseId = typeof body?.licenseId === 'string' ? body.licenseId.trim() : '';
+  if (!orderId && !licenseId) {
+    return reply(400, 'Provide orderId or licenseId.');
+  }
+  if (body?.reason != null && (typeof body.reason !== 'string' || body.reason.length > 120)) {
+    return reply(400, 'Invalid revocation reason.');
+  }
+  if (body?.ref != null && (typeof body.ref !== 'string' || body.ref.length > 120)) {
+    return reply(400, 'Invalid revocation reference.');
+  }
+
+  try {
+    await assertReady(env);
+    const result = await revokeOrder({
+      store: new D1OrderStore(env.DB),
+      orderId,
+      licenseId,
+      reason: body?.reason,
+      ref: body?.ref,
+    });
+    if (result.outcome === 'not-found') {
+      return json(404, { ok: false, outcome: 'not-found' });
+    }
+    return json(200, { ok: true, ...result });
+  } catch {
+    console.error('Manual license revocation failed.');
+    return reply(500, 'Revocation failed.');
+  }
+}
+
 async function readCheckoutFields(request) {
   const contentType = request.headers.get('content-type') ?? '';
   if (contentType.includes('application/json')) {
@@ -470,6 +516,10 @@ export function createHandler({
 
     if (path === '/v1/fulfill' && request.method === 'POST') {
       return handleManualFulfillment(request, env, makeMailer);
+    }
+
+    if (path === '/v1/revoke' && request.method === 'POST') {
+      return handleManualRevocation(request, env);
     }
 
     let provider = null;
@@ -571,6 +621,20 @@ export function createHandler({
       }
       if (!parsed.ok) return reply(parsed.status ?? 400, parsed.message ?? 'Invalid webhook.');
       if (parsed.ignore) return reply(200, parsed.ignore);
+
+      if (parsed.action === 'revoke') {
+        try {
+          await assertReady(env);
+          const result = await revokeOrder({
+            store: new D1OrderStore(env.DB),
+            ...parsed.revocation,
+          });
+          return reply(200, result.outcome);
+        } catch {
+          console.error('License revocation failed for payment event:', parsed.eventId ?? parsed.revocation?.orderId);
+          return reply(500, 'Revocation pending. Retry webhook.');
+        }
+      }
 
       try {
         await assertReady(env);

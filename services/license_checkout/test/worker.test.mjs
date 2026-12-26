@@ -10,7 +10,11 @@ import { productionPublicKeyBase64 } from '../src/verification-key.mjs';
 
 function testDb() {
   const db = new DatabaseSync(':memory:');
-  for (const file of ['0001_license_orders.sql', '0002_multi_campus_license.sql']) {
+  for (const file of [
+    '0001_license_orders.sql',
+    '0002_multi_campus_license.sql',
+    '0003_license_revocations.sql',
+  ]) {
     db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   }
   return {
@@ -364,4 +368,101 @@ test('email relay signs the delivery and requires an affirmative response', asyn
   await mailer.send(order);
   const failing = createMailer(env, async () => Response.json({ ok: false }));
   await assert.rejects(failing.send(order), /did not accept delivery/);
+});
+
+test('manual revocation endpoint and refund webhook revoke orders in D1', async (t) => {
+  const { raw, DB } = testDb();
+  t.after(() => raw.close());
+  const secret = 'manual-fulfillment-secret-32-bytes-long';
+  const env = {
+    ...baseEnv(DB),
+    CHECKOUT_PROVIDER: 'paystack',
+    FULFILLMENT_SECRET: secret,
+    PAYSTACK_SECRET_KEY: 'sk_test_mock',
+    PAYSTACK_WEBHOOK_SECRET: 'whsec_test_secret',
+  };
+  const handle = createHandler({
+    makeMailer: () => ({ send: async () => {} }),
+    makeProvider: () => ({
+      name: 'paystack',
+      webhookPath: '/paystack/webhook',
+      assertConfigured: () => {},
+      testMode: () => true,
+      parseWebhook: async () => ({
+        ok: true,
+        action: 'revoke',
+        eventId: 'ref_001',
+        revocation: { orderId: 'order_webhook_1', reason: 'refunded', ref: 'ref_001' },
+      }),
+    }),
+  });
+
+  // Unauthorized request rejected
+  assert.equal((await handle(new Request('https://checkout.example/v1/revoke', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ orderId: 'order_manual_1' }),
+  }), env)).status, 401);
+
+  // Fulfill two orders first
+  for (const orderId of ['order_manual_1', 'order_webhook_1']) {
+    const res = await handle(new Request('https://checkout.example/v1/fulfill', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Fulfillment-Secret': secret,
+      },
+      body: JSON.stringify({
+        orderId,
+        licensee: 'Grace Church',
+        email: 'buyer@example.com',
+        tier: 'church',
+      }),
+    }), env);
+    assert.equal(res.status, 200);
+  }
+
+  // Manual revoke returns 200 + hash, and second call is idempotent
+  const revoked = await handle(new Request('https://checkout.example/v1/revoke', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Fulfillment-Secret': secret,
+    },
+    body: JSON.stringify({ orderId: 'order_manual_1', reason: 'refunded' }),
+  }), env);
+  assert.equal(revoked.status, 200);
+  const body = await revoked.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.outcome, 'revoked');
+  assert.match(body.licenseIdHash, /^[0-9a-f]{64}$/);
+
+  const already = await handle(new Request('https://checkout.example/v1/revoke', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Fulfillment-Secret': secret,
+    },
+    body: JSON.stringify({ licenseId: body.licenseId }),
+  }), env);
+  assert.equal(already.status, 200);
+  assert.equal((await already.json()).outcome, 'already-revoked');
+
+  // Unknown order returns 404 on manual endpoint
+  assert.equal((await handle(new Request('https://checkout.example/v1/revoke', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Fulfillment-Secret': secret,
+    },
+    body: JSON.stringify({ orderId: 'does_not_exist' }),
+  }), env)).status, 404);
+
+  // Provider webhook revokes order_webhook_1
+  const webhookRes = await handle(new Request('https://checkout.example/paystack/webhook', {
+    method: 'POST',
+    body: '{}',
+  }), env);
+  assert.equal(webhookRes.status, 200);
+  assert.equal(await webhookRes.text(), 'revoked');
 });

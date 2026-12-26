@@ -152,16 +152,28 @@ class LicenseActivationResult {
   final bool success;
   final LicensePayload? payload;
   final String? errorMessage;
+  final bool isRevoked;
 
   const LicenseActivationResult._({
     required this.success,
     this.payload,
     this.errorMessage,
+    this.isRevoked = false,
   });
 
   factory LicenseActivationResult.ok(LicensePayload payload) =>
       LicenseActivationResult._(success: true, payload: payload);
 
-  factory LicenseActivationResult.failure(String message) =>
-      LicenseActivationResult._(success: false, errorMessage: message);
+  factory LicenseActivationResult.failure(
+    String message, {
+    bool isRevoked = false,
+  }) => LicenseActivationResult._(
+    success: false,
+    errorMessage: message,
+    isRevoked: isRevoked,
+  );
+
+  factory LicenseActivationResult.revoked([
+    String message = 'This license has been revoked and is no longer valid.',
+  ]) => LicenseActivationResult.failure(message, isRevoked: true);
 }

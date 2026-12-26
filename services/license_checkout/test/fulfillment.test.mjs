@@ -4,12 +4,17 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { generateKeyPairSync } from 'node:crypto';
 import { D1OrderStore } from '../src/d1-store.mjs';
-import { fulfillPaidOrder } from '../src/fulfillment.mjs';
+import { fulfillPaidOrder, revokeOrder } from '../src/fulfillment.mjs';
+import { hashLicenseId } from '../src/license.mjs';
 import { licenseEmail } from '../src/email-message.mjs';
 
 function fixture() {
   const database = new DatabaseSync(':memory:');
-  for (const file of ['0001_license_orders.sql', '0002_multi_campus_license.sql']) {
+  for (const file of [
+    '0001_license_orders.sql',
+    '0002_multi_campus_license.sql',
+    '0003_license_revocations.sql',
+  ]) {
     database.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   }
   const db = {
@@ -148,4 +153,38 @@ test('concurrent fulfillment cannot generate or send two licenses', async (t) =>
   assert.equal(deliveries, 1);
   assert.equal(database.prepare('SELECT COUNT(*) AS total FROM license_orders').get().total, 1);
   assert.ok((await store.get(order.orderId)).emailSentAt);
+});
+
+test('revoking an order marks it revoked, is idempotent, and blocks re-fulfillment', async (t) => {
+  const { database, order, store, sent, input } = fixture();
+  t.after(() => database.close());
+
+  assert.equal((await revokeOrder({ store, orderId: order.orderId })).outcome, 'not-found');
+
+  assert.equal(await fulfillPaidOrder(input), 'delivered');
+  const issued = await store.get(order.orderId);
+  assert.equal(issued.revokedAt, null);
+
+  const first = await revokeOrder({
+    store,
+    orderId: order.orderId,
+    reason: 'refunded',
+    ref: 'ref_123',
+    now: () => 1_797_600_000_000,
+  });
+  assert.equal(first.outcome, 'revoked');
+  assert.equal(first.licenseId, issued.licenseId);
+  assert.equal(first.licenseIdHash, await hashLicenseId(issued.licenseId));
+
+  const stored = await store.get(order.orderId);
+  assert.equal(stored.revokedAt, 1_797_600_000_000);
+  assert.equal(stored.revokedReason, 'refunded');
+  assert.equal(stored.revokedRef, 'ref_123');
+
+  const second = await revokeOrder({ store, licenseId: issued.licenseId });
+  assert.equal(second.outcome, 'already-revoked');
+  assert.equal(second.licenseId, issued.licenseId);
+
+  assert.equal(await fulfillPaidOrder(input), 'revoked');
+  assert.equal(sent.length, 1);
 });

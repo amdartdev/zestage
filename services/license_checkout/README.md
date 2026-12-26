@@ -53,7 +53,8 @@ Paystack setup:
    derived from the key prefix. No Plans or subscriptions are needed.
 2. Under Developers > API configuration, generate a webhook signing secret
    (`whsec_...`) and set the webhook URL to
-   `https://<worker-host>/paystack/webhook`. Subscribe to `charge.success`.
+   `https://<worker-host>/paystack/webhook`. Subscribe to `charge.success` and
+   `refund.processed`.
 3. Set Worker secrets/vars:
    - `CHECKOUT_PROVIDER=paystack` (in `wrangler.jsonc` `vars`, or `.dev.vars`
      locally)
@@ -187,6 +188,29 @@ Before live sales, provision live Stripe resources with
 `node tools/provision-stripe.mjs --live --confirm-live`, use the production
 seed/public key pair, deploy with `--env production`, and only then set the
 docs `ZESTAGE_LICENSE_CHECKOUT_URL` Actions variable.
+
+## License revocation (refunds)
+
+Zestage stays 100% offline with zero phone-home checks. Revocations are tracked
+in D1 and synced into app releases as lowercase hex SHA-256 hashes of
+`license_id`:
+
+- **Automatic (Paystack):** Subscribe to `refund.processed` on
+  `/paystack/webhook`. When a refund completes, the matching `license_orders`
+  row is marked `revoked_at`, `revoked_reason = 'refunded'`, and `revoked_ref`,
+  and can never be re-fulfilled or re-emailed.
+- **Manual admin endpoint:** `POST /v1/revoke` (authenticated with
+  `X-Fulfillment-Secret` / `Authorization: Bearer <FULFILLMENT_SECRET>`):
+  ```json
+  {
+    "orderId": "paystack-reference-or-omit-if-using-licenseId",
+    "licenseId": "ZST-...",
+    "reason": "refunded",
+    "ref": "optional-refund-reference"
+  }
+  ```
+- **Before cutting an app release:** Run `npm run sync:revocations` to refresh
+  `lib/core/licensing/revoked_licenses.dart` from production D1.
 
 ## Adding another payment platform later
 
