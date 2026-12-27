@@ -222,7 +222,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Update Available'), findsOneWidget);
-      expect(find.text('v1.1.1 → v1.2.0'), findsOneWidget);
+      expect(find.text('V1.1.1 → V1.2.0'), findsOneWidget);
       expect(find.text('Remind Me Later'), findsOneWidget);
       expect(find.text('Skip Version'), findsOneWidget);
       expect(
