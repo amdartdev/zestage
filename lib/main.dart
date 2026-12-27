@@ -8,6 +8,7 @@ import 'broadcast/display_manager.dart';
 import 'core/config/app_branding.dart';
 import 'core/fonts/font_manager.dart';
 import 'core/licensing/license_controller.dart';
+import 'core/updates/app_update_controller.dart';
 import 'core/theme/studio_theme.dart';
 import 'data/database/app_database.dart';
 import 'data/database/bible_service.dart';
@@ -34,6 +35,8 @@ Future<void> main(List<String> args) async {
   await settingsController.initialize();
   final licenseController = LicenseController();
   await licenseController.initialize();
+  final updateController = AppUpdateController();
+  await updateController.initialize();
 
   // 2. Open Disk-backed SQLite3 FTS5 Database (Songs, Stanzas, FTS5 index)
   final database = await AppDatabase.openDiskDatabase();
@@ -94,6 +97,7 @@ Future<void> main(List<String> args) async {
       displayManager: displayManager,
       settingsController: settingsController,
       licenseController: licenseController,
+      updateController: updateController,
     ),
   );
 }
@@ -106,6 +110,7 @@ class ZestageStudioApp extends StatelessWidget {
   final DisplayManager? displayManager;
   final SettingsController? settingsController;
   final LicenseController? licenseController;
+  final AppUpdateController? updateController;
 
   const ZestageStudioApp({
     super.key,
@@ -116,6 +121,7 @@ class ZestageStudioApp extends StatelessWidget {
     this.displayManager,
     this.settingsController,
     this.licenseController,
+    this.updateController,
   });
 
   @override
@@ -141,6 +147,7 @@ class ZestageStudioApp extends StatelessWidget {
                   displayManager: displayManager,
                   settingsController: settingsController,
                   licenseController: licenseController,
+                  updateController: updateController,
                 ),
               );
             },
@@ -163,6 +170,7 @@ class ZestageStudioApp extends StatelessWidget {
         displayManager: displayManager,
         settingsController: settingsController,
         licenseController: licenseController,
+        updateController: updateController,
       ),
     );
   }

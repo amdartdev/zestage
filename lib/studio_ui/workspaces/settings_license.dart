@@ -8,20 +8,25 @@ import '../../core/config/app_branding.dart';
 import '../../core/licensing/license_controller.dart';
 import '../../core/licensing/license_models.dart';
 import '../../core/theme/studio_theme.dart';
+import '../../core/updates/app_update_controller.dart';
+import '../../core/updates/app_update_models.dart';
 import '../components/common/studio_button.dart';
 import '../components/common/studio_primitives.dart';
 import '../components/common/studio_status_badge.dart';
 import '../components/licensing/license_purchase.dart';
+import '../components/updates/update_available_dialog.dart';
 
 /// Settings → License & About section implementing Zestage's WinRAR-style
 /// offline evaluation and Ed25519 license activation flow.
 class SettingsLicenseSection extends StatefulWidget {
   final LicenseController controller;
+  final AppUpdateController? updateController;
   final ValueChanged<String> onFeedback;
 
   const SettingsLicenseSection({
     super.key,
     required this.controller,
+    this.updateController,
     required this.onFeedback,
   });
 
@@ -338,6 +343,90 @@ class _SettingsLicenseSectionState extends State<SettingsLicenseSection> {
                       color: palette.textMuted,
                     ),
                   ),
+                  if (widget.updateController != null) ...[
+                    const SizedBox(height: StudioSpacing.md),
+                    Divider(color: palette.border, height: 1),
+                    const SizedBox(height: StudioSpacing.md),
+                    ListenableBuilder(
+                      listenable: widget.updateController!,
+                      builder: (context, _) {
+                        final updates = widget.updateController!;
+                        final uState = updates.state;
+                        final release = uState.availableRelease;
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: StudioSpacing.sm,
+                              runSpacing: StudioSpacing.xs,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                if (release != null)
+                                  StudioButton(
+                                    label: 'Update to ${release.tagName}',
+                                    icon: Icons.system_update_alt,
+                                    dense: true,
+                                    variant: StudioButtonVariant.primary,
+                                    onPressed: () => UpdateAvailableDialog.show(
+                                      context: context,
+                                      controller: updates,
+                                    ),
+                                  ),
+                                StudioButton(
+                                  label: uState.phase == UpdatePhase.checking
+                                      ? 'Checking…'
+                                      : 'Check for Updates',
+                                  icon: Icons.refresh,
+                                  dense: true,
+                                  variant: StudioButtonVariant.secondary,
+                                  onPressed: uState.isBusy
+                                      ? null
+                                      : () async {
+                                          final found = await updates
+                                              .checkForUpdates(silent: false);
+                                          if (!context.mounted) return;
+                                          if (found != null) {
+                                            await UpdateAvailableDialog.show(
+                                              context: context,
+                                              controller: updates,
+                                            );
+                                          } else {
+                                            widget.onFeedback(
+                                              updates.state.errorMessage ??
+                                                  'Zestage is up to date.',
+                                            );
+                                          }
+                                        },
+                                ),
+                                if (uState.phase == UpdatePhase.upToDate)
+                                  Text(
+                                    'Up to date',
+                                    style: Theme.of(context).textTheme.bodySmall
+                                        ?.copyWith(color: palette.textMuted),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: StudioSpacing.xs),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Switch.adaptive(
+                                  value: uState.autoCheckEnabled,
+                                  onChanged: updates.setAutoCheckEnabled,
+                                ),
+                                const SizedBox(width: StudioSpacing.xs),
+                                Text(
+                                  'Check for updates on startup',
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(color: palette.textSecondary),
+                                ),
+                              ],
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ],
                 ],
               ),
             ),
