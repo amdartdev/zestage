@@ -16,7 +16,7 @@ class AppUpdateController extends ChangeNotifier {
 
   final AppUpdateService _service;
   final String _currentVersion;
-  final Future<void> Function()? _exitApp;
+  final Future<void> Function()? exitApp;
 
   File? _prefsFile;
   AppUpdateState _state;
@@ -24,10 +24,9 @@ class AppUpdateController extends ChangeNotifier {
   AppUpdateController({
     AppUpdateService? service,
     String currentVersion = AppBranding.version,
-    Future<void> Function()? exitApp,
+    this.exitApp,
   }) : _service = service ?? AppUpdateService(),
        _currentVersion = currentVersion,
-       _exitApp = exitApp,
        _state = AppUpdateState(
          phase: UpdatePhase.idle,
          currentVersion: currentVersion,
@@ -200,8 +199,8 @@ class AppUpdateController extends ChangeNotifier {
         executablePath: exePath,
       );
 
-      if (_exitApp != null) {
-        await _exitApp();
+      if (exitApp != null) {
+        await exitApp!();
       } else {
         exit(0);
       }
