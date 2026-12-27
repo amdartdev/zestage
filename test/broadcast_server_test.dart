@@ -51,6 +51,12 @@ void main() {
       expect(bodyOverlay, contains('--plate-opacity'));
       expect(bodyOverlay, contains('plateBorderColor'));
       expect(bodyOverlay, contains('plateImagePath'));
+      expect(bodyOverlay, contains("packet.screenState === 'FROZEN'"));
+      expect(bodyOverlay, contains('fitElementToBox'));
+      expect(bodyOverlay, contains('updatePlateBounds'));
+      expect(bodyOverlay, contains('stripChords'));
+      expect(bodyOverlay, contains('accentBar'));
+      expect(bodyOverlay, isNot(contains("currentSlide.header || 'ZESTAGE'")));
 
       // 3. Stage Display (/stage)
       final reqStage = await client.getUrl(

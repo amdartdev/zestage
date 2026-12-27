@@ -208,46 +208,76 @@ class OverlayWebTemplate {
     }
     .positioned-regions .title {
       color: #f5d587;
+      font-size: inherit;
     }
     .positioned-regions .footer-text {
       color: #f5f7fa;
+      font-size: inherit;
     }
     .header-row {
       display: flex;
-      align-items: center;
-      gap: 10px;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 4px;
     }
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      background: rgba(75, 226, 119, 0.15);
-      border: 1px solid rgba(75, 226, 119, 0.45);
-      border-radius: 6px;
-      padding: 3px 8px;
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 1px;
-      text-transform: uppercase;
-      color: #4BE277;
+    .accent-bar {
+      display: block;
+      width: 28px;
+      height: 2.5px;
+      border-radius: 2px;
+      background: #bef264;
+      box-shadow: 0 0 8px rgba(190, 242, 100, 0.6);
     }
     .title {
       font-size: 13px;
-      font-weight: 600;
+      font-weight: 700;
       letter-spacing: 0.5px;
-      color: #94A3B8;
+      color: #f5d587;
       text-transform: uppercase;
     }
     .content-body {
       font-size: 24px;
-      line-height: 1.35;
+      line-height: 1.3;
       font-weight: 500;
       color: #FFFFFF;
       text-shadow: 0 2px 8px rgba(0,0,0,0.8);
       white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .content-body.template-key-quote {
+      font-style: italic;
+      font-weight: 600;
+    }
+    .content-body.template-scripture-callout {
+      border-left: 3.5px solid #bef264;
+      padding-left: 14px;
+      font-style: italic;
+    }
+    .bullet-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35em;
+    }
+    .bullet-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.35em;
+      transition: opacity 0.22s ease;
+    }
+    .bullet-item.dimmed {
+      opacity: 0.35;
+    }
+    .bullet-marker {
+      font-weight: 700;
+      flex: 0 0 auto;
+    }
+    .bullet-item.current .bullet-marker {
+      color: #bef264;
     }
     .footer-text {
       font-size: 11px;
-      color: #64748B;
+      color: #cbd5e1;
       font-style: italic;
     }
     /* Dynamic Annotation Highlighting */
@@ -288,8 +318,8 @@ class OverlayWebTemplate {
   <div id="stage-container" class="valign-bottom">
     <div id="card" class="overlay-card">
       <div id="headerRow" class="header-row">
-        <span id="badge" class="badge">LIVE</span>
         <span id="header" class="title"></span>
+        <span id="accentBar" class="accent-bar"></span>
       </div>
       <div id="body" class="content-body"></div>
       <div id="footer" class="footer-text"></div>
@@ -298,7 +328,7 @@ class OverlayWebTemplate {
 
   <script>
     const card = document.getElementById('card');
-    const badge = document.getElementById('badge');
+    const accentBar = document.getElementById('accentBar');
     const headerRow = document.getElementById('headerRow');
     const header = document.getElementById('header');
     const body = document.getElementById('body');
@@ -403,12 +433,19 @@ class OverlayWebTemplate {
       const backgroundColor = plateColor(layout, 1);
       const borderColor = plateBorderColor(layout);
       const imageUrl = plateImageUrl(layout);
-      const hasBorder = layout.showCardBorder !== false;
+      const hasBorder = layout.showCardBorder !== false && opacity > 0;
+      const widthPct = Math.max(0.2, Math.min(1, layout.contentWidthPercent !== undefined ? layout.contentWidthPercent : 0.92));
 
       if (card) {
         card.style.backgroundColor = 'transparent';
         card.style.backgroundImage = 'none';
-        if (!hasBorder) {
+        card.style.maxWidth = positioned ? '' : (widthPct * 100) + '%';
+        card.style.backdropFilter = (!positioned && opacity > 0) ? 'blur(16px)' : 'none';
+        card.style.webkitBackdropFilter = (!positioned && opacity > 0) ? 'blur(16px)' : 'none';
+        if (opacity <= 0) {
+          card.style.border = 'none';
+          card.style.boxShadow = 'none';
+        } else if (!hasBorder) {
           card.style.border = 'none';
           card.style.boxShadow = '0 16px 40px rgba(0, 0, 0, 0.65)';
         } else {
@@ -421,7 +458,6 @@ class OverlayWebTemplate {
         card.style.setProperty('--plate-image', imageUrl || 'none');
         card.style.setProperty('--plate-border', hasBorder ? `2px solid \${borderColor}` : 'none');
       }
-      const visibleBounds = [];
       for (const item of specs) {
         const el = item.el;
         const spec = item.spec;
@@ -434,7 +470,6 @@ class OverlayWebTemplate {
         el.style.width = bounds ? (bounds[2] * 100) + '%' : '';
         el.style.height = bounds ? (bounds[3] * 100) + '%' : '';
         el.style.zIndex = bounds ? spec.order : '';
-        if (bounds && spec.visible !== false) visibleBounds.push(bounds);
 
         if (spec.order !== undefined) {
           el.style.order = spec.order;
@@ -444,13 +479,14 @@ class OverlayWebTemplate {
 
         const align = (spec.alignment || 'left').toLowerCase();
         if (item.isTitle) {
-          el.style.justifyContent = align === 'center' ? 'center' : (align === 'right' ? 'flex-end' : 'flex-start');
+          el.style.alignItems = align === 'center' ? 'center' : (align === 'right' ? 'flex-end' : 'flex-start');
+          el.style.textAlign = align;
         } else {
           el.style.textAlign = align;
         }
 
-        if (item.isTitle && badge) {
-          badge.style.display = spec.showAccentBar === false ? 'none' : 'inline-flex';
+        if (item.isTitle && accentBar) {
+          accentBar.style.display = spec.showAccentBar === false ? 'none' : 'block';
         }
 
         if (spec.spacingAfter !== undefined) {
@@ -458,23 +494,85 @@ class OverlayWebTemplate {
         }
       }
 
-      if (card && positioned) {
-        if (visibleBounds.length) {
-          const x = Math.max(0, Math.min(...visibleBounds.map(b => b[0])) - .01);
-          const y = Math.max(0, Math.min(...visibleBounds.map(b => b[1])) - .012);
-          const right = Math.min(1, Math.max(...visibleBounds.map(b => b[0] + b[2])) + .01);
-          const bottom = Math.min(1, Math.max(...visibleBounds.map(b => b[1] + b[3])) + .012);
-          card.style.setProperty('--plate-x', (x * 100) + '%');
-          card.style.setProperty('--plate-y', (y * 100) + '%');
-          card.style.setProperty('--plate-w', ((right - x) * 100) + '%');
-          card.style.setProperty('--plate-h', ((bottom - y) * 100) + '%');
-        } else {
-          card.style.setProperty('--plate-h', '0%');
-        }
-      }
+      updatePlateBounds();
       if (currentTypography) {
         applyTypography(currentTypography);
+      } else {
+        fitAllRegions();
       }
+    }
+
+    function updatePlateBounds() {
+      if (!card || !currentLayout || !card.classList.contains('positioned-regions')) return;
+      const specs = [
+        { el: headerRow, spec: currentLayout.titleSpec },
+        { el: body, spec: currentLayout.bodySpec },
+        { el: footer, spec: currentLayout.footerSpec }
+      ];
+      const visibleBounds = [];
+      for (const item of specs) {
+        if (!item.el || !item.spec || !item.spec.bounds) continue;
+        if (item.spec.visible === false || item.el.style.display === 'none') continue;
+        visibleBounds.push(item.spec.bounds);
+      }
+      if (visibleBounds.length) {
+        const x = Math.max(0, Math.min(...visibleBounds.map(b => b[0])) - .01);
+        const y = Math.max(0, Math.min(...visibleBounds.map(b => b[1])) - .012);
+        const right = Math.min(1, Math.max(...visibleBounds.map(b => b[0] + b[2])) + .01);
+        const bottom = Math.min(1, Math.max(...visibleBounds.map(b => b[1] + b[3])) + .012);
+        card.style.setProperty('--plate-x', (x * 100) + '%');
+        card.style.setProperty('--plate-y', (y * 100) + '%');
+        card.style.setProperty('--plate-w', ((right - x) * 100) + '%');
+        card.style.setProperty('--plate-h', ((bottom - y) * 100) + '%');
+      } else {
+        card.style.setProperty('--plate-h', '0%');
+      }
+    }
+
+    function fitElementToBox(el, baseSizePx, minSizePx) {
+      if (!el || el.style.display === 'none') return;
+      const maxH = el.clientHeight;
+      const maxW = el.clientWidth;
+      if (!maxH || !maxW) return;
+      el.style.fontSize = baseSizePx + 'px';
+      if (el.scrollHeight <= maxH + 1 && el.scrollWidth <= maxW + 1) return;
+      let low = minSizePx;
+      let high = baseSizePx;
+      for (let i = 0; i < 10; i++) {
+        const mid = (low + high) / 2;
+        el.style.fontSize = mid + 'px';
+        if (el.scrollHeight <= maxH + 1 && el.scrollWidth <= maxW + 1) {
+          low = mid;
+        } else {
+          high = mid;
+        }
+      }
+      el.style.fontSize = low + 'px';
+    }
+
+    function fitAllRegions() {
+      if (!card || !card.classList.contains('positioned-regions')) return;
+      const vh = window.innerHeight / 100;
+      const baseBodySize = (currentTypography && currentTypography.fontSize) || 24;
+      const titleScale = (currentLayout && currentLayout.titleSpec && currentLayout.titleSpec.fontSizeScale) || 0.45;
+      const bodyScale = (currentLayout && currentLayout.bodySpec && currentLayout.bodySpec.fontSizeScale) || 1.0;
+      const footerScale = (currentLayout && currentLayout.footerSpec && currentLayout.footerSpec.fontSizeScale) || 0.38;
+      if (headerRow) {
+        fitElementToBox(headerRow, baseBodySize * titleScale * 100 / 204 * vh, 8);
+      }
+      if (body) {
+        fitElementToBox(body, baseBodySize * bodyScale * 100 / 204 * vh, 10);
+      }
+      if (footer) {
+        fitElementToBox(footer, baseBodySize * footerScale * 100 / 204 * vh, 8);
+      }
+    }
+
+    window.addEventListener('resize', fitAllRegions);
+
+    function stripChords(text) {
+      if (!text) return '';
+      return text.replace(/\\[[A-G][#b]?(?:m|maj|min|dim|aug|sus|add)?[0-9]*(?:\\/[A-G][#b]?)?\\]/g, '');
     }
 
     function applyTypography(typo) {
@@ -489,13 +587,13 @@ class OverlayWebTemplate {
       const baseBodySize = typo.fontSize || 24;
       const positioned = card && card.classList.contains('positioned-regions');
       if (header) header.style.fontSize = positioned
-        ? (baseBodySize * (currentLayout.titleSpec?.fontSizeScale ?? .45) * 100 / 204) + 'vh'
+        ? ''
         : '';
       if (footer) footer.style.fontSize = positioned
-        ? (baseBodySize * (currentLayout.footerSpec?.fontSizeScale ?? .38) * 100 / 204) + 'vh'
+        ? ''
         : '';
       if (body) {
-        body.style.fontSize = card.classList.contains('positioned-regions')
+        body.style.fontSize = positioned
           ? (baseBodySize * bodyScale * 100 / 204) + 'vh'
           : Math.round(baseBodySize * bodyScale) + 'px';
         if (typo.isBold !== undefined) {
@@ -517,6 +615,7 @@ class OverlayWebTemplate {
           }
         }
       }
+      fitAllRegions();
     }
 
     function renderSlide() {
@@ -527,12 +626,48 @@ class OverlayWebTemplate {
       }
 
       if (cueHint) cueHint.style.display = 'none';
-      header.textContent = currentSlide.header || 'ZESTAGE';
-      footer.textContent = currentSlide.footer || '';
-      
-      const rawText = currentSlide.body || '';
-      body.innerHTML = buildAnnotatedHtml(rawText, currentAnnotations);
+      const headerText = (currentSlide.header || '').trim();
+      const footerText = (currentSlide.footer || '').trim();
+      const titleVisible = (!currentLayout || !currentLayout.titleSpec || currentLayout.titleSpec.visible !== false) && headerText.length > 0;
+      const footerVisible = (!currentLayout || !currentLayout.footerSpec || currentLayout.footerSpec.visible !== false) && footerText.length > 0;
+      const bodyVisible = (!currentLayout || !currentLayout.bodySpec || currentLayout.bodySpec.visible !== false) && currentSlide.template !== 'blank_canvas';
+
+      header.textContent = headerText;
+      headerRow.style.display = titleVisible ? 'flex' : 'none';
+      footer.textContent = footerText;
+      footer.style.display = footerVisible ? 'block' : 'none';
+
+      body.classList.remove('template-key-quote', 'template-scripture-callout');
+      if (currentSlide.template === 'key_quote') body.classList.add('template-key-quote');
+      if (currentSlide.template === 'scripture_callout') body.classList.add('template-scripture-callout');
+
+      const bullets = Array.isArray(currentSlide.bullets) ? currentSlide.bullets : [];
+      if (bullets.length > 0) {
+        const isProgressive = currentSlide.isProgressiveReveal && currentSlide.visibleStep > 0;
+        const visibleCount = isProgressive
+          ? Math.max(1, Math.min(currentSlide.visibleStep, bullets.length))
+          : bullets.length;
+        const itemsHtml = [];
+        for (let idx = 0; idx < visibleCount; idx++) {
+          const isCurrent = isProgressive && idx === visibleCount - 1;
+          const isDimmed = isProgressive && currentSlide.dimPreviousBullets && !isCurrent;
+          const marker = currentSlide.numberedBullets ? `\${idx + 1}.` : '•';
+          const cls = `bullet-item\${isCurrent ? ' current' : ''}\${isDimmed ? ' dimmed' : ''}`;
+          itemsHtml.push(`<div class="\${cls}"><span class="bullet-marker">\${marker}</span><span>\${escapeHtml(bullets[idx])}</span></div>`);
+        }
+        body.innerHTML = `<div class="bullet-list">\${itemsHtml.join('')}</div>`;
+      } else {
+        const rawText = currentSlide.showChords ? (currentSlide.body || '') : stripChords(currentSlide.body || '');
+        const displayText = (currentSlide.template === 'key_quote' || currentSlide.template === 'scripture_callout') && rawText
+          ? `“\${rawText}”`
+          : rawText;
+        body.innerHTML = buildAnnotatedHtml(displayText, currentAnnotations);
+      }
+      body.style.display = bodyVisible && body.textContent.trim().length > 0 ? 'block' : 'none';
+
+      updatePlateBounds();
       card.classList.add('visible');
+      requestAnimationFrame(fitAllRegions);
     }
 
     function buildAnnotatedHtml(text, annotations) {
@@ -606,8 +741,8 @@ class OverlayWebTemplate {
           if (rawType === 'SLIDE_UPDATE' || normalized === 'SLIDEUPDATE') {
             currentSlide = packet.slide;
             currentAnnotations = packet.annotations || [];
-            isDisplayed = packet.screenState === 'DISPLAYED';
-            suppressCueHint = packet.screenState === 'TEXTCLEARED';
+            isDisplayed = packet.screenState === 'DISPLAYED' || packet.screenState === 'FROZEN';
+            suppressCueHint = packet.screenState === 'TEXTCLEARED' || packet.screenState === 'BLACKSCREEN' || packet.screenState === 'LOGOSCREEN';
             if (packet.layout) applyLayout(packet.layout);
             if (packet.typography) applyTypography(packet.typography);
             renderSlide();
@@ -617,7 +752,10 @@ class OverlayWebTemplate {
           } else if (rawType === 'TYPOGRAPHY_UPDATE' || normalized === 'TYPOGRAPHYUPDATE') {
             if (packet.typography) applyTypography(packet.typography);
           } else if (rawType === 'LAYOUT_UPDATE' || normalized === 'LAYOUTUPDATE') {
-            if (packet.layout) applyLayout(packet.layout);
+            if (packet.layout) {
+              applyLayout(packet.layout);
+              if (currentSlide && isDisplayed) renderSlide();
+            }
           }
         } catch (e) {
           console.error('Error parsing broadcast packet:', e);

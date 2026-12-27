@@ -256,6 +256,8 @@ class LiveBroadcastPacket {
       'visibleStep': s.visibleStep,
       'totalSteps': s.totalSteps,
       'isProgressiveReveal': s.isProgressiveReveal,
+      'numberedBullets': s.numberedBullets,
+      'dimPreviousBullets': s.dimPreviousBullets,
       if (s.verseNumber != null) 'verseNumber': s.verseNumber,
       if (s.stanzaTag != null) 'stanzaTag': s.stanzaTag,
       'showChords': s.showChords,
