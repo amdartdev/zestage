@@ -8,6 +8,7 @@ import '../../broadcast/markdown_text_output.dart';
 import '../../broadcast/server/broadcast_address.dart';
 import '../../broadcast/server/local_broadcast_server.dart';
 import '../../core/licensing/license_controller.dart';
+import '../../core/updates/app_update_controller.dart';
 import '../../core/shortcuts/shortcut_controller.dart';
 import '../../core/theme/studio_theme.dart';
 import '../../data/database/bible_service.dart';
@@ -69,6 +70,7 @@ class SettingsWorkspace extends StatefulWidget {
     required this.onFeedback,
     required this.onRecordingChanged,
     this.licenseController,
+    this.updateController,
     this.initialSection,
   });
 
@@ -80,6 +82,7 @@ class SettingsWorkspace extends StatefulWidget {
   final ValueChanged<String> onFeedback;
   final ValueChanged<bool> onRecordingChanged;
   final LicenseController? licenseController;
+  final AppUpdateController? updateController;
   final SettingsSection? initialSection;
 
   @override
@@ -275,6 +278,7 @@ class _SettingsWorkspaceState extends State<SettingsWorkspace> {
                   ),
                   SettingsSection.license => SettingsLicenseSection(
                     controller: _licenseController,
+                    updateController: widget.updateController,
                     onFeedback: widget.onFeedback,
                   ),
                   SettingsSection.bibles => const SizedBox.shrink(),
