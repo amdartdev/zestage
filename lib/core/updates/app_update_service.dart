@@ -295,7 +295,7 @@ endlocal
           'Failed to fetch checksum file (HTTP ${response.statusCode}).',
         );
       }
-      return utf8.decodeStream(response);
+      return await utf8.decodeStream(response);
     } finally {
       client.close(force: true);
     }
