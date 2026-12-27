@@ -5,6 +5,7 @@ import 'package:cryptography/cryptography.dart';
 
 import 'license_config.dart';
 import 'license_models.dart';
+import 'revoked_licenses.dart';
 
 /// Pure-Dart, 100% offline Ed25519 license key signer and verifier.
 ///
@@ -22,18 +23,37 @@ class LicenseVerifier {
 
   final Ed25519 _algorithm;
   final String publicKeyBase64;
+  final Set<String> revokedLicenseIdHashes;
 
   LicenseVerifier({
     String? publicKeyBase64,
+    Set<String>? revokedLicenseIdHashes,
     Ed25519? algorithm,
   }) : publicKeyBase64 =
            publicKeyBase64 ?? LicenseConfig.current.publicKeyBase64,
+       revokedLicenseIdHashes =
+           revokedLicenseIdHashes ?? kRevokedLicenseIdHashes,
        _algorithm = algorithm ?? Ed25519();
 
-  factory LicenseVerifier.production({Ed25519? algorithm}) => LicenseVerifier(
+  factory LicenseVerifier.production({
+    Set<String>? revokedLicenseIdHashes,
+    Ed25519? algorithm,
+  }) => LicenseVerifier(
     publicKeyBase64: defaultPublicKeyBase64,
+    revokedLicenseIdHashes: revokedLicenseIdHashes,
     algorithm: algorithm,
   );
+
+  /// Computes the canonical lowercase hex SHA-256 hash of a trimmed [licenseId]
+  /// used for offline revocation matching.
+  static Future<String> hashLicenseId(String licenseId) async {
+    final hash = await Sha256().hash(utf8.encode(licenseId.trim()));
+    final buffer = StringBuffer();
+    for (final byte in hash.bytes) {
+      buffer.write(byte.toRadixString(16).padLeft(2, '0'));
+    }
+    return buffer.toString();
+  }
 
   /// Generates a new Ed25519 keypair and returns base64-encoded `(seed, publicKey)`.
   static Future<({String privateSeedBase64, String publicKeyBase64})>
@@ -129,6 +149,12 @@ class LicenseVerifier {
         return LicenseActivationResult.failure(
           'License payload is missing required fields.',
         );
+      }
+      if (revokedLicenseIdHashes.isNotEmpty) {
+        final licenseHash = await hashLicenseId(payload.licenseId);
+        if (revokedLicenseIdHashes.contains(licenseHash)) {
+          return LicenseActivationResult.revoked();
+        }
       }
       return LicenseActivationResult.ok(payload);
     } catch (_) {

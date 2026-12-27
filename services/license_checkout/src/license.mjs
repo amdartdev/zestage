@@ -63,6 +63,16 @@ export function licensePayload({
   return payload;
 }
 
+export async function hashLicenseId(licenseId) {
+  if (typeof licenseId !== 'string' || !licenseId.trim()) {
+    throw new Error('License ID is required.');
+  }
+  const digest = new Uint8Array(
+    await crypto.subtle.digest('SHA-256', new TextEncoder().encode(licenseId.trim())),
+  );
+  return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 export async function signLicense(payload, { seedBase64, publicKeyBase64 }) {
   const seed = decodeKey(seedBase64);
   const privateKeyBytes = new Uint8Array(pkcs8SeedPrefix.length + seed.length);

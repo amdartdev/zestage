@@ -347,3 +347,63 @@ test('paystack refuses to initialize checkout with invalid campus counts', async
     /Unknown Paystack license offer/,
   );
 });
+
+test('paystack parses refund.processed webhooks into revocation actions', async () => {
+  const provider = createProvider();
+  const env = paystackEnv();
+  const refundPayload = JSON.stringify({
+    event: 'refund.processed',
+    data: {
+      id: 99123,
+      domain: 'test',
+      status: 'processed',
+      reference: 'ref_refund_001',
+      transaction_reference: 'tx_paid_001',
+    },
+  });
+  const parsed = await provider.parseWebhook(signedRequest(refundPayload, env), env);
+  assert.deepEqual(parsed, {
+    ok: true,
+    action: 'revoke',
+    eventId: 'ref_refund_001',
+    revocation: {
+      orderId: 'tx_paid_001',
+      reason: 'refunded',
+      ref: 'ref_refund_001',
+    },
+  });
+
+  const liveDomainPayload = JSON.stringify({
+    event: 'refund.processed',
+    data: {
+      domain: 'live',
+      status: 'processed',
+      transaction_reference: 'tx_paid_001',
+    },
+  });
+  assert.deepEqual(
+    await provider.parseWebhook(signedRequest(liveDomainPayload, env), env),
+    { ok: true, ignore: 'ignored' },
+  );
+
+  const pendingPayload = JSON.stringify({
+    event: 'refund.processed',
+    data: {
+      domain: 'test',
+      status: 'pending',
+      transaction_reference: 'tx_paid_001',
+    },
+  });
+  assert.deepEqual(
+    await provider.parseWebhook(signedRequest(pendingPayload, env), env),
+    { ok: true, ignore: 'pending' },
+  );
+
+  const missingRefPayload = JSON.stringify({
+    event: 'refund.processed',
+    data: { domain: 'test', status: 'processed' },
+  });
+  const missingRef = await provider.parseWebhook(signedRequest(missingRefPayload, env), env);
+  assert.equal(missingRef.ok, false);
+  assert.equal(missingRef.status, 400);
+});

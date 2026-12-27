@@ -1,4 +1,4 @@
-﻿import { licensePayload, licenseTiers, maxExtraCampuses, signLicense } from './license.mjs';
+﻿import { hashLicenseId, licensePayload, licenseTiers, maxExtraCampuses, signLicense } from './license.mjs';
 import { productionPublicKeyBase64 } from './verification-key.mjs';
 
 async function licenseIdForOrder(orderId) {
@@ -95,6 +95,7 @@ export async function fulfillPaidOrder({
     if (!record) throw new Error('Could not record the issued license.');
   }
 
+  if (record.revokedAt != null) return 'revoked';
   if (record.emailSentAt != null) return 'already-delivered';
   const lease = crypto.randomUUID();
   const claimedAt = now();
@@ -110,4 +111,39 @@ export async function fulfillPaidOrder({
     await store.releaseEmail(orderId, lease);
     throw error;
   }
+}
+
+export async function revokeOrder({
+  store,
+  orderId,
+  licenseId,
+  reason = 'revoked',
+  ref = null,
+  now = Date.now,
+}) {
+  const cleanOrderId = typeof orderId === 'string' ? orderId.trim() : '';
+  const cleanLicenseId = typeof licenseId === 'string' ? licenseId.trim() : '';
+  if (!cleanOrderId && !cleanLicenseId) {
+    throw new Error('Either orderId or licenseId is required to revoke a license.');
+  }
+  const cleanReason = typeof reason === 'string' && reason.trim()
+    ? reason.trim().slice(0, 120)
+    : 'revoked';
+  const cleanRef = typeof ref === 'string' && ref.trim()
+    ? ref.trim().slice(0, 120)
+    : null;
+
+  const details = { revokedAt: now(), reason: cleanReason, ref: cleanRef };
+  const result = cleanOrderId
+    ? await store.revokeBySessionId(cleanOrderId, details)
+    : await store.revokeByLicenseId(cleanLicenseId, details);
+
+  if (!result || result.outcome === 'not-found' || !result.record) {
+    return { outcome: 'not-found', licenseId: null, licenseIdHash: null };
+  }
+  return {
+    outcome: result.outcome,
+    licenseId: result.record.licenseId,
+    licenseIdHash: await hashLicenseId(result.record.licenseId),
+  };
 }

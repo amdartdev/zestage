@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { licensePayload, signLicense } from '../src/license.mjs';
+import { hashLicenseId, licensePayload, signLicense } from '../src/license.mjs';
 import { productionPublicKeyBase64 } from '../src/verification-key.mjs';
+import { renderRevokedLicensesDart } from '../tools/sync-revocations.mjs';
 
 test('signs the canonical payload with an interoperable Ed25519 key', async () => {
   const pair = await crypto.subtle.generateKey('Ed25519', true, ['sign', 'verify']);
@@ -82,4 +83,13 @@ test('backend and Flutter share the public verification key and test fixture', a
     seedBase64: seed, publicKeyBase64: fixture.publicKey,
   }), fixture.key);
   assert.notEqual(fixture.publicKey, productionPublicKeyBase64);
+});
+
+test('hashLicenseId produces deterministic lowercase SHA-256 hex and sync renderer sorts hashes', async () => {
+  const hash = await hashLicenseId('  ZST-STRIPE-INTEROP  ');
+  assert.equal(hash, await hashLicenseId('ZST-STRIPE-INTEROP'));
+  assert.match(hash, /^[0-9a-f]{64}$/);
+  const dart = renderRevokedLicensesDart(['b'.repeat(64), 'a'.repeat(64), 'b'.repeat(64)]);
+  assert.match(dart, /const Set<String> kRevokedLicenseIdHashes = <String>\{/);
+  assert.ok(dart.indexOf('a'.repeat(64)) < dart.indexOf('b'.repeat(64)));
 });
