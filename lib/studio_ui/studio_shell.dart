@@ -25,6 +25,7 @@ import '../broadcast/ndi/ndi_frame_capturer.dart';
 import '../broadcast/ndi/ndi_sender_service.dart';
 import '../broadcast/projector_output_window.dart';
 import '../core/licensing/license_controller.dart';
+import '../core/updates/app_update_controller.dart';
 import '../core/shortcuts/shortcut_binding.dart';
 import '../core/shortcuts/shortcut_controller.dart';
 import '../core/shortcuts/studio_action.dart';
@@ -51,6 +52,7 @@ import 'components/library/song_editor_dialog.dart';
 import 'components/library/songbook_catalog_dialog.dart';
 import 'components/licensing/evaluation_reminder_dialog.dart';
 import 'components/licensing/license_purchase.dart';
+import 'components/updates/update_available_dialog.dart';
 import 'components/media/media_manager_view.dart';
 import 'components/sequence/cue_document_adapter.dart';
 import 'components/sequence/empty_workspace_state.dart';
@@ -75,6 +77,7 @@ class StudioShell extends StatefulWidget {
   final DisplayManager? displayManager;
   final SettingsController? settingsController;
   final LicenseController? licenseController;
+  final AppUpdateController? updateController;
 
   const StudioShell({
     super.key,
@@ -85,6 +88,7 @@ class StudioShell extends StatefulWidget {
     this.displayManager,
     this.settingsController,
     this.licenseController,
+    this.updateController,
   });
 
   @override
@@ -200,6 +204,40 @@ class _StudioShellState extends State<StudioShell> {
     _toast('Copied license checkout URL to clipboard');
   }
 
+  void _scheduleUpdateCheckIfNeeded() {
+    final controller = widget.updateController;
+    if (controller == null || !controller.state.autoCheckEnabled) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final release = await controller.checkForUpdates(silent: true);
+      if (!mounted || release == null || !controller.shouldPromptUser) return;
+      // Church-safe: never interrupt if outputs are already live.
+      if (_displayManager.isProjectorLive || widget.hub.ndiOutputEnabled) {
+        return;
+      }
+      await UpdateAvailableDialog.show(
+        context: context,
+        controller: controller,
+      );
+    });
+  }
+
+  Future<void> _checkForUpdatesManually() async {
+    final controller = widget.updateController;
+    if (controller == null) return;
+    final release = await controller.checkForUpdates(silent: false);
+    if (!mounted) return;
+    if (release != null) {
+      await UpdateAvailableDialog.show(
+        context: context,
+        controller: controller,
+      );
+      return;
+    }
+    final err = controller.state.errorMessage;
+    _toast(err ?? 'Zestage is up to date.');
+  }
+
   @override
   void initState() {
     super.initState();
@@ -222,6 +260,7 @@ class _StudioShellState extends State<StudioShell> {
         SettingsController(displayManager: _displayManager);
     _settingsController.attachDisplayManager(_displayManager);
     _scheduleEvaluationReminderIfNeeded();
+    _scheduleUpdateCheckIfNeeded();
     final settings = _settingsController.settings;
     _configuredShader = (
       settings.defaultShaderPreset,
@@ -1564,6 +1603,12 @@ class _StudioShellState extends State<StudioShell> {
         'Settings',
         () => _openSettingsSection(SettingsSection.license),
       ),
+      if (widget.updateController != null)
+        StudioCommand(
+          'Check for Updates',
+          'System',
+          _checkForUpdatesManually,
+        ),
       StudioCommand(
         'Rename Service Plan',
         'Service Plans',
@@ -1905,6 +1950,7 @@ class _StudioShellState extends State<StudioShell> {
           onFeedback: _toast,
           bibleService: _bibleService,
           licenseController: widget.licenseController,
+          updateController: widget.updateController,
           initialSection: _settingsSection,
           onRecordingChanged: (recording) =>
               _recordingSettingsShortcut = recording,
