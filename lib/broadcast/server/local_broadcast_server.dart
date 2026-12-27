@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:shelf/shelf.dart';
 import 'package:shelf/shelf_io.dart' as shelf_io;
@@ -13,6 +14,7 @@ import '../../data/services/media_storage_service.dart';
 import '../../domain/models/output_layout_config.dart';
 import '../../domain/models/projection_slide.dart';
 import '../../domain/models/verse_annotation.dart';
+import '../../rendering/shaders/procedural_shader_manager.dart';
 import '../broadcast_hub.dart';
 import '../models/broadcast_packet.dart';
 import 'web_templates/overlay_template.dart';
@@ -143,6 +145,43 @@ class LocalBroadcastServer {
       }
     });
 
+    // 2c. Bundled procedural GLSL fragment shaders converted to WebGL 1 for
+    // OBS Browser Source lower-third plate backgrounds (strict preset allowlist).
+    router.get('/media/shader/<presetId>', (
+      Request request,
+      String presetId,
+    ) async {
+      ShaderPreset? preset;
+      for (final candidate in ShaderPreset.values) {
+        if (candidate.id == presetId) {
+          preset = candidate;
+          break;
+        }
+      }
+      if (preset == null) return Response.notFound('Not found');
+
+      try {
+        String rawSource;
+        try {
+          rawSource = await rootBundle.loadString(preset.assetPath);
+        } catch (_) {
+          final file = File(preset.assetPath);
+          if (!file.existsSync()) return Response.notFound('Not found');
+          rawSource = await file.readAsString();
+        }
+        final webGlSource = convertFlutterFragToWebGl(rawSource);
+        return Response.ok(
+          webGlSource,
+          headers: {
+            'content-type': 'text/plain; charset=utf-8',
+            'cache-control': 'public, max-age=3600',
+          },
+        );
+      } catch (_) {
+        return Response.notFound('Not found');
+      }
+    });
+
     router.get(markdownPath, (Request request) {
       const headers = {'cache-control': 'no-store'};
       if (!_markdownEnabled) return Response(503, headers: headers);
@@ -238,6 +277,7 @@ class LocalBroadcastServer {
     ProjectionSlide? nextSlide,
     BroadcastTypographySpec? typography,
     OutputLayoutConfig? layout,
+    Map<String, dynamic>? plateShader,
     StageTimerState? timer,
     ProjectionSlide? stageSlide,
   }) {
@@ -249,6 +289,7 @@ class LocalBroadcastServer {
       nextSlide: nextSlide?.copyWith(speakerNotes: ''),
       typography: typography,
       layout: layout,
+      plateShader: plateShader,
       timer: timer,
     );
     _lastPacket = packet;
@@ -299,14 +340,45 @@ class LocalBroadcastServer {
   }
 
   /// Broadcasts a layout update packet to all connected clients.
-  void broadcastLayout(OutputLayoutConfig layout) {
+  void broadcastLayout(
+    OutputLayoutConfig layout, {
+    Map<String, dynamic>? plateShader,
+  }) {
     _sequence++;
     final packet = LiveBroadcastPacket.layoutUpdate(
       sequence: _sequence,
       layout: layout,
+      plateShader: plateShader,
       screenState: _lastPacket?.screenState ?? ScreenDisplayState.displayed,
     );
+    if (_lastPacket?.slide != null) {
+      _lastPacket = LiveBroadcastPacket.slideUpdate(
+        sequence: _sequence,
+        slide: _lastPacket!.slide!,
+        screenState: _lastPacket!.screenState,
+        nextSlide: _lastPacket!.nextSlide,
+        typography: _lastPacket!.typography,
+        layout: layout,
+        plateShader: plateShader,
+        timer: _lastPacket!.timer,
+      );
+    }
     _sendToAll(packet.toJsonString());
+  }
+
+  /// Converts a Flutter Impeller `.frag` shader into a WebGL 1 fragment shader.
+  static String convertFlutterFragToWebGl(String source) {
+    var out = source.replaceAll('\r\n', '\n');
+    out = out.replaceFirst(
+      '#include <flutter/runtime_effect.glsl>',
+      'precision highp float;',
+    );
+    out = out.replaceFirst(
+      'out vec4 fragColor;',
+      'vec2 FlutterFragCoord() { return vec2(gl_FragCoord.x, uResolution.y - gl_FragCoord.y); }',
+    );
+    out = out.replaceAll('fragColor', 'gl_FragColor');
+    return out;
   }
 
   /// Broadcasts an ultra-compact annotation delta packet to all connected clients.

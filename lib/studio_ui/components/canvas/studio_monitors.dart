@@ -185,7 +185,9 @@ class _SecondaryFeedPreviewState extends State<SecondaryFeedPreview> {
                           child: Align(
                             alignment: Alignment.centerLeft,
                             child: Text(
-                              ChordParser.stripChords(hub.liveSlide.body),
+                              hub.liveSlide.category == SlideCategory.song
+                                  ? ChordParser.stripChords(hub.liveSlide.body)
+                                  : hub.liveSlide.body,
                               maxLines: 3,
                               overflow: TextOverflow.ellipsis,
                             ),

@@ -757,7 +757,9 @@ class StageWebTemplate {
 
     function renderSlideContent(slide) {
       const bullets = Array.isArray(slide.bullets) ? slide.bullets : [];
+      const isSong = (slide.category || '').toUpperCase() === 'SONG';
       const semitones = slide.chordTransposeSemitones || 0;
+      const formatText = (text) => isSong ? formatTextWithChords(text, semitones) : escapeHtml(text || '');
       if (bullets.length > 0) {
         const progressive = !!slide.isProgressiveReveal;
         const visibleStep = progressive ? Math.max(1, slide.visibleStep || 1) : bullets.length;
@@ -772,12 +774,12 @@ class StageWebTemplate {
           const marker = isUpcoming ? '&rsaquo;' : '&bull;';
           return '<li class="bullet-item' + (isUpcoming ? ' upcoming' : '') + '">' +
             '<span class="bullet-dot">' + marker + '</span>' +
-            '<span>' + formatTextWithChords(b, semitones) + '</span></li>';
+            '<span>' + formatText(b) + '</span></li>';
         }).join('');
         currentBody.innerHTML = '<ul class="bullet-list">' + items + '</ul>';
       } else {
         stepPill.style.display = 'none';
-        currentBody.innerHTML = formatTextWithChords(slide.body || '', semitones);
+        currentBody.innerHTML = formatText(slide.body || '');
       }
     }
 

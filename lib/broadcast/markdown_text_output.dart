@@ -56,7 +56,9 @@ String _bodyMarkup(ProjectionSlide slide) {
     );
   }
 
-  final body = ChordParser.stripChords(slide.body);
+  final body = slide.category == SlideCategory.song
+      ? ChordParser.stripChords(slide.body)
+      : slide.body;
   final markup = sliceTextWithAnnotations(
     body,
     slide.annotations,

@@ -28,6 +28,7 @@ class SlideFormattingController extends ChangeNotifier {
   String? _selectionSlideId;
   int? _selectionSlideIndex;
   String _rawSlideBody = '';
+  bool _selectionIsSong = false;
   List<VerseAnnotation> _activeSlideAnnotations = const [];
 
   // Getters
@@ -67,7 +68,9 @@ class SlideFormattingController extends ChangeNotifier {
 
   String get selectedTextSnippet {
     if (!hasActiveSelection || _rawSlideBody.isEmpty) return '';
-    final clean = ChordParser.stripChords(_rawSlideBody);
+    final clean = _selectionIsSong
+        ? ChordParser.stripChords(_rawSlideBody)
+        : _rawSlideBody;
     final start = selectionStart.clamp(0, clean.length);
     final end = selectionEnd.clamp(0, clean.length);
     if (start >= end) return '';
@@ -150,6 +153,7 @@ class SlideFormattingController extends ChangeNotifier {
     required String slideId,
     required int slideIndex,
     required String rawSlideBody,
+    bool isSong = false,
     List<VerseAnnotation>? annotations,
   }) {
     final sameAnnotations = annotations == null ||
@@ -161,6 +165,7 @@ class SlideFormattingController extends ChangeNotifier {
         _currentSelection.start == selection.start &&
         _currentSelection.end == selection.end &&
         _rawSlideBody == rawSlideBody &&
+        _selectionIsSong == isSong &&
         sameAnnotations) {
       return;
     }
@@ -169,6 +174,7 @@ class SlideFormattingController extends ChangeNotifier {
     _selectionSlideId = slideId;
     _selectionSlideIndex = slideIndex;
     _rawSlideBody = rawSlideBody;
+    _selectionIsSong = isSong;
     if (annotations != null) {
       _activeSlideAnnotations = annotations;
     }

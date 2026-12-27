@@ -6,6 +6,7 @@ import '../domain/models/custom_shader_spec.dart';
 import '../domain/models/output_layout_config.dart';
 import '../domain/models/projection_slide.dart';
 import '../domain/models/verse_annotation.dart';
+import '../rendering/canvas/virtual_slide_canvas.dart';
 import 'models/broadcast_packet.dart';
 import 'ndi/ndi_sender_service.dart';
 import 'markdown_text_output.dart';
@@ -228,7 +229,31 @@ class BroadcastHub extends ChangeNotifier {
     final next = List<CustomShaderSpec>.unmodifiable(byId.values);
     if (_sameShaderCatalog(_customShaders, next)) return;
     _customShaders = next;
+    if (_overlayLayout.plateBackgroundType == PlateBackgroundType.shader &&
+        _server.isRunning &&
+        _frozenSnapshot == null) {
+      _server.broadcastLayout(
+        _overlayLayout,
+        plateShader: _resolveOverlayPlateShader(_overlayLayout),
+      );
+    }
     notifyListeners();
+  }
+
+  Map<String, dynamic>? _resolveOverlayPlateShader(OutputLayoutConfig layout) {
+    if (layout.plateBackgroundType != PlateBackgroundType.shader) return null;
+    final bg = resolvePlateShaderBackground(
+      layout.plateShaderId,
+      _customShaders,
+    );
+    if (bg == null) return null;
+    return {
+      'preset': bg.presetIdOrPath ?? 'aurora',
+      'primaryColor': bg.primaryColor.toARGB32(),
+      'secondaryColor': bg.secondaryColor.toARGB32(),
+      'accentColor': bg.accentColor.toARGB32(),
+      'speed': bg.speed,
+    };
   }
 
   static bool _sameShaderCatalog(
@@ -279,12 +304,14 @@ class BroadcastHub extends ChangeNotifier {
 
   void _broadcastCurrentSlide() {
     if (_server.isRunning) {
+      final overlay = projectedOverlayLayout;
       _server.broadcastSlide(
         projectedSlide,
         displayState,
         nextSlide: _nextSlide,
         typography: projectedTypography,
-        layout: projectedOverlayLayout,
+        layout: overlay,
+        plateShader: _resolveOverlayPlateShader(overlay),
         timer: _timerState,
         stageSlide: _liveSlide,
       );
@@ -388,7 +415,10 @@ class BroadcastHub extends ChangeNotifier {
         _publishMarkdown();
       }
       if (overlayChanged && _server.isRunning) {
-        _server.broadcastLayout(_overlayLayout);
+        _server.broadcastLayout(
+          _overlayLayout,
+          plateShader: _resolveOverlayPlateShader(_overlayLayout),
+        );
       }
       if (broadcastChanged || overlayChanged) {
         notifyListeners();
@@ -465,7 +495,10 @@ class BroadcastHub extends ChangeNotifier {
     if (_overlayLayout == layout) return;
     _overlayLayout = layout;
     if (_server.isRunning && _frozenSnapshot == null) {
-      _server.broadcastLayout(layout);
+      _server.broadcastLayout(
+        layout,
+        plateShader: _resolveOverlayPlateShader(layout),
+      );
     }
     notifyListeners();
   }
