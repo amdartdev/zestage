@@ -94,7 +94,9 @@ class VirtualSlideCanvas extends StatelessWidget {
             slide!.header.trim().isNotEmpty ||
             slide!.bullets.isNotEmpty);
     final cleanText = (slide != null && slide!.body.trim().isNotEmpty)
-        ? ChordParser.stripChords(slide!.body)
+        ? (slide!.category == SlideCategory.song
+              ? ChordParser.stripChords(slide!.body)
+              : slide!.body)
         : (slide != null && slide!.bullets.isNotEmpty
               ? slide!.bullets.join('\n')
               : (hasSlideContent ? '' : 'Standby'));

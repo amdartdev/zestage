@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 
+import '../../domain/models/output_layout_config.dart';
 import '../../domain/models/projection_slide.dart';
 import '../../domain/models/slide_style.dart';
 import '../../rendering/canvas/virtual_slide_canvas.dart';
@@ -70,7 +71,10 @@ class _NdiFrameCapturerState extends State<NdiFrameCapturer>
     }
     if (widget.sender.config.outputMode ==
         NdiOutputMode.transparentLowerThird) {
-      return false;
+      final overlayLayout = widget.hub.projectedOverlayLayout;
+      return overlayLayout.plateBackgroundType == PlateBackgroundType.shader &&
+          overlayLayout.cardBackgroundOpacity > 0.0 &&
+          displayState != ScreenDisplayState.textCleared;
     }
     final bgType = widget.hub.projectedSlide.background.type;
     return bgType == BackgroundType.shaderPreset ||

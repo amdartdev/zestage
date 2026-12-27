@@ -51,6 +51,31 @@ void main() {
       expect(bodyOverlay, contains('--plate-opacity'));
       expect(bodyOverlay, contains('plateBorderColor'));
       expect(bodyOverlay, contains('plateImagePath'));
+      expect(bodyOverlay, contains("packet.screenState === 'FROZEN'"));
+      expect(bodyOverlay, contains('fitElementToBox'));
+      expect(bodyOverlay, contains('updatePlateBounds'));
+      expect(bodyOverlay, contains('stripChords'));
+      expect(bodyOverlay, contains('accentBar'));
+      expect(bodyOverlay, contains('plateShaderCanvas'));
+      expect(bodyOverlay, contains('/media/shader/'));
+      expect(bodyOverlay, isNot(contains("currentSlide.header || 'ZESTAGE'")));
+
+      // 2b. Procedural GLSL shader endpoint (/media/shader/<preset>)
+      final reqShader = await client.getUrl(
+        Uri.parse('http://127.0.0.1:$port/media/shader/aurora'),
+      );
+      final resShader = await reqShader.close();
+      expect(resShader.statusCode, equals(HttpStatus.ok));
+      final bodyShader = await utf8.decodeStream(resShader);
+      expect(bodyShader, contains('precision highp float;'));
+      expect(bodyShader, contains('gl_FragColor'));
+      expect(bodyShader, isNot(contains('#include')));
+
+      final reqBadShader = await client.getUrl(
+        Uri.parse('http://127.0.0.1:$port/media/shader/does_not_exist'),
+      );
+      final resBadShader = await reqBadShader.close();
+      expect(resBadShader.statusCode, equals(HttpStatus.notFound));
 
       // 3. Stage Display (/stage)
       final reqStage = await client.getUrl(
