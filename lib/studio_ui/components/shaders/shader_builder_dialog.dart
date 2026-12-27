@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/shortcuts/contextual_save_scope.dart';
 import '../../../core/theme/studio_theme.dart';
 import '../../../domain/models/custom_shader_spec.dart';
 import '../../../rendering/layers/background_layer.dart';
@@ -113,12 +114,21 @@ class _ShaderBuilderDialogState extends State<ShaderBuilderDialog> {
     });
   }
 
+  void _handleSaveShader() {
+    final finalSpec = _finalDraft();
+    widget.onSave?.call(finalSpec);
+    Navigator.of(context).pop(finalSpec);
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.studioColors;
     final size = MediaQuery.of(context).size;
 
-    return Dialog(
+    return ContextualSaveScope(
+      onSave: _handleSaveShader,
+      bindLocalShortcut: true,
+      child: Dialog(
       backgroundColor: colors.panel,
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
       shape: RoundedRectangleBorder(
@@ -157,6 +167,7 @@ class _ShaderBuilderDialogState extends State<ShaderBuilderDialog> {
           ],
         ),
       ),
+    ),
     );
   }
 
@@ -1410,11 +1421,7 @@ class _ShaderBuilderDialogState extends State<ShaderBuilderDialog> {
                 ),
               ],
               ElevatedButton.icon(
-                onPressed: () {
-                  final finalSpec = _finalDraft();
-                  widget.onSave?.call(finalSpec);
-                  Navigator.of(context).pop(finalSpec);
-                },
+                onPressed: _handleSaveShader,
                 icon: const Icon(Icons.check_rounded, size: 16),
                 label: const Text('Save Shader Preset'),
                 style: ElevatedButton.styleFrom(

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../../broadcast/broadcast_hub.dart';
+import '../../core/shortcuts/contextual_save_scope.dart';
 import '../../core/theme/studio_theme.dart';
 import '../../core/utils/file_name_sanitizer.dart';
 import '../../data/services/media_storage_service.dart';
@@ -213,6 +214,18 @@ class _OutputLayoutEditorState extends State<OutputLayoutEditor> {
       widget.hub.setBroadcastLayout(_draft);
       widget.settings.setBroadcastLayout(_draft);
     }
+  }
+
+  void _handleContextualSave() {
+    _persist();
+    if (!widget.applyImmediately) {
+      Navigator.of(context).pop();
+      return;
+    }
+    StudioToastOverlay.show(
+      context,
+      'Saved ${widget.overlay ? 'OBS Lower-Third' : 'Broadcast'} layout',
+    );
   }
 
   void _change(OutputLayoutConfig layout) {
@@ -437,7 +450,10 @@ class _OutputLayoutEditorState extends State<OutputLayoutEditor> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return ContextualSaveScope(
+      onSave: _handleContextualSave,
+      bindLocalShortcut: !widget.applyImmediately,
+      child: ListenableBuilder(
       listenable: widget.settings,
       builder: (context, _) {
         final appSettings = widget.settings.settings;
@@ -908,6 +924,7 @@ class _OutputLayoutEditorState extends State<OutputLayoutEditor> {
           },
         );
       },
+    ),
     );
   }
 }
