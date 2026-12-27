@@ -11,6 +11,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.1.1+14] - 2026-12-27
+
+### Added
+- **OBS Lower-Third WebGL Procedural Shaders**:
+  - Added `/media/shader/<preset>` endpoint on `LocalBroadcastServer` serving all 9 bundled GLSL presets converted to WebGL 1, and wired `plateShader` metadata into `SLIDE_UPDATE` and `LAYOUT_UPDATE` packets so lower-third shader plates render live in OBS Browser Source (`/overlay`) with Freeze pause and CSS gradient fallback.
+- **Perpetual License Checkout, Dev/Live Isolation & Evaluation-Period Purchase Flow**:
+  - Added isolated Paystack NGN checkout & automatic offline Ed25519 fulfillment service (`services/license_checkout`) with Multi-Campus flat per-campus pricing, safe dev/test vs. production/live switching (`LicenseConfig`), and updated docs `/license` call-to-action.
+  - Added non-intrusive **Buy License** entry points during the 40-day evaluation period in `StudioWorkspaceRail`, `StatusTelemetryBar`, and Quick Jump (`Ctrl+K`) (automatically hidden once licensed), adaptive `EvaluationReminderDialog` copy, and deep-linkable **Settings → License & About**.
+  - Added offline-preserving license revocation (`revoked_licenses.dart` SHA-256 hashes, Paystack `refund.processed` webhook, `POST /v1/revoke`, and `sync-revocations.mjs`).
+
+### Fixed
+- **OBS `/overlay` & NDI Lower-Third Parity with Secondary Feed**:
+  - Added automatic text-to-region downscaling (`fitElementToBox` / `fitAllRegions`) in `/overlay` so long verses and lyrics fit without clipping, matching Secondary Feed's `FittedBox(fit: BoxFit.scaleDown)`.
+  - Fixed **Freeze** hiding `/overlay` (now holds the frozen slide cleanly), replaced the hardcoded `LIVE` badge and `'ZESTAGE'` fallback header with the lime accent bar, hid empty header/footer regions from plate bounds, disabled blur/shadow when `cardBackgroundOpacity` is `0`, and added progressive bullet reveal and template parity.
+  - Enabled continuous NDI capture for animated lower-third shader plates in `NdiFrameCapturer`.
+- **Amplified (AMP) & Square-Bracketed Bible Text**:
+  - Scoped `ChordParser.stripChords` strictly to `SlideCategory.song` across Projector, Program Preview, Secondary Feed, OBS `/overlay`, OBS Markdown/Pango, Stage Confidence Monitor, Cue Cards, and Live Word Emphasis so `[...]` text in Bible versions like AMP is always preserved.
+
+---
+
 ## [1.1.0+13] - 2026-12-21
 
 ### Added
