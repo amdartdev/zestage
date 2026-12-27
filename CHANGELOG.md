@@ -11,6 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.1.2+15] - 2026-12-27
+
+### Added
+- **User-Consented Auto-Update Notifier & Automated Installer (`lib/core/updates/`)**:
+  - Added silent background GitHub Releases update checks on startup (church-safe: skipped when offline or when Projector/NDI outputs are live, with an opt-out toggle in **Settings → License & About**).
+  - Added `UpdateAvailableDialog` showing version diff, release notes, live download progress, and explicit user choices (**Download & Install**, **Remind Me Later**, **Skip Version**).
+  - Automated download, **SHA-256 verification against `SHA256SUMS.txt`**, and detached Windows self-update handoff supporting both silent installer (`/SILENT /DIR=...`) and portable mode (`portable.dat` ZIP extraction) with automatic relaunch.
+  - Added manual **Check for Updates** controls in **Settings → License & About** and Quick Jump (`Ctrl+K`).
+
+---
+
 ## [1.1.1+14] - 2026-12-27
 
 ### Added
