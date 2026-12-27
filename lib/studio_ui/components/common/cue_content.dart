@@ -11,7 +11,9 @@ TextSpan cueTextSpan(
   required double fontSize,
   FontWeight weight = FontWeight.normal,
 }) {
-  final clean = ChordParser.stripChords(slide.body);
+  final clean = slide.category == SlideCategory.song
+      ? ChordParser.stripChords(slide.body)
+      : slide.body;
   final segments = sliceTextWithAnnotations(clean, slide.annotations);
   return TextSpan(
     children: [

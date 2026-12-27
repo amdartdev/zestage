@@ -657,7 +657,10 @@ class OverlayWebTemplate {
         }
         body.innerHTML = `<div class="bullet-list">\${itemsHtml.join('')}</div>`;
       } else {
-        const rawText = currentSlide.showChords ? (currentSlide.body || '') : stripChords(currentSlide.body || '');
+        const isSong = (currentSlide.category || '').toUpperCase() === 'SONG';
+        const rawText = (!isSong || currentSlide.showChords)
+          ? (currentSlide.body || '')
+          : stripChords(currentSlide.body || '');
         const displayText = (currentSlide.template === 'key_quote' || currentSlide.template === 'scripture_callout') && rawText
           ? `“\${rawText}”`
           : rawText;

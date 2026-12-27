@@ -221,6 +221,7 @@ class VerseSlideCard extends StatelessWidget {
                           slideId: slide.id,
                           slideIndex: slideIndex,
                           rawSlideBody: slide.body,
+                          isSong: slide.category == SlideCategory.song,
                           annotations: slide.annotations,
                         );
                       } else if (controller.selectionSlideId == slide.id) {
