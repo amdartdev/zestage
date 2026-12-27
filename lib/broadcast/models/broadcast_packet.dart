@@ -63,6 +63,7 @@ class LiveBroadcastPacket {
   final String? alertMessage;
   final BroadcastTypographySpec? typography;
   final OutputLayoutConfig? layout;
+  final Map<String, dynamic>? plateShader;
   final StageTimerState? timer;
 
   const LiveBroadcastPacket({
@@ -76,6 +77,7 @@ class LiveBroadcastPacket {
     this.alertMessage,
     this.typography,
     this.layout,
+    this.plateShader,
     this.timer,
   });
 
@@ -87,6 +89,7 @@ class LiveBroadcastPacket {
     ProjectionSlide? nextSlide,
     BroadcastTypographySpec? typography,
     OutputLayoutConfig? layout,
+    Map<String, dynamic>? plateShader,
     StageTimerState? timer,
   }) {
     return LiveBroadcastPacket(
@@ -99,6 +102,7 @@ class LiveBroadcastPacket {
       annotations: slide.annotations,
       typography: typography,
       layout: layout,
+      plateShader: plateShader,
       timer: timer,
     );
   }
@@ -153,6 +157,7 @@ class LiveBroadcastPacket {
     required int sequence,
     required OutputLayoutConfig layout,
     required ScreenDisplayState screenState,
+    Map<String, dynamic>? plateShader,
   }) {
     return LiveBroadcastPacket(
       type: BroadcastPacketType.layoutUpdate,
@@ -160,6 +165,7 @@ class LiveBroadcastPacket {
       timestamp: DateTime.now().millisecondsSinceEpoch,
       screenState: screenState,
       layout: layout,
+      plateShader: plateShader,
     );
   }
 
@@ -190,6 +196,7 @@ class LiveBroadcastPacket {
       if (alertMessage != null) 'alert': alertMessage,
       if (typography != null) 'typography': typography!.toJson(),
       if (layout != null) 'layout': layout!.toJson(),
+      if (plateShader != null) 'plateShader': plateShader,
       if (timer != null) 'timer': timer!.toJson(),
     };
   }
@@ -231,6 +238,11 @@ class LiveBroadcastPacket {
       layout: json['layout'] != null
           ? OutputLayoutConfig.fromJson(
               json['layout'] as Map<String, dynamic>,
+            )
+          : null,
+      plateShader: json['plateShader'] is Map<String, dynamic>
+          ? Map<String, dynamic>.from(
+              json['plateShader'] as Map<String, dynamic>,
             )
           : null,
       timer: json['timer'] != null
