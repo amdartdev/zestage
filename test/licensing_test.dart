@@ -142,6 +142,39 @@ void main() {
           '${parts[0]}.${parts[1].substring(0, parts[1].length - 1)}A.${parts[2]}';
       expect((await verifierA.verifyKey(tampered)).success, isFalse);
     });
+
+    test('rejects validly signed keys whose licenseId hash is revoked offline', () async {
+      final pair = await LicenseVerifier.generateKeyPair();
+      final payload = LicensePayload(
+        licenseId: 'ZST-REFUNDED-001',
+        licensee: 'Refunded Church',
+        email: 'refund@example.org',
+        tier: LicenseTier.church,
+        issuedAt: DateTime.utc(2026, 12, 26),
+      );
+      final signedKey = await LicenseVerifier.signPayload(
+        payload: payload,
+        privateSeedBase64: pair.privateSeedBase64,
+      );
+      final hash = await LicenseVerifier.hashLicenseId('  ZST-REFUNDED-001  ');
+      expect(hash, hasLength(64));
+      expect(hash, await LicenseVerifier.hashLicenseId('ZST-REFUNDED-001'));
+
+      final activeVerifier = LicenseVerifier(
+        publicKeyBase64: pair.publicKeyBase64,
+        revokedLicenseIdHashes: const <String>{},
+      );
+      expect((await activeVerifier.verifyKey(signedKey)).success, isTrue);
+
+      final revokedVerifier = LicenseVerifier(
+        publicKeyBase64: pair.publicKeyBase64,
+        revokedLicenseIdHashes: {hash},
+      );
+      final result = await revokedVerifier.verifyKey(signedKey);
+      expect(result.success, isFalse);
+      expect(result.isRevoked, isTrue);
+      expect(result.errorMessage, contains('revoked'));
+    });
   });
 
   group('LicenseController (40-Day WinRAR Evaluation & Persistence)', () {
@@ -236,6 +269,49 @@ void main() {
       expect(result.success, isTrue);
       expect(result.payload?.extraCampuses, 2);
       expect(result.payload?.campusesCovered, 3);
+    });
+
+    test('startup gracefully reverts to evaluation mode if stored key is revoked', () async {
+      final pair = await LicenseVerifier.generateKeyPair();
+      final now = DateTime.utc(2026, 1, 10);
+      final key = await LicenseVerifier.signPayload(
+        payload: LicensePayload(
+          licenseId: 'ZST-REVOKE-STARTUP',
+          licensee: 'Grace Church',
+          email: 'media@grace.org',
+          tier: LicenseTier.church,
+          issuedAt: now,
+        ),
+        privateSeedBase64: pair.privateSeedBase64,
+      );
+
+      // Initially activate with an unrevoked verifier
+      final initialController = LicenseController(
+        verifier: LicenseVerifier(
+          publicKeyBase64: pair.publicKeyBase64,
+          revokedLicenseIdHashes: const <String>{},
+        ),
+        clock: () => now,
+      );
+      await initialController.initialize(customDirectory: tempDir);
+      expect((await initialController.activateKey(key)).success, isTrue);
+      expect(initialController.isLicensed, isTrue);
+      initialController.dispose();
+
+      // Simulate upgrading to a release whose offline revocation list includes this key
+      final revokedHash = await LicenseVerifier.hashLicenseId('ZST-REVOKE-STARTUP');
+      final upgradedController = LicenseController(
+        verifier: LicenseVerifier(
+          publicKeyBase64: pair.publicKeyBase64,
+          revokedLicenseIdHashes: {revokedHash},
+        ),
+        clock: () => now,
+      );
+      await upgradedController.initialize(customDirectory: tempDir);
+      expect(upgradedController.isLicensed, isFalse);
+      expect(upgradedController.storedRawKey, isNull);
+      expect(upgradedController.state.status, EvaluationStatus.evaluating);
+      upgradedController.dispose();
     });
   });
 

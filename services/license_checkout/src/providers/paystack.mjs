@@ -3,7 +3,7 @@ import { maxExtraCampuses } from '../license.mjs';
 
 const apiBase = 'https://api.paystack.co';
 const signatureToleranceSeconds = 300;
-const webhookEvents = new Set(['charge.success']);
+const webhookEvents = new Set(['charge.success', 'refund.processed']);
 
 export const webhookPath = '/paystack/webhook';
 export const callbackPath = '/paystack/callback';
@@ -307,6 +307,37 @@ export function createProvider() {
         return { ok: false, status: 400, message: 'Invalid webhook payload.' };
       }
       if (!webhookEvents.has(event?.event)) return { ok: true, ignore: 'ignored' };
+
+      if (event.event === 'refund.processed') {
+        if (event.data?.status !== 'processed') return { ok: true, ignore: 'pending' };
+        const mode = modeFor(env);
+        if (event.data?.domain && event.data.domain !== mode) {
+          return { ok: true, ignore: 'ignored' };
+        }
+        const transactionReference =
+          (typeof event.data?.transaction_reference === 'string' &&
+            event.data.transaction_reference.trim()) ||
+          (typeof event.data?.transaction?.reference === 'string' &&
+            event.data.transaction.reference.trim()) ||
+          '';
+        if (!transactionReference) {
+          return { ok: false, status: 400, message: 'Refund webhook is missing transaction reference.' };
+        }
+        const refundRef =
+          (typeof event.data?.reference === 'string' && event.data.reference.trim()) ||
+          (event.data?.id != null ? String(event.data.id) : '');
+        return {
+          ok: true,
+          action: 'revoke',
+          eventId: refundRef || transactionReference,
+          revocation: {
+            orderId: transactionReference,
+            reason: 'refunded',
+            ref: refundRef || null,
+          },
+        };
+      }
+
       if (event.data?.status !== 'success') return { ok: true, ignore: 'pending' };
 
       const reference = event.data?.reference;

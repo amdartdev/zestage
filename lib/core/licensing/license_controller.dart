@@ -90,6 +90,8 @@ class LicenseController extends ChangeNotifier {
         if (result.success) {
           verifiedPayload = result.payload;
           _storedRawKey = rawKey;
+        } else if (result.isRevoked) {
+          await _persist(firstRunAt: firstRunAt, rawKey: null);
         }
       }
 
