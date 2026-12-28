@@ -1,0 +1,35 @@
+name: CI (Analyze & Smoke Tests)
+
+on:
+  pull_request:
+    branches:
+      - dev
+      - master
+      - main
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze-and-test:
+    name: Flutter Analyze & Core Tests
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Static analysis
+        run: flutter analyze
+
+      - name: Core smoke tests
+        run: flutter test test/licensing_test.dart test/windows_global_hotkeys_test.dart test/markdown_text_output_test.dart test/app_update_test.dart test/contextual_save_scope_test.dart

@@ -138,7 +138,7 @@ extension StudioActionExtension on StudioAction {
       case StudioAction.newPresentation:
         return 'New Sermon Deck / Slide';
       case StudioAction.saveServicePlan:
-        return 'Save Active Service Plan';
+        return 'Save (Context-Aware)';
       case StudioAction.openSettings:
         return 'Open Studio Preferences';
     }
@@ -199,7 +199,7 @@ extension StudioActionExtension on StudioAction {
       case StudioAction.newPresentation:
         return 'Open Slide Studio to build a new sermon presentation or custom slide deck.';
       case StudioAction.saveServicePlan:
-        return 'Save changes to the current service plan to the database.';
+        return 'Save the active editor (deck, song, shader, or layout), or the current service plan.';
       case StudioAction.openSettings:
         return 'Open the studio preferences and hardware tuning dialog.';
     }

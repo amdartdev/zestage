@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/shortcuts/contextual_save_scope.dart';
 import '../../../core/theme/studio_theme.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/importers/universal_song_importer.dart';
@@ -357,7 +358,10 @@ class _SongEditorDialogState extends State<SongEditorDialog> {
       background: BackgroundSpec.shaderAurora,
     );
 
-    return StudioDialogFrame(
+    return ContextualSaveScope(
+      onSave: _handleSave,
+      bindLocalShortcut: true,
+      child: StudioDialogFrame(
       title: widget.initialSong == null ? 'New Song' : 'Edit Song',
       maxWidth: 1080,
       maxHeight: 760,
@@ -526,6 +530,7 @@ class _SongEditorDialogState extends State<SongEditorDialog> {
           ),
         ],
       ),
+    ),
     );
   }
 

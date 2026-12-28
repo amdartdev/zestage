@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sizer/sizer.dart';
 
+import '../../../core/shortcuts/contextual_save_scope.dart';
 import '../../../core/theme/studio_theme.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/database/bible_service.dart';
@@ -601,28 +602,29 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
   Widget build(BuildContext context) {
     final colors = context.studioColors;
 
-    final editor = CallbackShortcuts(
-      bindings: <ShortcutActivator, VoidCallback>{
-        const SingleActivator(LogicalKeyboardKey.keyZ, control: true): () {
-          if (!_isTextInputFocused()) _handleUndo();
-        },
-        const SingleActivator(
-          LogicalKeyboardKey.keyZ,
-          control: true,
-          shift: true,
-        ): () {
-          if (!_isTextInputFocused()) _handleRedo();
-        },
-        const SingleActivator(LogicalKeyboardKey.keyY, control: true): () {
-          if (!_isTextInputFocused()) _handleRedo();
-        },
-        const SingleActivator(LogicalKeyboardKey.keyS, control: true):
-            _handleSaveToLibrary,
-        const SingleActivator(LogicalKeyboardKey.keyD, control: true): () {
-          if (!_isTextInputFocused() && _activeSlide != null) {
-            _duplicateSlide(_activeSlideIndex);
-          }
-        },
+    final editor = ContextualSaveScope(
+      onSave: _handleSaveToLibrary,
+      bindLocalShortcut: !widget.embedded,
+      child: CallbackShortcuts(
+        bindings: <ShortcutActivator, VoidCallback>{
+          const SingleActivator(LogicalKeyboardKey.keyZ, control: true): () {
+            if (!_isTextInputFocused()) _handleUndo();
+          },
+          const SingleActivator(
+            LogicalKeyboardKey.keyZ,
+            control: true,
+            shift: true,
+          ): () {
+            if (!_isTextInputFocused()) _handleRedo();
+          },
+          const SingleActivator(LogicalKeyboardKey.keyY, control: true): () {
+            if (!_isTextInputFocused()) _handleRedo();
+          },
+          const SingleActivator(LogicalKeyboardKey.keyD, control: true): () {
+            if (!_isTextInputFocused() && _activeSlide != null) {
+              _duplicateSlide(_activeSlideIndex);
+            }
+          },
         const SingleActivator(LogicalKeyboardKey.keyN, control: true): () {
           if (!_isTextInputFocused()) _addSlide();
         },
@@ -677,6 +679,7 @@ class _SlideStudioModalState extends State<SlideStudioModal> {
           ],
         ),
       ),
+    ),
     );
     if (widget.embedded) return Material(color: colors.panel, child: editor);
 

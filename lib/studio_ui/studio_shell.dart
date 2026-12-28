@@ -25,6 +25,7 @@ import '../broadcast/ndi/ndi_frame_capturer.dart';
 import '../broadcast/ndi/ndi_sender_service.dart';
 import '../broadcast/projector_output_window.dart';
 import '../core/licensing/license_controller.dart';
+import '../core/shortcuts/contextual_save_scope.dart';
 import '../core/updates/app_update_controller.dart';
 import '../core/shortcuts/shortcut_binding.dart';
 import '../core/shortcuts/shortcut_controller.dart';
@@ -1312,7 +1313,9 @@ class _StudioShellState extends State<StudioShell> {
         _showCreateCustomSlideDialog();
         break;
       case StudioAction.saveServicePlan:
-        _handleSaveServicePlan();
+        if (!ContextualSaveRegistry.instance.triggerActiveSave()) {
+          _handleSaveServicePlan();
+        }
         break;
       case StudioAction.openSettings:
         _openSettings();
