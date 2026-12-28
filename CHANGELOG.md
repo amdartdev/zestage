@@ -11,6 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.1.3+16] - 2026-12-28
+
+### Added
+- **Context-Aware `Ctrl+S` / `Cmd+S` Save Shortcut (`ContextualSaveScope`)**:
+  - `Ctrl+S` (and custom save shortcut bindings) now saves whichever module or modal editor is active—Presentation Decks in Slide Studio, Songs in Song Editor, Shader Presets in Shader Builder, or Broadcast/OBS Lower-Third Layouts—falling back to saving the active Service Plan when no editor is open.
+- **Automated GitHub Actions CI, Release & Docs Triggers**:
+  - Added automatic PR CI checks (`.github/workflows/ci.yml`), automatic Windows Release builds when a new `pubspec.yaml` version is merged into `master` (`.github/workflows/release.yml`), and automatic GitHub Pages docs deployment on every merge to `master` (`.github/workflows/deploy-docs.yml`).
+
+---
+
 ## [1.1.2+15] - 2026-12-27
 
 ### Added
