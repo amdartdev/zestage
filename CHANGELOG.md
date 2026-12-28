@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.1.4+17] - 2026-12-28
+
+### Fixed
+- **Windows Auto-Update Handoff**:
+  - Replaced the visible `cmd.exe` batch loop (`tasklist | find`) with a hidden PowerShell updater script (`apply_zestage_update.ps1` using `Get-Process` + `-WindowStyle Hidden`) so automatic updates apply and relaunch Zestage cleanly without leaving a black terminal window open.
+
+---
+
 ## [1.1.3+16] - 2026-12-28
 
 ### Added
