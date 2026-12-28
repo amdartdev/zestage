@@ -181,7 +181,7 @@ class AppUpdateService {
     final pidValue = currentPid ?? pid;
     final scriptPath = p.join(
       downloadedFile.parent.path,
-      'apply_zestage_update.cmd',
+      'apply_zestage_update.ps1',
     );
     final script = buildWindowsUpdateScript(
       pid: pidValue,
@@ -193,14 +193,24 @@ class AppUpdateService {
     await File(scriptPath).writeAsString(script, flush: true);
 
     await Process.start(
-      'cmd.exe',
-      ['/c', scriptPath],
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-WindowStyle',
+        'Hidden',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-File',
+        scriptPath,
+      ],
       mode: ProcessStartMode.detached,
     );
   }
 
-  /// Generates the Windows batch script used to wait for app exit, apply the
-  /// verified installer or portable archive, and relaunch Zestage.
+  /// Generates the hidden PowerShell script used to wait for app exit, apply
+  /// the verified installer or portable archive, and relaunch Zestage cleanly
+  /// with no console window.
   static String buildWindowsUpdateScript({
     required int pid,
     required String downloadedFilePath,
@@ -208,34 +218,27 @@ class AppUpdateService {
     required String executablePath,
     required bool portableMode,
   }) {
-    final safeDownload = downloadedFilePath.replaceAll('"', '');
-    final safeInstallDir = installDir.replaceAll('"', '');
-    final safeExe = executablePath.replaceAll('"', '');
+    String psQuote(String value) => value.replaceAll("'", "''");
+    final safeDownload = psQuote(downloadedFilePath);
+    final safeInstallDir = psQuote(installDir);
+    final safeExe = psQuote(executablePath);
+    final safeDirArg = psQuote('/DIR="$installDir"');
 
     final applyStep = portableMode
-        ? 'powershell -NoProfile -ExecutionPolicy Bypass -Command '
-              '"Expand-Archive -LiteralPath \'$safeDownload\' '
-              '-DestinationPath \'$safeInstallDir\' -Force"'
-        : 'start "" /wait "$safeDownload" /SILENT /DIR="$safeInstallDir"';
+        ? "Expand-Archive -LiteralPath '$safeDownload' -DestinationPath '$safeInstallDir' -Force"
+        : "Start-Process -FilePath '$safeDownload' -ArgumentList '/SILENT', '$safeDirArg' -Wait -WindowStyle Hidden";
 
-    return '''@echo off
-setlocal
-set "TARGET_PID=$pid"
-set /a TRIES=0
-:waitloop
-tasklist /FI "PID eq %TARGET_PID%" 2>NUL | find /I "%TARGET_PID%" >NUL
-if "%ERRORLEVEL%"=="0" (
-  if %TRIES% GEQ 20 goto apply
-  set /a TRIES+=1
-  timeout /t 1 /nobreak >NUL
-  goto waitloop
-)
-:apply
+    return '''\$ErrorActionPreference = 'SilentlyContinue'
+\$targetPid = $pid
+for (\$i = 0; \$i -lt 40; \$i++) {
+  if (-not (Get-Process -Id \$targetPid -ErrorAction SilentlyContinue)) { break }
+  Start-Sleep -Milliseconds 500
+}
+Start-Sleep -Milliseconds 400
 $applyStep
-if exist "$safeExe" (
-  start "" "$safeExe"
-)
-endlocal
+if (Test-Path -LiteralPath '$safeExe') {
+  Start-Process -FilePath '$safeExe'
+}
 ''';
   }
 
