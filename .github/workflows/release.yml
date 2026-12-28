@@ -2,6 +2,9 @@ name: Release Zestage (Windows GA)
 
 on:
   push:
+    branches:
+      - master
+      - main
     tags:
       - 'v*'
   workflow_dispatch:
@@ -27,22 +30,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          # flutter-version: 3.47.0
-          cache: true
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Static analysis
-        run: flutter analyze
-
-      - name: Smoke test core suites
-        run: flutter test test/licensing_test.dart test/windows_global_hotkeys_test.dart test/markdown_text_output_test.dart
-
       - name: Resolve release version & tag
         id: meta
         shell: pwsh
@@ -66,17 +53,49 @@ jobs:
             $isPrerelease = $true
           }
 
+          $shouldRelease = "true"
+          if ("${{ github.event_name }}" -eq "push" -and "${{ github.ref_type }}" -eq "branch") {
+            $existingTag = git ls-remote --tags origin "refs/tags/$tag"
+            if ($existingTag) {
+              Write-Host "Tag $tag already exists on origin; skipping automatic release."
+              $shouldRelease = "false"
+            }
+          }
+
           "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "prerelease=$($isPrerelease.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          Write-Host "Resolved release: tag=$tag version=$version prerelease=$isPrerelease"
+          "should_release=$shouldRelease" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Resolved release: tag=$tag version=$version prerelease=$isPrerelease should_release=$shouldRelease"
+
+      - name: Setup Flutter
+        if: steps.meta.outputs.should_release == 'true'
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          # flutter-version: 3.47.0
+          cache: true
+
+      - name: Install dependencies
+        if: steps.meta.outputs.should_release == 'true'
+        run: flutter pub get
+
+      - name: Static analysis
+        if: steps.meta.outputs.should_release == 'true'
+        run: flutter analyze
+
+      - name: Smoke test core suites
+        if: steps.meta.outputs.should_release == 'true'
+        run: flutter test test/licensing_test.dart test/windows_global_hotkeys_test.dart test/markdown_text_output_test.dart test/app_update_test.dart test/contextual_save_scope_test.dart
 
       - name: Build Windows release installer & portable ZIP
+        if: steps.meta.outputs.should_release == 'true'
         shell: pwsh
         run: |
           .\packaging\windows\build_windows_release.ps1 -Version "${{ steps.meta.outputs.version }}"
 
       - name: Include OBS Markdown reader
+        if: steps.meta.outputs.should_release == 'true'
         shell: pwsh
         run: |
           $output = "build/packaging/windows"
@@ -86,6 +105,7 @@ jobs:
           Add-Content -LiteralPath (Join-Path $output "SHA256SUMS.txt") -Value "$hash  zestage_markdown.zip"
 
       - name: Publish GitHub Release
+        if: steps.meta.outputs.should_release == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
