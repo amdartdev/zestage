@@ -296,4 +296,52 @@ void main() {
       expect(wav.length, 44 + segment.length * 2);
     });
   });
+
+  group('SherpaStreamingTranscriber (Streaming Zipformer)', () {
+    test('loads INT8 Zipformer and transcribes test WAV faster than real time on CPU', () {
+      const modelDir = '.models/sherpa-onnx-streaming-zipformer-en-2023-06-26';
+      final wavFile = File('$modelDir/test_wavs/0.wav');
+      if (!wavFile.existsSync()) {
+        markTestSkipped('Sherpa-ONNX model not downloaded at $modelDir');
+        return;
+      }
+
+      final transcriber = SherpaStreamingTranscriber.open(modelDir: modelDir);
+      addTearDown(transcriber.dispose);
+
+      final bytes = wavFile.readAsBytesSync();
+      final bd = ByteData.sublistView(bytes, 44);
+      final samples = Float32List(bd.lengthInBytes ~/ 2);
+      for (var i = 0; i < samples.length; i++) {
+        samples[i] = bd.getInt16(i * 2, Endian.little) / 32768.0;
+      }
+
+      final sw = Stopwatch()..start();
+      // Feed in 100ms streaming chunks + 1.2s trailing silence to trigger endpoint
+      var transcript = '';
+      for (var offset = 0; offset < samples.length; offset += 1600) {
+        final end = math.min(offset + 1600, samples.length);
+        final u = transcriber.feedAudio(samples.sublist(offset, end));
+        if (u.finalizedText != null && u.finalizedText!.isNotEmpty) {
+          transcript = u.finalizedText!;
+        } else if (u.partialText.isNotEmpty) {
+          transcript = u.partialText;
+        }
+      }
+      final tail = transcriber.feedAudio(Float32List(16000));
+      if (tail.finalizedText != null && tail.finalizedText!.isNotEmpty) {
+        transcript = tail.finalizedText!;
+      }
+      sw.stop();
+
+      final clipSecs = samples.length / 16000.0;
+      final rtf = (sw.elapsedMilliseconds / 1000.0) / clipSecs;
+      print(
+        'Sherpa-ONNX decoded ${clipSecs.toStringAsFixed(2)}s in '
+        '${sw.elapsedMilliseconds}ms (RTF=${rtf.toStringAsFixed(2)}x): "$transcript"',
+      );
+      expect(transcript.toUpperCase(), contains('AFTER EARLY NIGHTFALL'));
+      expect(rtf, lessThan(0.5));
+    });
+  });
 }

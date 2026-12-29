@@ -159,7 +159,7 @@ class SherpaStreamingTranscriber {
     final decoder = findFile('decoder', preferQuantized: false);
     final joiner = findFile('joiner', preferQuantized: preferInt8);
     final tokensFile = File('${dir.absolute.path}${Platform.pathSeparator}tokens.txt');
-    final bpeFile = File('${dir.absolute.path}${Platform.pathSeparator}bpe.model');
+    final bpeVocabFile = File('${dir.absolute.path}${Platform.pathSeparator}bpe.vocab');
 
     if (encoder == null || decoder == null || joiner == null || !tokensFile.existsSync()) {
       throw StateError(
@@ -168,19 +168,19 @@ class SherpaStreamingTranscriber {
       );
     }
 
-    // Hotwords require modified_beam_search + bpe.model (for English BPE models)
+    // Hotwords require modified_beam_search + text bpe.vocab (not binary bpe.model).
     File? hotwordsFile;
     var decodingMethod = 'greedy_search';
     var modelingUnit = '';
     var bpeVocab = '';
-    if (enableBibleHotwords && bpeFile.existsSync()) {
+    if (enableBibleHotwords && bpeVocabFile.existsSync()) {
       hotwordsFile = File(
         '${Directory.systemTemp.path}${Platform.pathSeparator}zestage_bible_hotwords.txt',
       );
       hotwordsFile.writeAsStringSync(bibleBookHotwords.join('\n'));
       decodingMethod = 'modified_beam_search';
       modelingUnit = 'bpe';
-      bpeVocab = bpeFile.absolute.path;
+      bpeVocab = bpeVocabFile.absolute.path;
     }
 
     final config = sherpa_onnx.OnlineRecognizerConfig(
