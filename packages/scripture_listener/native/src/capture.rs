@@ -1,4 +1,7 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{SampleFormat, Stream, StreamConfig};
@@ -99,7 +102,20 @@ pub fn list_audio_devices_json(include_loopback: bool) -> String {
 /// Owns an active OS audio capture stream pushing resampled 16 kHz mono float
 /// samples directly into the wait-free [SpscAudioRingBuffer].
 pub struct ActiveAudioCapture {
-    _stream: Stream,
+    _stream: Option<Stream>,
+    stop_flag: Option<Arc<AtomicBool>>,
+    worker: Option<JoinHandle<()>>,
+}
+
+impl Drop for ActiveAudioCapture {
+    fn drop(&mut self) {
+        if let Some(flag) = self.stop_flag.take() {
+            flag.store(true, Ordering::Relaxed);
+        }
+        if let Some(handle) = self.worker.take() {
+            let _ = handle.join();
+        }
+    }
 }
 
 // SAFETY: Stream is only started/stopped/dropped under the engine's control on
@@ -112,6 +128,11 @@ impl ActiveAudioCapture {
         device_name: Option<&str>,
         loopback: bool,
     ) -> Result<Self, String> {
+        #[cfg(windows)]
+        if loopback {
+            return Self::start_windows_wasapi_loopback(ring, device_name);
+        }
+
         let host = cpal::default_host();
 
         let (device, supported_config) = if loopback {
@@ -231,6 +252,146 @@ impl ActiveAudioCapture {
             .play()
             .map_err(|e| format!("Failed to start audio capture stream: {e}"))?;
 
-        Ok(Self { _stream: stream })
+        Ok(Self {
+            _stream: Some(stream),
+            stop_flag: None,
+            worker: None,
+        })
+    }
+
+    /// Polling-mode Windows WASAPI loopback capture.
+    ///
+    /// `cpal 0.15` combines `AUDCLNT_STREAMFLAGS_LOOPBACK` with event-driven
+    /// callbacks, which silently delivers 0 frames on many Windows drivers
+    /// (such as Intel SST / Synaptics ISST). Using a 10ms polling loop via
+    /// `wasapi` avoids the event-callback deadlock and streams directly into
+    /// our wait-free `SpscAudioRingBuffer`.
+    #[cfg(windows)]
+    fn start_windows_wasapi_loopback(
+        ring: Arc<SpscAudioRingBuffer>,
+        device_name: Option<&str>,
+    ) -> Result<Self, String> {
+        let stop_flag = Arc::new(AtomicBool::new(false));
+        let stop_worker = Arc::clone(&stop_flag);
+        let desired_name = device_name.map(|s| s.to_string());
+        let (init_tx, init_rx) = std::sync::mpsc::channel::<Result<(), String>>();
+
+        let handle = thread::spawn(move || {
+            let setup = (|| -> Result<(wasapi::AudioClient, wasapi::AudioCaptureClient, usize), String> {
+                let _ = wasapi::initialize_mta();
+                let device = if let Some(ref target) = desired_name {
+                    let collection = wasapi::DeviceCollection::new(&wasapi::Direction::Render)
+                        .map_err(|e| format!("WASAPI render devices error: {e:?}"))?;
+                    let mut found = None;
+                    for i in 0..collection.get_nbr_devices().unwrap_or(0) {
+                        if let Ok(dev) = collection.get_device_at_index(i) {
+                            if dev.get_friendlyname().ok().as_deref() == Some(target.as_str()) {
+                                found = Some(dev);
+                                break;
+                            }
+                        }
+                    }
+                    found.ok_or_else(|| format!("WASAPI loopback device not found: {target}"))?
+                } else {
+                    wasapi::get_default_device(&wasapi::Direction::Render)
+                        .map_err(|e| format!("Default WASAPI render device error: {e:?}"))?
+                };
+
+                let mut audio_client = device
+                    .get_iaudioclient()
+                    .map_err(|e| format!("Get IAudioClient failed: {e:?}"))?;
+
+                // Request 16 kHz mono 16-bit PCM with Windows automatic format conversion
+                let desired_format = wasapi::WaveFormat::new(
+                    16,
+                    16,
+                    &wasapi::SampleType::Int,
+                    16_000,
+                    1,
+                    None,
+                );
+                let (_def_time, min_time) = audio_client
+                    .get_periods()
+                    .map_err(|e| format!("Get periods failed: {e:?}"))?;
+                let buffer_hns = min_time.max(200_000); // >= 20ms
+
+                audio_client
+                    .initialize_client(
+                        &desired_format,
+                        buffer_hns,
+                        &wasapi::Direction::Capture,
+                        &wasapi::ShareMode::Shared,
+                        true, // autoconvert PCM -> 16kHz mono i16
+                    )
+                    .map_err(|e| format!("WASAPI loopback initialize failed: {e:?}"))?;
+
+                let capture_client = audio_client
+                    .get_audiocaptureclient()
+                    .map_err(|e| format!("Get IAudioCaptureClient failed: {e:?}"))?;
+
+                audio_client
+                    .start_stream()
+                    .map_err(|e| format!("WASAPI loopback start_stream failed: {e:?}"))?;
+
+                Ok((audio_client, capture_client, desired_format.get_blockalign() as usize))
+            })();
+
+            let (audio_client, capture_client, block_align) = match setup {
+                Ok(v) => {
+                    let _ = init_tx.send(Ok(()));
+                    v
+                }
+                Err(err) => {
+                    let _ = init_tx.send(Err(err));
+                    return;
+                }
+            };
+
+            let mut byte_queue = std::collections::VecDeque::<u8>::with_capacity(16_384);
+            let mut float_buf = Vec::<f32>::with_capacity(4096);
+
+            while !stop_worker.load(Ordering::Relaxed) {
+                match capture_client.get_next_nbr_frames() {
+                    Ok(Some(frames)) if frames > 0 => {
+                        byte_queue.clear();
+                        if capture_client
+                            .read_from_device_to_deque(&mut byte_queue)
+                            .is_ok()
+                        {
+                            let bytes = byte_queue.make_contiguous();
+                            float_buf.clear();
+                            for chunk in bytes.chunks_exact(block_align.max(2)) {
+                                let sample = i16::from_le_bytes([chunk[0], chunk[1]]);
+                                float_buf.push(sample as f32 / 32768.0);
+                            }
+                            if !float_buf.is_empty() {
+                                ring.push_slice(&float_buf);
+                            }
+                        }
+                    }
+                    _ => {
+                        thread::sleep(Duration::from_millis(10));
+                    }
+                }
+            }
+
+            let _ = audio_client.stop_stream();
+        });
+
+        match init_rx.recv() {
+            Ok(Ok(())) => Ok(Self {
+                _stream: None,
+                stop_flag: Some(stop_flag),
+                worker: Some(handle),
+            }),
+            Ok(Err(e)) => {
+                let _ = handle.join();
+                Err(e)
+            }
+            Err(_) => {
+                let _ = handle.join();
+                Err("WASAPI loopback worker exited unexpectedly".to_string())
+            }
+        }
     }
 }

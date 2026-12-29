@@ -27,7 +27,7 @@ impl Default for SegmenterConfig {
             silence_flush_ms: 400, // finalize utterance after 400ms silence
             max_utterance_ms: 8_000,
             overlap_ms: 1_000,     // 1s overlap on forced long-speech splits
-            energy_threshold: 0.004,
+            energy_threshold: 0.015,
         }
     }
 }

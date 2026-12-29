@@ -11,6 +11,9 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 cpal = "0.15"
 
+[target.'cfg(windows)'.dependencies]
+wasapi = "0.16"
+
 [profile.release]
 opt-level = 3
 lto = true
