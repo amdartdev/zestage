@@ -187,7 +187,13 @@ pub unsafe extern "C" fn sl_start_capture(
     } else {
         CStr::from_ptr(device_name).to_str().ok().filter(|s| !s.is_empty())
     };
-    (*engine).start_capture(name_opt, loopback).is_ok()
+    match (*engine).start_capture(name_opt, loopback) {
+        Ok(()) => true,
+        Err(err) => {
+            eprintln!("[scripture_listener_native] start_capture failed: {err}");
+            false
+        }
+    }
 }
 
 #[no_mangle]
