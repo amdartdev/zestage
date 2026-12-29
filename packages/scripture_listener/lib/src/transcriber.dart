@@ -114,9 +114,11 @@ class WhisperServerTranscriber implements SpeechTranscriber {
   final int threads;
   final String host;
   final int port;
+  final bool carryRollingContext;
 
   Process? _process;
   int _boundPort = 0;
+  String _recentContext = '';
   final HttpClient _http = HttpClient();
 
   WhisperServerTranscriber({
@@ -126,6 +128,7 @@ class WhisperServerTranscriber implements SpeechTranscriber {
     this.threads = 4,
     this.host = '127.0.0.1',
     this.port = 0,
+    this.carryRollingContext = true,
   });
 
   bool get isRunning => _process != null;
@@ -198,6 +201,19 @@ class WhisperServerTranscriber implements SpeechTranscriber {
 
     final wavBytes = encodeMono16kWav(mono16kSamples);
     final boundary = '----ZestageWhisper${DateTime.now().microsecondsSinceEpoch}';
+    final effectivePrompt = (carryRollingContext && _recentContext.isNotEmpty)
+        ? '$initialPrompt $_recentContext'
+        : initialPrompt;
+
+    void addField(BytesBuilder b, String name, String value) {
+      b
+        ..add(utf8.encode('--$boundary\r\n'))
+        ..add(
+          utf8.encode('Content-Disposition: form-data; name="$name"\r\n\r\n'),
+        )
+        ..add(utf8.encode('$value\r\n'));
+    }
+
     final bodyBuilder = BytesBuilder(copy: false)
       ..add(utf8.encode('--$boundary\r\n'))
       ..add(
@@ -207,13 +223,11 @@ class WhisperServerTranscriber implements SpeechTranscriber {
         ),
       )
       ..add(wavBytes)
-      ..add(utf8.encode('\r\n--$boundary\r\n'))
-      ..add(
-        utf8.encode(
-          'Content-Disposition: form-data; name="response_format"\r\n\r\njson\r\n',
-        ),
-      )
-      ..add(utf8.encode('--$boundary--\r\n'));
+      ..add(utf8.encode('\r\n'));
+    addField(bodyBuilder, 'response_format', 'json');
+    addField(bodyBuilder, 'temperature', '0.0');
+    addField(bodyBuilder, 'prompt', effectivePrompt);
+    bodyBuilder.add(utf8.encode('--$boundary--\r\n'));
 
     final payload = bodyBuilder.takeBytes();
     final req = await _http.postUrl(
@@ -236,9 +250,27 @@ class WhisperServerTranscriber implements SpeechTranscriber {
 
     final decoded = jsonDecode(responseText);
     if (decoded is Map<String, dynamic> && decoded['text'] is String) {
-      return (decoded['text'] as String).trim();
+      final cleaned = cleanWhisperTranscript(decoded['text'] as String);
+      if (carryRollingContext && cleaned.isNotEmpty) {
+        final words = cleaned.split(RegExp(r'\s+'));
+        _recentContext = words.length > 20
+            ? words.sublist(words.length - 20).join(' ')
+            : cleaned;
+      }
+      return cleaned;
     }
     return '';
+  }
+
+  /// Strips common Whisper non-speech hallucination markers (`[BLANK_AUDIO]`,
+  /// `[Music]`, `(applause)`, etc.) and collapses whitespace.
+  static String cleanWhisperTranscript(String raw) {
+    final withoutTags = raw
+        .replaceAll(RegExp(r'\[[^\]]*\]'), ' ')
+        .replaceAll(RegExp(r'\((?:music|applause|laughter|silence|cheering|singing|inaudible)[^)]*\)', caseSensitive: false), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    return withoutTags;
   }
 
   Future<void> dispose() async {

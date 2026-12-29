@@ -4,13 +4,14 @@ import 'dart:io';
 import 'package:scripture_listener/scripture_listener.dart';
 
 /// Quick CLI harness to verify live mic / WASAPI loopback capture with zero
-/// dropped frames, optional local `whisper-cli` transcription, and real-time
-/// exact/indirect Bible matching.
+/// dropped frames, persistent local `whisper-server` transcription with
+/// Bible-primed prompting, and full-Bible exact/indirect scripture matching.
 ///
 /// Examples:
 ///   dart run bin/live_demo.dart --list-devices
 ///   dart run bin/live_demo.dart --loopback
-///   dart run bin/live_demo.dart --whisper C:\tools\whisper-cli.exe --model C:\models\ggml-base.en.bin
+///   dart run bin/live_demo.dart --loopback --whisper .whisper\Release\whisper-server.exe --model .models\ggml-base.en.bin
+///   dart run bin/live_demo.dart --loopback --bible "C:\path\to\nkjv.json" --whisper .whisper\Release\whisper-server.exe --model .models\ggml-base.en.bin
 Future<void> main(List<String> args) async {
   final listOnly = args.contains('--list-devices');
   final loopback = args.contains('--loopback');
@@ -22,6 +23,7 @@ Future<void> main(List<String> args) async {
   final deviceName = argValue('--device');
   final whisperPath = argValue('--whisper');
   final modelPath = argValue('--model');
+  final biblePath = argValue('--bible');
 
   final dllPath = Platform.isWindows
       ? 'native/target/release/scripture_listener_native.dll'
@@ -41,6 +43,16 @@ Future<void> main(List<String> args) async {
     }
     if (listOnly) return;
 
+    // Load full Zestage Bible corpus (explicit --bible or auto-discovered from Zestage's bibles folder)
+    final corpus = _loadBibleCorpus(biblePath);
+    final indexSw = Stopwatch()..start();
+    final engine = ScriptureListenerEngine(corpus.verses);
+    indexSw.stop();
+    print(
+      'Indexed ${engine.indexedVerseCount} verses from ${corpus.translationName} '
+      '(${corpus.sourcePath}) in ${indexSw.elapsedMilliseconds}ms.',
+    );
+
     final serverTranscriber = (whisperPath != null && modelPath != null)
         ? WhisperServerTranscriber(
             executablePath: whisperPath,
@@ -52,30 +64,6 @@ Future<void> main(List<String> args) async {
       await serverTranscriber.start();
       print('ready (port ${serverTranscriber.activePort}).');
     }
-
-    final engine = ScriptureListenerEngine(const [
-      IndexedBibleVerse(
-        book: 'John',
-        chapter: 3,
-        verse: 16,
-        text:
-            'For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.',
-      ),
-      IndexedBibleVerse(
-        book: 'Psalms',
-        chapter: 23,
-        verse: 4,
-        text:
-            'Yea, though I walk through the valley of the shadow of death, I will fear no evil: for thou art with me; thy rod and thy staff they comfort me.',
-      ),
-      IndexedBibleVerse(
-        book: 'Romans',
-        chapter: 8,
-        verse: 28,
-        text:
-            'And we know that all things work together for good to them that love God, to them who are the called according to his purpose.',
-      ),
-    ]);
 
     final started = bridge.startCapture(
       deviceName: deviceName,
@@ -117,9 +105,14 @@ Future<void> main(List<String> args) async {
           sw.stop();
           if (text.isNotEmpty) {
             print('  Transcript (${sw.elapsedMilliseconds}ms): "$text"');
+            final matchSw = Stopwatch()..start();
             final suggestions = engine.processTranscript(text);
+            matchSw.stop();
             for (final s in suggestions) {
-              print('  -> Match: $s');
+              final preview = s.previewText == null
+                  ? ''
+                  : ' — "${_truncate(s.previewText!, 96)}"';
+              print('  -> Match (${matchSw.elapsedMilliseconds}ms): $s$preview');
             }
           }
         } finally {
@@ -135,3 +128,44 @@ Future<void> main(List<String> args) async {
     bridge.dispose();
   }
 }
+
+LoadedBibleCorpus _loadBibleCorpus(String? explicitPath) {
+  if (explicitPath != null && explicitPath.isNotEmpty) {
+    return BibleCorpusLoader.loadFromFile(explicitPath);
+  }
+  final discovered = BibleCorpusLoader.discoverInstalledBibleFiles();
+  if (discovered.isNotEmpty) {
+    return BibleCorpusLoader.loadFromFile(discovered.first.path);
+  }
+  return const LoadedBibleCorpus(
+    translationId: 'sample',
+    translationName: 'Built-in Fallback Sample (no Zestage Bible found)',
+    sourcePath: '<embedded>',
+    verses: [
+      IndexedBibleVerse(
+        book: 'John',
+        chapter: 3,
+        verse: 16,
+        text:
+            'For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.',
+      ),
+      IndexedBibleVerse(
+        book: 'Psalms',
+        chapter: 23,
+        verse: 4,
+        text:
+            'Yea, though I walk through the valley of the shadow of death, I will fear no evil: for thou art with me; thy rod and thy staff they comfort me.',
+      ),
+      IndexedBibleVerse(
+        book: 'Romans',
+        chapter: 8,
+        verse: 28,
+        text:
+            'And we know that all things work together for good to them that love God, to them who are the called according to his purpose.',
+      ),
+    ],
+  );
+}
+
+String _truncate(String s, int maxLen) =>
+    s.length <= maxLen ? s : '${s.substring(0, maxLen - 1)}…';

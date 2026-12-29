@@ -108,6 +108,99 @@ void main() {
       expect(matches.first.kind, ScriptureMatchKind.exactReference);
       expect(matches.first.reference, 'Romans 8:28');
       expect(matches.first.confidence, 1.0);
+      expect(matches.first.previewText, contains('work together for good'));
+    });
+
+    test('stitches exact references split across consecutive utterances', () {
+      final engine = ScriptureListenerEngine(sampleCorpus);
+      final first = engine.processTranscript('Turn with me to the book of Romans');
+      expect(first, isEmpty);
+
+      final second = engine.processTranscript('chapter eight verse twenty eight');
+      expect(second, isNotEmpty);
+      expect(second.first.kind, ScriptureMatchKind.exactReference);
+      expect(second.first.reference, 'Romans 8:28');
+      expect(second.first.previewText, contains('work together for good'));
+    });
+
+    test('cleans Whisper non-speech hallucination markers', () {
+      expect(
+        WhisperServerTranscriber.cleanWhisperTranscript(
+          ' [BLANK_AUDIO]  (music) Turn to John 3:16 [Music] ',
+        ),
+        'Turn to John 3:16',
+      );
+      expect(
+        WhisperServerTranscriber.cleanWhisperTranscript('[BLANK_AUDIO]'),
+        isEmpty,
+      );
+    });
+  });
+
+  group('BibleCorpusLoader & Full 31,102-verse Benchmark', () {
+    test('parses Zestage schemaVersion 1 JSON cleanly', () {
+      const sampleJson = '''
+      {
+        "schemaVersion": 1,
+        "id": "nkjv",
+        "name": "NEW KING JAMES VERSION",
+        "books": [
+          {
+            "bookNumber": 19,
+            "name": "Psalm",
+            "chapters": {
+              "23": {
+                "1": "The LORD is my shepherd; I shall not want."
+              }
+            }
+          }
+        ]
+      }
+      ''';
+      final loaded = BibleCorpusLoader.loadFromJsonString(sampleJson);
+      expect(loaded.translationId, 'nkjv');
+      expect(loaded.verses.length, 1);
+      expect(loaded.verses.first.reference, 'Psalms 23:1');
+    });
+
+    test('indexes and queries installed full Zestage Bible rapidly with low false positives', () {
+      final files = BibleCorpusLoader.discoverInstalledBibleFiles();
+      if (files.isEmpty) {
+        markTestSkipped('No installed Zestage Bible JSON found on this machine');
+        return;
+      }
+
+      final loadSw = Stopwatch()..start();
+      final corpus = BibleCorpusLoader.loadFromFile(files.first.path);
+      final engine = ScriptureListenerEngine(corpus.verses);
+      loadSw.stop();
+
+      expect(engine.indexedVerseCount, greaterThan(30000));
+      // Full 31k verse load + index should be well under 5 seconds
+      expect(loadSw.elapsedMilliseconds, lessThan(5000));
+
+      final querySw = Stopwatch()..start();
+      final psalm = engine.processTranscript(
+        'Even though I walk through the valley of the shadow of death I will fear no evil',
+      );
+      querySw.stop();
+
+      expect(psalm, isNotEmpty);
+      expect(psalm.first.reference, 'Psalms 23:4');
+      expect(querySw.elapsedMilliseconds, lessThan(100));
+
+      engine.resetContext();
+      final phil = engine.processTranscript(
+        'I can do all things through Christ who strengthens me',
+      );
+      expect(phil, isNotEmpty);
+      expect(phil.first.reference, 'Philippians 4:13');
+
+      engine.resetContext();
+      final chatter = engine.processTranscript(
+        'Good morning church, we are so glad you joined us today in the building for worship',
+      );
+      expect(chatter, isEmpty);
     });
   });
 
