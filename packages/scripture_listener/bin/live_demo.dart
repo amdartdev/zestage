@@ -60,9 +60,16 @@ Future<void> main(List<String> args) async {
           )
         : null;
     if (serverTranscriber != null) {
-      stdout.write('Loading Whisper model into RAM... ');
+      stdout.write(
+        'Loading Whisper model into RAM (audio_ctx=${serverTranscriber.audioCtx}, best_of=1)... ',
+      );
       await serverTranscriber.start();
       print('ready (port ${serverTranscriber.activePort}).');
+      if (args.contains('--selftest')) {
+        stdout.write('Running 4.0s hardware RTF self-test... ');
+        final selfTest = await runWhisperSelfTest(serverTranscriber);
+        print(selfTest);
+      }
     }
 
     final started = bridge.startCapture(

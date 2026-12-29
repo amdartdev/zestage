@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:scripture_listener/scripture_listener.dart';
@@ -123,7 +124,7 @@ void main() {
       expect(second.first.previewText, contains('work together for good'));
     });
 
-    test('cleans Whisper non-speech hallucination markers', () {
+    test('cleans Whisper non-speech hallucination markers and detects loops/ads', () {
       expect(
         WhisperServerTranscriber.cleanWhisperTranscript(
           ' [BLANK_AUDIO]  (music) Turn to John 3:16 [Music] ',
@@ -134,6 +135,42 @@ void main() {
         WhisperServerTranscriber.cleanWhisperTranscript('[BLANK_AUDIO]'),
         isEmpty,
       );
+      expect(
+        detectWhisperHallucination('Thanks for watching and subscribe!'),
+        isNotNull,
+      );
+      expect(
+        detectWhisperHallucination('the lord the lord lord lord lord lord'),
+        isNotNull,
+      );
+      expect(
+        detectWhisperHallucination('Turn to John chapter 3 verse 16'),
+        isNull,
+      );
+      expect(computeDynamicAudioCtx(16000 * 2), 164); // 2s -> 100 + 64
+      expect(computeDynamicAudioCtx(16000 * 30), 1500); // 30s -> capped at 1500
+    });
+
+    test('deduplicates repeated references within the 1.2s window and tags confidence bands', () {
+      final engine = ScriptureListenerEngine(sampleCorpus);
+      final t0 = DateTime(2026, 12, 29, 10, 0, 0);
+      final first = engine.processTranscript('Turn to John 3:16', now: t0);
+      expect(first, hasLength(1));
+      expect(first.first.band, ScriptureConfidenceBand.confident);
+
+      // Same reference 500ms later is suppressed by 1.2s dedup window
+      final dup = engine.processTranscript(
+        'Turn to John 3:16',
+        now: t0.add(const Duration(milliseconds: 500)),
+      );
+      expect(dup, isEmpty);
+
+      // After 1.5s it can be emitted again
+      final later = engine.processTranscript(
+        'Turn to John 3:16',
+        now: t0.add(const Duration(milliseconds: 1500)),
+      );
+      expect(later, hasLength(1));
     });
   });
 
@@ -224,11 +261,16 @@ void main() {
       );
       addTearDown(bridge.dispose);
 
-      // 500ms silence -> 600ms speech -> 500ms silence at 48kHz stereo
+      // 500ms silence -> 600ms 300Hz stereo speech tone -> 500ms silence at 48kHz
       final silence500ms = Int16List(24000 * 2);
-      final speech600ms = Int16List.fromList(
-        List<int>.filled(28800 * 2, 6000),
-      );
+      final speech600ms = Int16List(28800 * 2);
+      for (var frame = 0; frame < 28800; frame++) {
+        final sample =
+            (math.sin(2.0 * math.pi * 300.0 * frame / 48000.0) * 9000.0)
+                .round();
+        speech600ms[frame * 2] = sample;
+        speech600ms[frame * 2 + 1] = sample;
+      }
 
       bridge.pushPcm16(silence500ms);
       bridge.pushPcm16(speech600ms);
