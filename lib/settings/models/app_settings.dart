@@ -76,6 +76,18 @@ class AppSettings {
   final List<SongbookFeedSource> customSongbookFeeds;
   final Map<String, String> installedSongbookCatalogVersions;
 
+  // Live Transcription & AI Scripture Listener
+  /// Recognition engine mode: `'parakeet'` (default local), `'auto'` (Deepgram
+  /// + automatic local failover), `'deepgram'`, `'zipformer'`, `'whisper'`.
+  final String asrEngineMode;
+
+  /// ID of the default local speech model (used in local mode AND as the
+  /// automatic failover target when using Deepgram hybrid mode).
+  final String defaultLocalSpeechModelId;
+
+  /// Optional Deepgram API key for cloud / hybrid failover transcription.
+  final String? deepgramApiKey;
+
   const AppSettings({
     this.churchName = 'Grace Sanctuary',
     this.operatorName = 'Media Team',
@@ -122,6 +134,9 @@ class AppSettings {
     this.stageDisplayId,
     this.customSongbookFeeds = const [],
     this.installedSongbookCatalogVersions = const {},
+    this.asrEngineMode = 'parakeet',
+    this.defaultLocalSpeechModelId = 'parakeet-tdt-0.6b-v2-int8',
+    this.deepgramApiKey,
   });
 
   static const AppSettings defaults = AppSettings();
@@ -260,6 +275,10 @@ class AppSettings {
     bool clearCustomShortcuts = false,
     List<SongbookFeedSource>? customSongbookFeeds,
     Map<String, String>? installedSongbookCatalogVersions,
+    String? asrEngineMode,
+    String? defaultLocalSpeechModelId,
+    String? deepgramApiKey,
+    bool clearDeepgramApiKey = false,
   }) {
     return AppSettings(
       churchName: churchName ?? this.churchName,
@@ -337,6 +356,12 @@ class AppSettings {
       installedSongbookCatalogVersions: installedSongbookCatalogVersions != null
           ? Map.unmodifiable(installedSongbookCatalogVersions)
           : this.installedSongbookCatalogVersions,
+      asrEngineMode: asrEngineMode ?? this.asrEngineMode,
+      defaultLocalSpeechModelId:
+          defaultLocalSpeechModelId ?? this.defaultLocalSpeechModelId,
+      deepgramApiKey: clearDeepgramApiKey
+          ? null
+          : (deepgramApiKey ?? this.deepgramApiKey),
     );
   }
 
@@ -390,6 +415,10 @@ class AppSettings {
       'customShortcutsJson': customShortcutsJson,
       'customSongbookFeeds': customSongbookFeeds.map((f) => f.toJson()).toList(),
       'installedSongbookCatalogVersions': installedSongbookCatalogVersions,
+      'asrEngineMode': asrEngineMode,
+      'defaultLocalSpeechModelId': defaultLocalSpeechModelId,
+      if (deepgramApiKey != null && deepgramApiKey!.isNotEmpty)
+        'deepgramApiKey': deepgramApiKey,
     };
   }
 
@@ -473,6 +502,11 @@ class AppSettings {
                 const {})
             .map((k, v) => MapEntry(k, v.toString())),
       ),
+      asrEngineMode: json['asrEngineMode'] as String? ?? 'parakeet',
+      defaultLocalSpeechModelId:
+          json['defaultLocalSpeechModelId'] as String? ??
+          'parakeet-tdt-0.6b-v2-int8',
+      deepgramApiKey: json['deepgramApiKey'] as String?,
     );
   }
 

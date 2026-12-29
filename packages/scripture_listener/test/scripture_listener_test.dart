@@ -406,5 +406,35 @@ void main() {
       );
       expect(text.toLowerCase(), contains('after early nightfall'));
     });
+
+    test('SpeechModelManager defaults to Parakeet, detects installed models, and removes them', () async {
+      final tempDir = await Directory.systemTemp.createTemp('zestage_models_');
+      addTearDown(() async {
+        if (tempDir.existsSync()) await tempDir.delete(recursive: true);
+      });
+
+      final mgr = SpeechModelManager(modelsDirectory: tempDir);
+      expect(SpeechModelManager.defaultModelId, 'parakeet-tdt-0.6b-v2-int8');
+      expect(mgr.isInstalled(SpeechModelManager.defaultModelId), isFalse);
+
+      // Simulate installed Parakeet directory with verification marker
+      final parakeetDir = Directory(
+        '${tempDir.path}${Platform.pathSeparator}sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8',
+      )..createSync(recursive: true);
+      File('${parakeetDir.path}${Platform.pathSeparator}tokens.txt')
+          .writeAsStringSync('a 0\n');
+
+      expect(mgr.isInstalled(SpeechModelManager.defaultModelId), isTrue);
+      final cfg = mgr.buildConfig(
+        mode: AsrEngineMode.autoHybrid,
+        defaultLocalModelId: SpeechModelManager.defaultModelId,
+        deepgramApiKey: 'dg-test',
+      );
+      expect(cfg.defaultLocalModelId, 'parakeet-tdt-0.6b-v2-int8');
+      expect(cfg.parakeetModelDir, parakeetDir.path);
+
+      expect(await mgr.removeModel(SpeechModelManager.defaultModelId), isTrue);
+      expect(mgr.isInstalled(SpeechModelManager.defaultModelId), isFalse);
+    });
   });
 }

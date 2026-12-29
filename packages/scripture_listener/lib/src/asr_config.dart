@@ -30,13 +30,17 @@ enum AsrEngineMode {
         return mode;
       }
     }
-    return AsrEngineMode.autoHybrid;
+    return AsrEngineMode.localParakeet;
   }
 }
 
 /// Serializable ASR settings model ready for Zestage's Settings UI.
 class AsrEngineConfig {
   final AsrEngineMode mode;
+
+  /// ID of the user's preferred local model (used in local mode AND as the
+  /// automatic local failover target when [mode] is [AsrEngineMode.autoHybrid]).
+  final String defaultLocalModelId;
 
   /// Optional Deepgram API key (used in [AsrEngineMode.autoHybrid] and
   /// [AsrEngineMode.deepgramCloud]).
@@ -67,7 +71,8 @@ class AsrEngineConfig {
   final int numThreads;
 
   const AsrEngineConfig({
-    this.mode = AsrEngineMode.autoHybrid,
+    this.mode = AsrEngineMode.localParakeet,
+    this.defaultLocalModelId = 'parakeet-tdt-0.6b-v2-int8',
     this.deepgramApiKey,
     this.deepgramModel = 'nova-3',
     this.deepgramEndpointingMs = 75,
@@ -84,6 +89,7 @@ class AsrEngineConfig {
 
   AsrEngineConfig copyWith({
     AsrEngineMode? mode,
+    String? defaultLocalModelId,
     String? deepgramApiKey,
     String? deepgramModel,
     int? deepgramEndpointingMs,
@@ -96,6 +102,7 @@ class AsrEngineConfig {
   }) =>
       AsrEngineConfig(
         mode: mode ?? this.mode,
+        defaultLocalModelId: defaultLocalModelId ?? this.defaultLocalModelId,
         deepgramApiKey: deepgramApiKey ?? this.deepgramApiKey,
         deepgramModel: deepgramModel ?? this.deepgramModel,
         deepgramEndpointingMs:
@@ -112,6 +119,7 @@ class AsrEngineConfig {
 
   Map<String, dynamic> toJson() => {
         'mode': mode.id,
+        'defaultLocalModelId': defaultLocalModelId,
         'deepgramModel': deepgramModel,
         'deepgramEndpointingMs': deepgramEndpointingMs,
         'deepgramUtteranceEndMs': deepgramUtteranceEndMs,
@@ -129,6 +137,8 @@ class AsrEngineConfig {
   }) =>
       AsrEngineConfig(
         mode: AsrEngineMode.fromId(json['mode']?.toString()),
+        defaultLocalModelId: json['defaultLocalModelId']?.toString() ??
+            'parakeet-tdt-0.6b-v2-int8',
         deepgramApiKey: deepgramApiKey,
         deepgramModel: json['deepgramModel']?.toString() ?? 'nova-3',
         deepgramEndpointingMs:

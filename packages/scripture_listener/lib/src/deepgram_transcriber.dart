@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'asr_config.dart';
+import 'parakeet_transcriber.dart';
 import 'sherpa_streaming_transcriber.dart';
+import 'speech_model_manager.dart';
 
 /// Live transcript event emitted by [DeepgramLiveTranscriber] or
 /// [HybridAsrSwitchboard].
@@ -296,23 +299,31 @@ class DeepgramLiveTranscriber {
 }
 
 /// Hybrid ASR switchboard combining Deepgram Nova-3 cloud streaming with
-/// automatic zero-drop local `sherpa-onnx` failover.
+/// automatic zero-drop failover to the user's configured default local model
+/// (`Parakeet-TDT-0.6B-v2` by default, or `Streaming Zipformer` if configured).
 ///
 /// - When `config.mode == AsrEngineMode.autoHybrid` and a Deepgram API key is
-///   provided, streams to Deepgram first and automatically fails over to
-///   [localFallback] (Streaming Zipformer) if the socket drops or times out,
-///   retrying cloud reconnection in the background every 10 seconds.
-/// - When offline or in pure local mode, routes directly to [localFallback].
+///   provided, streams to Deepgram first and automatically fails over to the
+///   default local model if the socket drops or times out, retrying cloud
+///   reconnection in the background every 10 seconds.
+/// - When offline or in pure local mode, routes directly to the default local model.
 class HybridAsrSwitchboard {
   final AsrEngineConfig config;
   final DeepgramLiveTranscriber? _deepgram;
+  final ParakeetOfflineTranscriber? _localParakeet;
   final SherpaStreamingTranscriber? _localZipformer;
+  final String _activeLocalBackendName;
 
   AsrFailoverState _state;
   DateTime? _lastReconnectAttempt;
   bool _reconnecting = false;
   StreamSubscription<LiveTranscriptEvent>? _dgSub;
   StreamSubscription<String>? _dgErrSub;
+
+  // Lightweight VAD utterance buffer used when failing over to offline Parakeet
+  final List<double> _parakeetBuffer = [];
+  int _parakeetSilentSamples = 0;
+  bool _parakeetInSpeech = false;
 
   final StreamController<LiveTranscriptEvent> _events =
       StreamController<LiveTranscriptEvent>.broadcast();
@@ -322,23 +333,26 @@ class HybridAsrSwitchboard {
   HybridAsrSwitchboard._({
     required this.config,
     DeepgramLiveTranscriber? deepgram,
+    ParakeetOfflineTranscriber? localParakeet,
     SherpaStreamingTranscriber? localZipformer,
+    required String activeLocalBackendName,
     required AsrFailoverState initialState,
   })  : _deepgram = deepgram,
+        _localParakeet = localParakeet,
         _localZipformer = localZipformer,
+        _activeLocalBackendName = activeLocalBackendName,
         _state = initialState {
     if (_deepgram != null) {
       _dgSub = _deepgram!.events.listen((e) {
         if (!_events.isClosed) _events.add(e);
       });
       _dgErrSub = _deepgram!.connectionErrors.listen((err) {
-        if (_localZipformer != null &&
-            config.mode == AsrEngineMode.autoHybrid) {
+        if (hasLocalFallback && config.mode == AsrEngineMode.autoHybrid) {
           _state = AsrFailoverState.cloudReconnectingLocalActive;
-          _localZipformer!.reset();
+          _resetLocalBuffers();
           if (!_statusLog.isClosed) {
             _statusLog.add(
-              '$err -> failed over seamlessly to local Sherpa-ONNX',
+              '$err -> failed over seamlessly to default local model ($_activeLocalBackendName)',
             );
           }
         } else if (!_statusLog.isClosed) {
@@ -349,17 +363,63 @@ class HybridAsrSwitchboard {
   }
 
   AsrFailoverState get state => _state;
+  String get activeLocalBackendName => _activeLocalBackendName;
+  bool get hasLocalFallback =>
+      _localParakeet != null || _localZipformer != null;
   Stream<LiveTranscriptEvent> get events => _events.stream;
   Stream<String> get statusLog => _statusLog.stream;
 
+  void _resetLocalBuffers() {
+    _localZipformer?.reset();
+    _parakeetBuffer.clear();
+    _parakeetSilentSamples = 0;
+    _parakeetInSpeech = false;
+  }
+
   static Future<HybridAsrSwitchboard> start(AsrEngineConfig config) async {
+    ParakeetOfflineTranscriber? localParakeet;
     SherpaStreamingTranscriber? localZipformer;
-    if (config.zipformerModelDir != null &&
-        Directory(config.zipformerModelDir!).existsSync()) {
-      localZipformer = SherpaStreamingTranscriber.open(
-        modelDir: config.zipformerModelDir!,
-        numThreads: config.numThreads,
-      );
+    var localName = 'none';
+
+    final defaultSpec = SpeechModelManager.findById(config.defaultLocalModelId);
+    final preferZipformer =
+        config.mode == AsrEngineMode.localStreamingZipformer ||
+            defaultSpec?.engineMode == AsrEngineMode.localStreamingZipformer;
+
+    bool tryOpenParakeet() {
+      if (config.parakeetModelDir != null &&
+          Directory(config.parakeetModelDir!).existsSync()) {
+        localParakeet = ParakeetOfflineTranscriber.open(
+          modelDir: config.parakeetModelDir!,
+          numThreads: config.numThreads,
+        );
+        localName = 'parakeet';
+        return true;
+      }
+      return false;
+    }
+
+    bool tryOpenZipformer() {
+      if (config.zipformerModelDir != null &&
+          Directory(config.zipformerModelDir!).existsSync()) {
+        localZipformer = SherpaStreamingTranscriber.open(
+          modelDir: config.zipformerModelDir!,
+          numThreads: config.numThreads,
+        );
+        localName = 'zipformer';
+        return true;
+      }
+      return false;
+    }
+
+    // Load the user's configured default local model first (Parakeet by default),
+    // falling back to whichever other local Sherpa model is installed.
+    if (config.mode != AsrEngineMode.deepgramCloud) {
+      if (preferZipformer) {
+        if (!tryOpenZipformer()) tryOpenParakeet();
+      } else {
+        if (!tryOpenParakeet()) tryOpenZipformer();
+      }
     }
 
     DeepgramLiveTranscriber? deepgram;
@@ -377,8 +437,9 @@ class HybridAsrSwitchboard {
       try {
         await deepgram.connect();
         state = AsrFailoverState.cloudPrimary;
-      } catch (e) {
+      } catch (_) {
         if (config.mode == AsrEngineMode.deepgramCloud) {
+          localParakeet?.dispose();
           localZipformer?.dispose();
           await deepgram.dispose();
           rethrow;
@@ -390,7 +451,9 @@ class HybridAsrSwitchboard {
     return HybridAsrSwitchboard._(
       config: config,
       deepgram: deepgram,
+      localParakeet: localParakeet,
       localZipformer: localZipformer,
+      activeLocalBackendName: localName,
       initialState: state,
     );
   }
@@ -406,14 +469,16 @@ class HybridAsrSwitchboard {
       final ok = _deepgram!.sendFloatAudio(mono16kSamples);
       if (ok) return;
       // Immediate zero-drop failover on send error
-      if (_localZipformer != null && config.mode == AsrEngineMode.autoHybrid) {
+      if (hasLocalFallback && config.mode == AsrEngineMode.autoHybrid) {
         _state = AsrFailoverState.cloudReconnectingLocalActive;
-        _localZipformer!.reset();
+        _resetLocalBuffers();
       }
     }
 
-    // Local streaming fallback (or pure local Zipformer mode)
-    if (_localZipformer != null) {
+    // Local fallback: Parakeet-TDT (default) or Streaming Zipformer
+    if (_localParakeet != null) {
+      _feedLocalParakeet(mono16kSamples);
+    } else if (_localZipformer != null) {
       final u = _localZipformer!.feedAudio(mono16kSamples);
       if (u.finalizedText != null && u.finalizedText!.isNotEmpty) {
         _events.add(LiveTranscriptEvent(
@@ -445,7 +510,7 @@ class HybridAsrSwitchboard {
         _reconnecting = true;
         _deepgram!.connect().then((_) {
           _state = AsrFailoverState.cloudPrimary;
-          _localZipformer?.reset();
+          _resetLocalBuffers();
           if (!_statusLog.isClosed) {
             _statusLog.add('Deepgram cloud restored -> handed back cleanly');
           }
@@ -458,10 +523,67 @@ class HybridAsrSwitchboard {
     }
   }
 
+  void _feedLocalParakeet(Float32List chunk) {
+    var sumSq = 0.0;
+    for (var i = 0; i < chunk.length; i++) {
+      final s = chunk[i];
+      sumSq += s * s;
+    }
+    final rms = math.sqrt(sumSq / chunk.length);
+    final voiced = rms >= 0.015;
+
+    if (!_parakeetInSpeech) {
+      if (voiced) {
+        _parakeetInSpeech = true;
+        _parakeetSilentSamples = 0;
+        _parakeetBuffer.addAll(chunk);
+      }
+      return;
+    }
+
+    _parakeetBuffer.addAll(chunk);
+    if (voiced) {
+      _parakeetSilentSamples = 0;
+    } else {
+      _parakeetSilentSamples += chunk.length;
+    }
+
+    // Flush on 400ms silence (6400 samples) or 3.0s continuous speech (48000 samples)
+    final shouldFlush =
+        _parakeetSilentSamples >= 6400 || _parakeetBuffer.length >= 48000;
+    if (shouldFlush && _parakeetBuffer.length >= 4800) {
+      final samples = Float32List.fromList(_parakeetBuffer);
+      final overlap = _parakeetSilentSamples >= 6400
+          ? const <double>[]
+          : _parakeetBuffer.sublist(math.max(0, _parakeetBuffer.length - 6400));
+      _parakeetBuffer
+        ..clear()
+        ..addAll(overlap);
+      _parakeetSilentSamples = 0;
+      if (overlap.isEmpty) {
+        _parakeetInSpeech = false;
+      }
+
+      final sw = Stopwatch()..start();
+      final text = _localParakeet!.transcribeSync(samples);
+      sw.stop();
+      if (text.isNotEmpty && !_events.isClosed) {
+        _events.add(LiveTranscriptEvent(
+          text: text,
+          isFinal: true,
+          speechFinal: true,
+          source: 'parakeet',
+          latencyMs: sw.elapsedMilliseconds,
+        ));
+      }
+    }
+  }
+
   Future<void> dispose() async {
     await _dgSub?.cancel();
     await _dgErrSub?.cancel();
     await _deepgram?.dispose();
+    _localParakeet?.dispose();
     _localZipformer?.dispose();
     await _events.close();
     await _statusLog.close();
