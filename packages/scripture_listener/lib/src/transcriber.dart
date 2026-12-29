@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -99,5 +101,156 @@ class WhisperCliTranscriber implements SpeechTranscriber {
         await tempDir.delete(recursive: true);
       }
     }
+  }
+}
+
+/// Persistent local `whisper-server.exe` transcriber that keeps the Whisper
+/// model warm in RAM and serves `/inference` over localhost, cutting
+/// per-utterance latency from ~5s down to sub-second.
+class WhisperServerTranscriber implements SpeechTranscriber {
+  final String executablePath;
+  final String modelPath;
+  final String initialPrompt;
+  final int threads;
+  final String host;
+  final int port;
+
+  Process? _process;
+  int _boundPort = 0;
+  final HttpClient _http = HttpClient();
+
+  WhisperServerTranscriber({
+    required this.executablePath,
+    required this.modelPath,
+    this.initialPrompt = WhisperCliTranscriber.defaultBiblePrompt,
+    this.threads = 4,
+    this.host = '127.0.0.1',
+    this.port = 0,
+  });
+
+  bool get isRunning => _process != null;
+  int get activePort => _boundPort;
+
+  /// Starts `whisper-server` and waits until the HTTP server accepts requests.
+  Future<void> start({Duration startupTimeout = const Duration(seconds: 30)}) async {
+    if (_process != null) return;
+
+    // Pick a free ephemeral localhost port when port == 0
+    if (port == 0) {
+      final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      _boundPort = probe.port;
+      await probe.close();
+    } else {
+      _boundPort = port;
+    }
+
+    _process = await Process.start(
+      executablePath,
+      [
+        '--host',
+        host,
+        '--port',
+        '$_boundPort',
+        '-m',
+        modelPath,
+        '-t',
+        '$threads',
+        '--language',
+        'en',
+        '--no-timestamps',
+        '--prompt',
+        initialPrompt,
+        '--carry-initial-prompt',
+      ],
+      runInShell: false,
+    );
+
+    // Drain stdout/stderr so the child process never blocks on full pipe buffers
+    _process!.stdout.listen((_) {});
+    _process!.stderr.listen((_) {});
+
+    final deadline = DateTime.now().add(startupTimeout);
+    while (DateTime.now().isBefore(deadline)) {
+      try {
+        final req = await _http
+            .getUrl(Uri.http('$host:$_boundPort', '/'))
+            .timeout(const Duration(milliseconds: 500));
+        final res = await req.close().timeout(const Duration(milliseconds: 500));
+        await res.drain<void>();
+        return;
+      } catch (_) {
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+      }
+    }
+
+    await dispose();
+    throw TimeoutException(
+      'whisper-server did not become ready within ${startupTimeout.inSeconds}s.',
+    );
+  }
+
+  @override
+  Future<String> transcribe(Float32List mono16kSamples) async {
+    if (mono16kSamples.isEmpty) return '';
+    if (_process == null) {
+      await start();
+    }
+
+    final wavBytes = encodeMono16kWav(mono16kSamples);
+    final boundary = '----ZestageWhisper${DateTime.now().microsecondsSinceEpoch}';
+    final bodyBuilder = BytesBuilder(copy: false)
+      ..add(utf8.encode('--$boundary\r\n'))
+      ..add(
+        utf8.encode(
+          'Content-Disposition: form-data; name="file"; filename="utterance.wav"\r\n'
+          'Content-Type: audio/wav\r\n\r\n',
+        ),
+      )
+      ..add(wavBytes)
+      ..add(utf8.encode('\r\n--$boundary\r\n'))
+      ..add(
+        utf8.encode(
+          'Content-Disposition: form-data; name="response_format"\r\n\r\njson\r\n',
+        ),
+      )
+      ..add(utf8.encode('--$boundary--\r\n'));
+
+    final payload = bodyBuilder.takeBytes();
+    final req = await _http.postUrl(
+      Uri.http('$host:$_boundPort', '/inference'),
+    );
+    req.headers.set(
+      HttpHeaders.contentTypeHeader,
+      'multipart/form-data; boundary=$boundary',
+    );
+    req.contentLength = payload.length;
+    req.add(payload);
+
+    final res = await req.close();
+    final responseText = await utf8.decodeStream(res);
+    if (res.statusCode != HttpStatus.ok) {
+      throw HttpException(
+        'whisper-server /inference returned HTTP ${res.statusCode}: $responseText',
+      );
+    }
+
+    final decoded = jsonDecode(responseText);
+    if (decoded is Map<String, dynamic> && decoded['text'] is String) {
+      return (decoded['text'] as String).trim();
+    }
+    return '';
+  }
+
+  Future<void> dispose() async {
+    final proc = _process;
+    _process = null;
+    if (proc != null) {
+      proc.kill();
+      await proc.exitCode.timeout(
+        const Duration(seconds: 3),
+        onTimeout: () => -1,
+      );
+    }
+    _http.close(force: true);
   }
 }

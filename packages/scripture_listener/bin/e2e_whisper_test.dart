@@ -57,7 +57,7 @@ Future<void> main(List<String> args) async {
   final dllPath = File(
     'native/target/release/scripture_listener_native.dll',
   ).absolute.path;
-  final whisperExe = File('.whisper/Release/whisper-cli.exe').absolute.path;
+  final whisperServerExe = File('.whisper/Release/whisper-server.exe').absolute.path;
   final modelPath = File('.models/ggml-base.en.bin').absolute.path;
 
   final bridge = NativeAudioPipelineBridge.open(
@@ -65,9 +65,16 @@ Future<void> main(List<String> args) async {
     inputSampleRate: sampleRate,
     inputChannels: channels,
   );
-  final transcriber = WhisperCliTranscriber(
-    executablePath: whisperExe,
+  final transcriber = WhisperServerTranscriber(
+    executablePath: whisperServerExe,
     modelPath: modelPath,
+  );
+  final bootSw = Stopwatch()..start();
+  await transcriber.start();
+  bootSw.stop();
+  print(
+    'whisper-server warm on port ${transcriber.activePort} '
+    '(model loaded once in ${bootSw.elapsedMilliseconds}ms)',
   );
   final engine = ScriptureListenerEngine(const [
     IndexedBibleVerse(
@@ -152,6 +159,7 @@ Future<void> main(List<String> args) async {
       }
     }
   } finally {
+    await transcriber.dispose();
     bridge.dispose();
   }
 }

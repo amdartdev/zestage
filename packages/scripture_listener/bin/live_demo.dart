@@ -41,12 +41,17 @@ Future<void> main(List<String> args) async {
     }
     if (listOnly) return;
 
-    final transcriber = (whisperPath != null && modelPath != null)
-        ? WhisperCliTranscriber(
+    final serverTranscriber = (whisperPath != null && modelPath != null)
+        ? WhisperServerTranscriber(
             executablePath: whisperPath,
             modelPath: modelPath,
           )
         : null;
+    if (serverTranscriber != null) {
+      stdout.write('Loading Whisper model into RAM... ');
+      await serverTranscriber.start();
+      print('ready (port ${serverTranscriber.activePort}).');
+    }
 
     final engine = ScriptureListenerEngine(const [
       IndexedBibleVerse(
@@ -95,10 +100,12 @@ Future<void> main(List<String> args) async {
         '[UTTERANCE] ${seconds}s (${segment.length} samples) | pushed=${stats.totalSamplesPushed} dropped=${stats.droppedSamples}',
       );
 
-      if (transcriber != null) {
-        final text = await transcriber.transcribe(segment);
+      if (serverTranscriber != null) {
+        final sw = Stopwatch()..start();
+        final text = await serverTranscriber.transcribe(segment);
+        sw.stop();
         if (text.isNotEmpty) {
-          print('  Transcript: "$text"');
+          print('  Transcript (${sw.elapsedMilliseconds}ms): "$text"');
           final suggestions = engine.processTranscript(text);
           for (final s in suggestions) {
             print('  -> Match: $s');
@@ -109,6 +116,7 @@ Future<void> main(List<String> args) async {
 
     await ProcessSignal.sigint.watch().first;
     timer.cancel();
+    await serverTranscriber?.dispose();
   } finally {
     bridge.dispose();
   }
