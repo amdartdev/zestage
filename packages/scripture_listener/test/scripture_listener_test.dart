@@ -1,0 +1,154 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:scripture_listener/scripture_listener.dart';
+import 'package:test/test.dart';
+
+void main() {
+  group('SpokenReferenceParser', () {
+    test('parses exact and spoken Bible references including ranges and homophones', () {
+      expect(
+        SpokenReferenceParser.extractReferences('Turn to John 3:16 today')
+            .map((r) => r.formatted)
+            .toList(),
+        ['John 3:16'],
+      );
+
+      expect(
+        SpokenReferenceParser.extractReferences(
+          'Let us read John three verse sixteen together',
+        ).map((r) => r.formatted).toList(),
+        ['John 3:16'],
+      );
+
+      expect(
+        SpokenReferenceParser.extractReferences(
+          'Open to first corinthians chapter thirteen verses four to seven',
+        ).map((r) => r.formatted).toList(),
+        ['1 Corinthians 13:4-7'],
+      );
+
+      // Common STT homophone ("songs" -> "Psalms") and compound spoken numbers
+      expect(
+        SpokenReferenceParser.extractReferences(
+          'In songs twenty three verse one we see the shepherd',
+        ).map((r) => r.formatted).toList(),
+        ['Psalms 23:1'],
+      );
+
+      expect(
+        SpokenReferenceParser.extractReferences(
+          'Psalm one hundred and nineteen verse one hundred and five',
+        ).map((r) => r.formatted).toList(),
+        ['Psalms 119:105'],
+      );
+    });
+  });
+
+  group('IndirectQuoteMatcher & ScriptureListenerEngine', () {
+    final sampleCorpus = const [
+      IndexedBibleVerse(
+        book: 'John',
+        chapter: 3,
+        verse: 16,
+        text:
+            'For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.',
+      ),
+      IndexedBibleVerse(
+        book: 'Psalms',
+        chapter: 23,
+        verse: 4,
+        text:
+            'Yea, though I walk through the valley of the shadow of death, I will fear no evil: for thou art with me; thy rod and thy staff they comfort me.',
+      ),
+      IndexedBibleVerse(
+        book: 'Hebrews',
+        chapter: 11,
+        verse: 1,
+        text:
+            'Now faith is the substance of things hoped for, the evidence of things not seen.',
+      ),
+      IndexedBibleVerse(
+        book: 'Romans',
+        chapter: 8,
+        verse: 28,
+        text:
+            'And we know that all things work together for good to them that love God, to them who are the called according to his purpose.',
+      ),
+    ];
+
+    test('matches indirect Bible quotes and ignores unrelated speech', () {
+      final engine = ScriptureListenerEngine(sampleCorpus);
+
+      final psalmMatches = engine.processTranscript(
+        'Even though I walk through the valley of the shadow of death I will fear no evil',
+      );
+      expect(psalmMatches, isNotEmpty);
+      expect(psalmMatches.first.kind, ScriptureMatchKind.indirectQuote);
+      expect(psalmMatches.first.reference, 'Psalms 23:4');
+
+      final hebrewsMatches = engine.processTranscript(
+        'Remember church, faith is the substance of things hoped for and evidence of things not seen',
+      );
+      expect(hebrewsMatches, isNotEmpty);
+      expect(hebrewsMatches.first.reference, 'Hebrews 11:1');
+
+      final chatter = engine.processTranscript(
+        'Welcome everyone to Sunday service, please silence your phones before we begin announcements',
+      );
+      expect(chatter, isEmpty);
+    });
+
+    test('pins exact references ahead of indirect quote matches', () {
+      final engine = ScriptureListenerEngine(sampleCorpus);
+      final matches = engine.processTranscript(
+        'Turn to Romans eight verse twenty eight where it says all things work together for good to them that love God',
+      );
+      expect(matches, isNotEmpty);
+      expect(matches.first.kind, ScriptureMatchKind.exactReference);
+      expect(matches.first.reference, 'Romans 8:28');
+      expect(matches.first.confidence, 1.0);
+    });
+  });
+
+  group('Rust NativeAudioPipelineBridge (FFI)', () {
+    test('resamples 48kHz stereo PCM16 and emits VAD segment with zero dropped samples', () {
+      final dllPath = Platform.isWindows
+          ? 'native/target/release/scripture_listener_native.dll'
+          : Platform.isMacOS
+          ? 'native/target/release/libscripture_listener_native.dylib'
+          : 'native/target/release/libscripture_listener_native.so';
+      final dllFile = File(dllPath);
+      if (!dllFile.existsSync()) {
+        markTestSkipped('Native library not built at $dllPath');
+        return;
+      }
+
+      final bridge = NativeAudioPipelineBridge.open(
+        libraryPath: dllFile.absolute.path,
+        inputSampleRate: 48000,
+        inputChannels: 2,
+      );
+      addTearDown(bridge.dispose);
+
+      // 500ms silence -> 600ms speech -> 500ms silence at 48kHz stereo
+      final silence500ms = Int16List(24000 * 2);
+      final speech600ms = Int16List.fromList(
+        List<int>.filled(28800 * 2, 6000),
+      );
+
+      bridge.pushPcm16(silence500ms);
+      bridge.pushPcm16(speech600ms);
+      bridge.pushPcm16(silence500ms);
+
+      final segment = bridge.pollSegment();
+      expect(segment, isNotNull);
+      expect(segment!.length, greaterThan(18000));
+
+      final stats = bridge.stats();
+      expect(stats.droppedSamples, 0);
+      expect(stats.segmentsEmitted, 1);
+      expect(stats.totalSamplesPushed, greaterThan(20000));
+    });
+  });
+}
