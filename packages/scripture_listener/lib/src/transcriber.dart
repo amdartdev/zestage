@@ -35,6 +35,12 @@ String? detectWhisperHallucination(String text) {
     'bye.',
     'you',
     'amen.',
+    'chapter.',
+    'chapter',
+    'verse.',
+    'chapter, verse.',
+    'chapter, verse',
+    'bible scripture references.',
   };
   if (exactArtifacts.contains(lower)) {
     return 'short silence artifact';
@@ -214,17 +220,15 @@ Uint8List encodeMono16kWav(Float32List samples, {int sampleRate = 16000}) {
 /// `audio_ctx` sizing and an initial 66-book biblical hotword prompt.
 class WhisperCliTranscriber implements SpeechTranscriber {
   static const String defaultBiblePrompt =
-      'Bible scripture references. Genesis, Exodus, Leviticus, Numbers, '
-      'Deuteronomy, Joshua, Judges, Ruth, 1 Samuel, 2 Samuel, 1 Kings, '
-      '2 Kings, 1 Chronicles, 2 Chronicles, Ezra, Nehemiah, Esther, Job, '
-      'Psalms, Proverbs, Ecclesiastes, Song of Solomon, Isaiah, Jeremiah, '
-      'Lamentations, Ezekiel, Daniel, Hosea, Joel, Amos, Obadiah, Jonah, '
-      'Micah, Nahum, Habakkuk, Zephaniah, Haggai, Zechariah, Malachi, '
-      'Matthew, Mark, Luke, John, Acts, Romans, 1 Corinthians, 2 Corinthians, '
-      'Galatians, Ephesians, Philippians, Colossians, 1 Thessalonians, '
-      '2 Thessalonians, 1 Timothy, 2 Timothy, Titus, Philemon, Hebrews, '
-      'James, 1 Peter, 2 Peter, 1 John, 2 John, 3 John, Jude, Revelation. '
-      'Chapter, verse.';
+      'Genesis, Exodus, Leviticus, Numbers, Deuteronomy, Joshua, Judges, Ruth, '
+      '1 Samuel, 2 Samuel, 1 Kings, 2 Kings, 1 Chronicles, 2 Chronicles, Ezra, '
+      'Nehemiah, Esther, Job, Psalms, Proverbs, Ecclesiastes, Song of Solomon, '
+      'Isaiah, Jeremiah, Lamentations, Ezekiel, Daniel, Hosea, Joel, Amos, '
+      'Obadiah, Jonah, Micah, Nahum, Habakkuk, Zephaniah, Haggai, Zechariah, '
+      'Malachi, Matthew, Mark, Luke, John, Acts, Romans, 1 Corinthians, '
+      '2 Corinthians, Galatians, Ephesians, Philippians, Colossians, '
+      '1 Thessalonians, 2 Thessalonians, 1 Timothy, 2 Timothy, Titus, Philemon, '
+      'Hebrews, James, 1 Peter, 2 Peter, 1 John, 2 John, 3 John, Jude, Revelation.';
 
   final String executablePath;
   final String modelPath;

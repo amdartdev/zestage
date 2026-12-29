@@ -31,8 +31,8 @@ class ScriptureSuggestion {
 /// High-level scripture suggestion engine combining exact spoken reference
 /// extraction and indirect lexical quote matching over a rolling transcript.
 class ScriptureListenerEngine {
-  static const double defaultMaybeThreshold = 0.40;
-  static const double defaultConfidentThreshold = 0.50;
+  static const double defaultMaybeThreshold = 0.50;
+  static const double defaultConfidentThreshold = 0.58;
   static const Duration defaultDedupWindow = Duration(milliseconds: 1200);
 
   final IndirectQuoteMatcher _quoteMatcher;

@@ -135,6 +135,7 @@ class NativeAudioPipelineBridge {
   late final _DestroyDart _destroy;
   late final _PushPcm16Dart _pushPcm16;
   late final _PollSegmentDart _pollSegment;
+  late final _PollSegmentDart _readAudioChunk;
   late final _GetStatsDart _getStats;
   late final _ListDevicesDart _listDevices;
   late final _FreeStringDart _freeString;
@@ -148,6 +149,7 @@ class NativeAudioPipelineBridge {
     _destroy = _lib.lookupFunction<_DestroyNative, _DestroyDart>('sl_engine_destroy');
     _pushPcm16 = _lib.lookupFunction<_PushPcm16Native, _PushPcm16Dart>('sl_push_pcm16');
     _pollSegment = _lib.lookupFunction<_PollSegmentNative, _PollSegmentDart>('sl_poll_segment');
+    _readAudioChunk = _lib.lookupFunction<_PollSegmentNative, _PollSegmentDart>('sl_read_audio_chunk');
     _getStats = _lib.lookupFunction<_GetStatsNative, _GetStatsDart>('sl_get_stats');
     _listDevices = _lib.lookupFunction<_ListDevicesNative, _ListDevicesDart>('sl_list_audio_devices');
     _freeString = _lib.lookupFunction<_FreeStringNative, _FreeStringDart>('sl_free_string');
@@ -193,6 +195,20 @@ class NativeAudioPipelineBridge {
     try {
       final count = _pollSegment(_handle, ptr, maxSamples);
       if (count == 0) return null;
+      return Float32List.fromList(ptr.asTypedList(count));
+    } finally {
+      calloc.free(ptr);
+    }
+  }
+
+  /// Drains continuous 16 kHz mono float samples directly from the Rust
+  /// wait-free ring buffer for incremental streaming ASR (`sherpa-onnx`).
+  Float32List readAudioChunk({int maxSamples = 4096}) {
+    if (_handle == nullptr) return Float32List(0);
+    final ptr = calloc<Float>(maxSamples);
+    try {
+      final count = _readAudioChunk(_handle, ptr, maxSamples);
+      if (count == 0) return Float32List(0);
       return Float32List.fromList(ptr.asTypedList(count));
     } finally {
       calloc.free(ptr);

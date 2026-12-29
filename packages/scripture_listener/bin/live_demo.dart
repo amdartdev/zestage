@@ -4,14 +4,13 @@ import 'dart:io';
 import 'package:scripture_listener/scripture_listener.dart';
 
 /// Quick CLI harness to verify live mic / WASAPI loopback capture with zero
-/// dropped frames, persistent local `whisper-server` transcription with
-/// Bible-primed prompting, and full-Bible exact/indirect scripture matching.
+/// dropped frames, true streaming `sherpa-onnx` Zipformer OR persistent local
+/// `whisper-server` transcription, and full-Bible exact/indirect scripture matching.
 ///
 /// Examples:
 ///   dart run bin/live_demo.dart --list-devices
-///   dart run bin/live_demo.dart --loopback
+///   dart run bin/live_demo.dart --loopback --sherpa .models\sherpa-onnx-streaming-zipformer-en-2023-06-26
 ///   dart run bin/live_demo.dart --loopback --whisper .whisper\Release\whisper-server.exe --model .models\ggml-base.en.bin
-///   dart run bin/live_demo.dart --loopback --bible "C:\path\to\nkjv.json" --whisper .whisper\Release\whisper-server.exe --model .models\ggml-base.en.bin
 Future<void> main(List<String> args) async {
   final listOnly = args.contains('--list-devices');
   final loopback = args.contains('--loopback');
@@ -21,6 +20,7 @@ Future<void> main(List<String> args) async {
   }
 
   final deviceName = argValue('--device');
+  final sherpaModelDir = argValue('--sherpa');
   final whisperPath = argValue('--whisper');
   final modelPath = argValue('--model');
   final biblePath = argValue('--bible');
@@ -53,13 +53,22 @@ Future<void> main(List<String> args) async {
       '(${corpus.sourcePath}) in ${indexSw.elapsedMilliseconds}ms.',
     );
 
-    final serverTranscriber = (whisperPath != null && modelPath != null)
-        ? WhisperServerTranscriber(
-            executablePath: whisperPath,
-            modelPath: modelPath,
-          )
-        : null;
-    if (serverTranscriber != null) {
+    SherpaStreamingTranscriber? sherpaTranscriber;
+    WhisperServerTranscriber? serverTranscriber;
+
+    if (sherpaModelDir != null) {
+      stdout.write('Loading Sherpa-ONNX streaming model from $sherpaModelDir... ');
+      final loadSw = Stopwatch()..start();
+      sherpaTranscriber = SherpaStreamingTranscriber.open(
+        modelDir: sherpaModelDir,
+      );
+      loadSw.stop();
+      print('ready in ${loadSw.elapsedMilliseconds}ms (streaming CPU + 66 Bible hotwords).');
+    } else if (whisperPath != null && modelPath != null) {
+      serverTranscriber = WhisperServerTranscriber(
+        executablePath: whisperPath,
+        modelPath: modelPath,
+      );
       stdout.write(
         'Loading Whisper model into RAM (audio_ctx=${serverTranscriber.audioCtx}, best_of=1)... ',
       );
@@ -83,54 +92,114 @@ Future<void> main(List<String> args) async {
     }
 
     print(
-      '\nListening (${loopback ? "WASAPI loopback" : "microphone"})... Press Ctrl+C to stop.',
+      '\nListening (${loopback ? "WASAPI loopback" : "microphone"} | '
+      '${sherpaTranscriber != null ? "sherpa-onnx streaming" : serverTranscriber != null ? "whisper-server" : "capture-only"})... '
+      'Press Ctrl+C to stop.',
     );
 
-    var ticks = 0;
-    var transcribing = false;
-    final timer = Timer.periodic(const Duration(milliseconds: 150), (_) async {
-      ticks++;
-      if (transcribing) return;
-      final segment = bridge.pollSegment();
-      final stats = bridge.stats();
-      if (ticks % 13 == 0 && segment == null) {
-        print(
-          '[LEVEL] pushed=${stats.totalSamplesPushed} dropped=${stats.droppedSamples} '
-          'rms=${stats.lastRms.toStringAsFixed(4)} segments=${stats.segmentsEmitted}',
-        );
-      }
-      if (segment == null) return;
-      final seconds = (segment.length / 16000.0).toStringAsFixed(2);
-      print(
-        '[UTTERANCE] ${seconds}s (${segment.length} samples) | pushed=${stats.totalSamplesPushed} dropped=${stats.droppedSamples}',
-      );
+    late final Timer timer;
+    if (sherpaTranscriber != null) {
+      // True incremental streaming mode: drain 16kHz audio every 60ms with zero VAD chunk boundaries
+      var lastPartial = '';
+      var ticks = 0;
+      timer = Timer.periodic(const Duration(milliseconds: 60), (_) {
+        ticks++;
+        final chunk = bridge.readAudioChunk(maxSamples: 4096);
+        final stats = bridge.stats();
 
-      if (serverTranscriber != null) {
-        transcribing = true;
-        try {
-          final sw = Stopwatch()..start();
-          final text = await serverTranscriber.transcribe(segment);
-          sw.stop();
-          if (text.isNotEmpty) {
-            print('  Transcript (${sw.elapsedMilliseconds}ms): "$text"');
-            final matchSw = Stopwatch()..start();
-            final suggestions = engine.processTranscript(text);
-            matchSw.stop();
+        if (chunk.isEmpty) {
+          if (ticks % 40 == 0) {
+            print(
+              '[LEVEL] pushed=${stats.totalSamplesPushed} dropped=${stats.droppedSamples} '
+              'rms=${stats.lastRms.toStringAsFixed(4)}',
+            );
+          }
+          return;
+        }
+
+        final update = sherpaTranscriber!.feedAudio(chunk);
+
+        if (update.finalizedText != null && update.finalizedText!.isNotEmpty) {
+          lastPartial = '';
+          final text = update.finalizedText!;
+          print('[FINAL ${update.decodeMs}ms | dropped=${stats.droppedSamples}] "$text"');
+          final matchSw = Stopwatch()..start();
+          final suggestions = engine.processTranscript(text);
+          matchSw.stop();
+          for (final s in suggestions) {
+            final preview = s.previewText == null
+                ? ''
+                : ' — "${_truncate(s.previewText!, 96)}"';
+            print('  -> Match (${matchSw.elapsedMilliseconds}ms): $s$preview');
+          }
+        } else if (update.partialText.isNotEmpty && update.partialText != lastPartial) {
+          lastPartial = update.partialText;
+          print('  [live ${update.decodeMs}ms] ${update.partialText}');
+          // Fast-lane exact reference extraction on live partials (1.2s dedup inside engine)
+          final fastExact = SpokenReferenceParser.extractReferences(update.partialText);
+          if (fastExact.isNotEmpty) {
+            final suggestions = engine.processTranscript(
+              update.partialText,
+              maxIndirectMatches: 0,
+            );
             for (final s in suggestions) {
               final preview = s.previewText == null
                   ? ''
                   : ' — "${_truncate(s.previewText!, 96)}"';
-              print('  -> Match (${matchSw.elapsedMilliseconds}ms): $s$preview');
+              print('  => FAST-LANE: $s$preview');
             }
           }
-        } finally {
-          transcribing = false;
         }
-      }
-    });
+      });
+    } else {
+      // Batch VAD-segmented mode (Whisper or capture-only)
+      var ticks = 0;
+      var transcribing = false;
+      timer = Timer.periodic(const Duration(milliseconds: 150), (_) async {
+        ticks++;
+        if (transcribing) return;
+        final segment = bridge.pollSegment();
+        final stats = bridge.stats();
+        if (ticks % 13 == 0 && segment == null) {
+          print(
+            '[LEVEL] pushed=${stats.totalSamplesPushed} dropped=${stats.droppedSamples} '
+            'rms=${stats.lastRms.toStringAsFixed(4)} segments=${stats.segmentsEmitted}',
+          );
+        }
+        if (segment == null) return;
+        final seconds = (segment.length / 16000.0).toStringAsFixed(2);
+        print(
+          '[UTTERANCE] ${seconds}s (${segment.length} samples) | pushed=${stats.totalSamplesPushed} dropped=${stats.droppedSamples}',
+        );
+
+        if (serverTranscriber != null) {
+          transcribing = true;
+          try {
+            final sw = Stopwatch()..start();
+            final text = await serverTranscriber.transcribe(segment);
+            sw.stop();
+            if (text.isNotEmpty) {
+              print('  Transcript (${sw.elapsedMilliseconds}ms): "$text"');
+              final matchSw = Stopwatch()..start();
+              final suggestions = engine.processTranscript(text);
+              matchSw.stop();
+              for (final s in suggestions) {
+                final preview = s.previewText == null
+                    ? ''
+                    : ' — "${_truncate(s.previewText!, 96)}"';
+                print('  -> Match (${matchSw.elapsedMilliseconds}ms): $s$preview');
+              }
+            }
+          } finally {
+            transcribing = false;
+          }
+        }
+      });
+    }
 
     await ProcessSignal.sigint.watch().first;
     timer.cancel();
+    sherpaTranscriber?.dispose();
     await serverTranscriber?.dispose();
   } finally {
     bridge.dispose();

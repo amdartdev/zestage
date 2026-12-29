@@ -85,6 +85,18 @@ impl ScriptureAudioEngine {
         seg
     }
 
+    /// Drains up to `out.len()` continuous 16 kHz mono `f32` samples directly
+    /// from the wait-free SPSC ring buffer for true incremental streaming ASR
+    /// (such as `sherpa-onnx` OnlineRecognizer) without VAD chunk boundaries.
+    pub fn read_audio_chunk(&mut self, out: &mut [f32]) -> usize {
+        let n = self.ring.pop_slice(out);
+        if n > 0 {
+            let sum_sq: f32 = out[..n].iter().map(|&x| x * x).sum();
+            self.last_rms = (sum_sq / n as f32).sqrt();
+        }
+        n
+    }
+
     pub fn stats(&self) -> SlEngineStats {
         SlEngineStats {
             total_samples_pushed: self.ring.total_pushed(),
@@ -144,6 +156,19 @@ pub unsafe extern "C" fn sl_poll_segment(
         }
         None => 0,
     }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn sl_read_audio_chunk(
+    engine: *mut ScriptureAudioEngine,
+    out_samples: *mut f32,
+    max_samples: usize,
+) -> usize {
+    if engine.is_null() || out_samples.is_null() || max_samples == 0 {
+        return 0;
+    }
+    let slice = std::slice::from_raw_parts_mut(out_samples, max_samples);
+    (*engine).read_audio_chunk(slice)
 }
 
 #[no_mangle]
