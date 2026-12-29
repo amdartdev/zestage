@@ -34,6 +34,18 @@ class SherpaStreamUpdate {
 class SherpaStreamingTranscriber {
   static bool _bindingsInitialized = false;
 
+  /// Ensures `sherpa_onnx` native FFI bindings are initialized once per isolate,
+  /// preloading `sherpa_onnx_windows`'s bundled `onnxruntime.dll` on Windows so
+  /// an older `C:\Windows\System32\onnxruntime.dll` never shadows it.
+  static void ensureBindingsInitialized() {
+    if (_bindingsInitialized) return;
+    if (Platform.isWindows) {
+      _preloadBundledOnnxRuntimeOnWindows();
+    }
+    sherpa_onnx.initBindings();
+    _bindingsInitialized = true;
+  }
+
   /// Canonical Bible book hotwords (boosted in `modified_beam_search` when
   /// a BPE model / hotwords file is supported by the transducer).
   static const List<String> bibleBookHotwords = [
@@ -121,13 +133,7 @@ class SherpaStreamingTranscriber {
     double rule2MinTrailingSilence = 0.9,
     double rule3MinUtteranceLength = 15.0,
   }) {
-    if (!_bindingsInitialized) {
-      if (Platform.isWindows) {
-        _preloadBundledOnnxRuntimeOnWindows();
-      }
-      sherpa_onnx.initBindings();
-      _bindingsInitialized = true;
-    }
+    ensureBindingsInitialized();
 
     final dir = Directory(modelDir);
     if (!dir.existsSync()) {

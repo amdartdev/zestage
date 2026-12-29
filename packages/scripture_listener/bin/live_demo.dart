@@ -4,13 +4,18 @@ import 'dart:io';
 import 'package:scripture_listener/scripture_listener.dart';
 
 /// Quick CLI harness to verify live mic / WASAPI loopback capture with zero
-/// dropped frames, true streaming `sherpa-onnx` Zipformer OR persistent local
-/// `whisper-server` transcription, and full-Bible exact/indirect scripture matching.
+/// dropped frames across all configurable ASR modes:
+///   - `--mode auto`       Deepgram Nova-3 cloud primary + local Sherpa failover
+///   - `--mode deepgram`   Deepgram Nova-3 cloud only (`--deepgram-key` or `DEEPGRAM_API_KEY`)
+///   - `--mode parakeet`   100% offline NVIDIA Parakeet-TDT-0.6B-v2 INT8 (CPU)
+///   - `--mode zipformer`  100% offline Streaming Zipformer EN INT8 (~50ms partials)
+///   - `--mode whisper`    100% offline local `whisper-server.exe`
 ///
 /// Examples:
 ///   dart run bin/live_demo.dart --list-devices
-///   dart run bin/live_demo.dart --loopback --sherpa .models\sherpa-onnx-streaming-zipformer-en-2023-06-26
-///   dart run bin/live_demo.dart --loopback --whisper .whisper\Release\whisper-server.exe --model .models\ggml-base.en.bin
+///   dart run bin/live_demo.dart --loopback --mode parakeet
+///   dart run bin/live_demo.dart --loopback --mode zipformer
+///   dart run bin/live_demo.dart --loopback --mode auto --deepgram-key YOUR_KEY
 Future<void> main(List<String> args) async {
   final listOnly = args.contains('--list-devices');
   final loopback = args.contains('--loopback');
@@ -20,10 +25,42 @@ Future<void> main(List<String> args) async {
   }
 
   final deviceName = argValue('--device');
-  final sherpaModelDir = argValue('--sherpa');
+  final modeArg = argValue('--mode');
+  final parakeetDir = argValue('--parakeet') ??
+      '.models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8';
+  final zipformerDir = argValue('--sherpa') ??
+      argValue('--zipformer') ??
+      '.models/sherpa-onnx-streaming-zipformer-en-2023-06-26';
+  final deepgramKey =
+      argValue('--deepgram-key') ?? Platform.environment['DEEPGRAM_API_KEY'];
   final whisperPath = argValue('--whisper');
   final modelPath = argValue('--model');
   final biblePath = argValue('--bible');
+
+  // Resolve requested ASR mode (keeps backward-compatible --sherpa / --whisper flags)
+  final AsrEngineMode mode;
+  if (modeArg != null) {
+    mode = AsrEngineMode.fromId(modeArg);
+  } else if (args.contains('--sherpa')) {
+    mode = AsrEngineMode.localStreamingZipformer;
+  } else if (whisperPath != null && modelPath != null) {
+    mode = AsrEngineMode.localWhisper;
+  } else if (deepgramKey != null && deepgramKey.isNotEmpty) {
+    mode = AsrEngineMode.autoHybrid;
+  } else if (Directory(parakeetDir).existsSync()) {
+    mode = AsrEngineMode.localParakeet;
+  } else {
+    mode = AsrEngineMode.localStreamingZipformer;
+  }
+
+  final config = AsrEngineConfig(
+    mode: mode,
+    deepgramApiKey: deepgramKey,
+    parakeetModelDir: parakeetDir,
+    zipformerModelDir: zipformerDir,
+    whisperExecutablePath: whisperPath,
+    whisperModelPath: modelPath,
+  );
 
   final dllPath = Platform.isWindows
       ? 'native/target/release/scripture_listener_native.dll'
@@ -43,7 +80,6 @@ Future<void> main(List<String> args) async {
     }
     if (listOnly) return;
 
-    // Load full Zestage Bible corpus (explicit --bible or auto-discovered from Zestage's bibles folder)
     final corpus = _loadBibleCorpus(biblePath);
     final indexSw = Stopwatch()..start();
     final engine = ScriptureListenerEngine(corpus.verses);
@@ -53,32 +89,58 @@ Future<void> main(List<String> args) async {
       '(${corpus.sourcePath}) in ${indexSw.elapsedMilliseconds}ms.',
     );
 
-    SherpaStreamingTranscriber? sherpaTranscriber;
-    WhisperServerTranscriber? serverTranscriber;
+    HybridAsrSwitchboard? hybridSwitchboard;
+    ParakeetOfflineTranscriber? parakeetTranscriber;
+    WhisperServerTranscriber? whisperTranscriber;
 
-    if (sherpaModelDir != null) {
-      stdout.write('Loading Sherpa-ONNX streaming model from $sherpaModelDir... ');
-      final loadSw = Stopwatch()..start();
-      sherpaTranscriber = SherpaStreamingTranscriber.open(
-        modelDir: sherpaModelDir,
-      );
-      loadSw.stop();
-      print('ready in ${loadSw.elapsedMilliseconds}ms (streaming CPU + 66 Bible hotwords).');
-    } else if (whisperPath != null && modelPath != null) {
-      serverTranscriber = WhisperServerTranscriber(
-        executablePath: whisperPath,
-        modelPath: modelPath,
-      );
-      stdout.write(
-        'Loading Whisper model into RAM (audio_ctx=${serverTranscriber.audioCtx}, best_of=1)... ',
-      );
-      await serverTranscriber.start();
-      print('ready (port ${serverTranscriber.activePort}).');
-      if (args.contains('--selftest')) {
-        stdout.write('Running 4.0s hardware RTF self-test... ');
-        final selfTest = await runWhisperSelfTest(serverTranscriber);
-        print(selfTest);
-      }
+    switch (config.mode) {
+      case AsrEngineMode.autoHybrid:
+      case AsrEngineMode.deepgramCloud:
+      case AsrEngineMode.localStreamingZipformer:
+        stdout.write('Starting ASR (${config.mode.id})... ');
+        final sw = Stopwatch()..start();
+        hybridSwitchboard = await HybridAsrSwitchboard.start(config);
+        sw.stop();
+        print('ready in ${sw.elapsedMilliseconds}ms (state=${hybridSwitchboard.state.name}).');
+        hybridSwitchboard.statusLog.listen((msg) => print('[ASR] $msg'));
+        break;
+
+      case AsrEngineMode.localParakeet:
+        stdout.write('Loading Parakeet-TDT-0.6B-v2 INT8 from ${config.parakeetModelDir}... ');
+        final sw = Stopwatch()..start();
+        parakeetTranscriber = ParakeetOfflineTranscriber.open(
+          modelDir: config.parakeetModelDir!,
+          numThreads: config.numThreads,
+        );
+        sw.stop();
+        print('ready in ${sw.elapsedMilliseconds}ms.');
+        if (args.contains('--selftest')) {
+          stdout.write('Running 4.0s CPU RTF self-test... ');
+          print(await runWhisperSelfTest(parakeetTranscriber));
+        }
+        break;
+
+      case AsrEngineMode.localWhisper:
+        if (config.whisperExecutablePath == null ||
+            config.whisperModelPath == null) {
+          stderr.writeln('Whisper mode requires --whisper <exe> --model <bin>.');
+          exitCode = 1;
+          return;
+        }
+        whisperTranscriber = WhisperServerTranscriber(
+          executablePath: config.whisperExecutablePath!,
+          modelPath: config.whisperModelPath!,
+        );
+        stdout.write(
+          'Loading Whisper model into RAM (audio_ctx=${whisperTranscriber.audioCtx}, best_of=1)... ',
+        );
+        await whisperTranscriber.start();
+        print('ready (port ${whisperTranscriber.activePort}).');
+        if (args.contains('--selftest')) {
+          stdout.write('Running 4.0s CPU RTF self-test... ');
+          print(await runWhisperSelfTest(whisperTranscriber));
+        }
+        break;
     }
 
     final started = bridge.startCapture(
@@ -92,39 +154,24 @@ Future<void> main(List<String> args) async {
     }
 
     print(
-      '\nListening (${loopback ? "WASAPI loopback" : "microphone"} | '
-      '${sherpaTranscriber != null ? "sherpa-onnx streaming" : serverTranscriber != null ? "whisper-server" : "capture-only"})... '
+      '\nListening (${loopback ? "WASAPI loopback" : "microphone"} | mode=${config.mode.id})... '
       'Press Ctrl+C to stop.',
     );
 
     late final Timer timer;
-    if (sherpaTranscriber != null) {
-      // True incremental streaming mode: drain 16kHz audio every 60ms with zero VAD chunk boundaries
+    StreamSubscription<LiveTranscriptEvent>? eventSub;
+
+    if (hybridSwitchboard != null) {
       var lastPartial = '';
-      var ticks = 0;
-      timer = Timer.periodic(const Duration(milliseconds: 60), (_) {
-        ticks++;
-        final chunk = bridge.readAudioChunk(maxSamples: 4096);
+      eventSub = hybridSwitchboard.events.listen((event) {
         final stats = bridge.stats();
-
-        if (chunk.isEmpty) {
-          if (ticks % 40 == 0) {
-            print(
-              '[LEVEL] pushed=${stats.totalSamplesPushed} dropped=${stats.droppedSamples} '
-              'rms=${stats.lastRms.toStringAsFixed(4)}',
-            );
-          }
-          return;
-        }
-
-        final update = sherpaTranscriber!.feedAudio(chunk);
-
-        if (update.finalizedText != null && update.finalizedText!.isNotEmpty) {
+        if (event.isFinal) {
           lastPartial = '';
-          final text = update.finalizedText!;
-          print('[FINAL ${update.decodeMs}ms | dropped=${stats.droppedSamples}] "$text"');
+          print(
+            '[FINAL ${event.source} ${event.latencyMs}ms | dropped=${stats.droppedSamples}] "${event.text}"',
+          );
           final matchSw = Stopwatch()..start();
-          final suggestions = engine.processTranscript(text);
+          final suggestions = engine.processTranscript(event.text);
           matchSw.stop();
           for (final s in suggestions) {
             final preview = s.previewText == null
@@ -132,14 +179,13 @@ Future<void> main(List<String> args) async {
                 : ' — "${_truncate(s.previewText!, 96)}"';
             print('  -> Match (${matchSw.elapsedMilliseconds}ms): $s$preview');
           }
-        } else if (update.partialText.isNotEmpty && update.partialText != lastPartial) {
-          lastPartial = update.partialText;
-          print('  [live ${update.decodeMs}ms] ${update.partialText}');
-          // Fast-lane exact reference extraction on live partials (1.2s dedup inside engine)
-          final fastExact = SpokenReferenceParser.extractReferences(update.partialText);
+        } else if (event.text != lastPartial) {
+          lastPartial = event.text;
+          print('  [live ${event.source} ${event.latencyMs}ms] ${event.text}');
+          final fastExact = SpokenReferenceParser.extractReferences(event.text);
           if (fastExact.isNotEmpty) {
             final suggestions = engine.processTranscript(
-              update.partialText,
+              event.text,
               maxIndirectMatches: 0,
             );
             for (final s in suggestions) {
@@ -151,8 +197,27 @@ Future<void> main(List<String> args) async {
           }
         }
       });
+
+      var ticks = 0;
+      timer = Timer.periodic(const Duration(milliseconds: 60), (_) {
+        ticks++;
+        final chunk = bridge.readAudioChunk(maxSamples: 4096);
+        final stats = bridge.stats();
+        if (chunk.isEmpty) {
+          if (ticks % 40 == 0) {
+            print(
+              '[LEVEL] pushed=${stats.totalSamplesPushed} dropped=${stats.droppedSamples} '
+              'rms=${stats.lastRms.toStringAsFixed(4)}',
+            );
+          }
+          return;
+        }
+        hybridSwitchboard!.feedAudio(chunk);
+      });
     } else {
-      // Batch VAD-segmented mode (Whisper or capture-only)
+      // Utterance-segmented mode (Parakeet-TDT-0.6B-v2 or Whisper)
+      final SpeechTranscriber batchTranscriber =
+          parakeetTranscriber ?? whisperTranscriber!;
       var ticks = 0;
       var transcribing = false;
       timer = Timer.periodic(const Duration(milliseconds: 150), (_) async {
@@ -172,35 +237,35 @@ Future<void> main(List<String> args) async {
           '[UTTERANCE] ${seconds}s (${segment.length} samples) | pushed=${stats.totalSamplesPushed} dropped=${stats.droppedSamples}',
         );
 
-        if (serverTranscriber != null) {
-          transcribing = true;
-          try {
-            final sw = Stopwatch()..start();
-            final text = await serverTranscriber.transcribe(segment);
-            sw.stop();
-            if (text.isNotEmpty) {
-              print('  Transcript (${sw.elapsedMilliseconds}ms): "$text"');
-              final matchSw = Stopwatch()..start();
-              final suggestions = engine.processTranscript(text);
-              matchSw.stop();
-              for (final s in suggestions) {
-                final preview = s.previewText == null
-                    ? ''
-                    : ' — "${_truncate(s.previewText!, 96)}"';
-                print('  -> Match (${matchSw.elapsedMilliseconds}ms): $s$preview');
-              }
+        transcribing = true;
+        try {
+          final sw = Stopwatch()..start();
+          final text = await batchTranscriber.transcribe(segment);
+          sw.stop();
+          if (text.isNotEmpty) {
+            print('  Transcript (${sw.elapsedMilliseconds}ms): "$text"');
+            final matchSw = Stopwatch()..start();
+            final suggestions = engine.processTranscript(text);
+            matchSw.stop();
+            for (final s in suggestions) {
+              final preview = s.previewText == null
+                  ? ''
+                  : ' — "${_truncate(s.previewText!, 96)}"';
+              print('  -> Match (${matchSw.elapsedMilliseconds}ms): $s$preview');
             }
-          } finally {
-            transcribing = false;
           }
+        } finally {
+          transcribing = false;
         }
       });
     }
 
     await ProcessSignal.sigint.watch().first;
     timer.cancel();
-    sherpaTranscriber?.dispose();
-    await serverTranscriber?.dispose();
+    await eventSub?.cancel();
+    await hybridSwitchboard?.dispose();
+    parakeetTranscriber?.dispose();
+    await whisperTranscriber?.dispose();
   } finally {
     bridge.dispose();
   }
