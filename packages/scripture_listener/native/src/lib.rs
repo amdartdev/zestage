@@ -20,6 +20,7 @@ pub struct SlEngineStats {
     pub dropped_samples: u64,
     pub segments_emitted: u64,
     pub buffered_samples: u64,
+    pub last_rms: f32,
 }
 
 pub struct ScriptureAudioEngine {
@@ -29,6 +30,7 @@ pub struct ScriptureAudioEngine {
     resample_scratch: Vec<f32>,
     drain_scratch: Vec<f32>,
     segments_emitted: AtomicU64,
+    last_rms: f32,
     active_capture: Option<ActiveAudioCapture>,
 }
 
@@ -42,6 +44,7 @@ impl ScriptureAudioEngine {
             resample_scratch: Vec::with_capacity(4096),
             drain_scratch: vec![0.0; 4096],
             segments_emitted: AtomicU64::new(0),
+            last_rms: 0.0,
             active_capture: None,
         }
     }
@@ -70,7 +73,10 @@ impl ScriptureAudioEngine {
             if n == 0 {
                 break;
             }
-            self.segmenter.push_samples(&self.drain_scratch[..n]);
+            let slice = &self.drain_scratch[..n];
+            let sum_sq: f32 = slice.iter().map(|&x| x * x).sum();
+            self.last_rms = (sum_sq / n as f32).sqrt();
+            self.segmenter.push_samples(slice);
         }
         let seg = self.segmenter.pop_segment();
         if seg.is_some() {
@@ -85,6 +91,7 @@ impl ScriptureAudioEngine {
             dropped_samples: self.ring.dropped_samples(),
             segments_emitted: self.segments_emitted.load(Ordering::Relaxed),
             buffered_samples: self.ring.available_read() as u64,
+            last_rms: self.last_rms,
         }
     }
 }

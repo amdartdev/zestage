@@ -91,25 +91,39 @@ Future<void> main(List<String> args) async {
       '\nListening (${loopback ? "WASAPI loopback" : "microphone"})... Press Ctrl+C to stop.',
     );
 
+    var ticks = 0;
+    var transcribing = false;
     final timer = Timer.periodic(const Duration(milliseconds: 150), (_) async {
+      ticks++;
       final segment = bridge.pollSegment();
-      if (segment == null) return;
       final stats = bridge.stats();
+      if (ticks % 13 == 0 && segment == null) {
+        print(
+          '[LEVEL] pushed=${stats.totalSamplesPushed} dropped=${stats.droppedSamples} '
+          'rms=${stats.lastRms.toStringAsFixed(4)} segments=${stats.segmentsEmitted}',
+        );
+      }
+      if (segment == null) return;
       final seconds = (segment.length / 16000.0).toStringAsFixed(2);
       print(
         '[UTTERANCE] ${seconds}s (${segment.length} samples) | pushed=${stats.totalSamplesPushed} dropped=${stats.droppedSamples}',
       );
 
-      if (serverTranscriber != null) {
-        final sw = Stopwatch()..start();
-        final text = await serverTranscriber.transcribe(segment);
-        sw.stop();
-        if (text.isNotEmpty) {
-          print('  Transcript (${sw.elapsedMilliseconds}ms): "$text"');
-          final suggestions = engine.processTranscript(text);
-          for (final s in suggestions) {
-            print('  -> Match: $s');
+      if (serverTranscriber != null && !transcribing) {
+        transcribing = true;
+        try {
+          final sw = Stopwatch()..start();
+          final text = await serverTranscriber.transcribe(segment);
+          sw.stop();
+          if (text.isNotEmpty) {
+            print('  Transcript (${sw.elapsedMilliseconds}ms): "$text"');
+            final suggestions = engine.processTranscript(text);
+            for (final s in suggestions) {
+              print('  -> Match: $s');
+            }
           }
+        } finally {
+          transcribing = false;
         }
       }
     });

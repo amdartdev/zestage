@@ -46,6 +46,9 @@ final class _SlEngineStatsNative extends Struct {
 
   @Uint64()
   external int bufferedSamples;
+
+  @Float()
+  external double lastRms;
 }
 
 class NativePipelineStats {
@@ -53,12 +56,14 @@ class NativePipelineStats {
   final int droppedSamples;
   final int segmentsEmitted;
   final int bufferedSamples;
+  final double lastRms;
 
   const NativePipelineStats({
     required this.totalSamplesPushed,
     required this.droppedSamples,
     required this.segmentsEmitted,
     required this.bufferedSamples,
+    this.lastRms = 0.0,
   });
 }
 
@@ -211,6 +216,7 @@ class NativeAudioPipelineBridge {
         droppedSamples: ptr.ref.droppedSamples,
         segmentsEmitted: ptr.ref.segmentsEmitted,
         bufferedSamples: ptr.ref.bufferedSamples,
+        lastRms: ptr.ref.lastRms,
       );
     } finally {
       calloc.free(ptr);
