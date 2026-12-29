@@ -1,8 +1,38 @@
+import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
+
+class NativeAudioDevice {
+  final String name;
+  final bool isDefault;
+  final bool isLoopback;
+  final int sampleRate;
+  final int channels;
+
+  const NativeAudioDevice({
+    required this.name,
+    required this.isDefault,
+    required this.isLoopback,
+    required this.sampleRate,
+    required this.channels,
+  });
+
+  factory NativeAudioDevice.fromJson(Map<String, dynamic> json) =>
+      NativeAudioDevice(
+        name: json['name'] as String? ?? '',
+        isDefault: json['isDefault'] as bool? ?? false,
+        isLoopback: json['isLoopback'] as bool? ?? false,
+        sampleRate: (json['sampleRate'] as num?)?.toInt() ?? 48000,
+        channels: (json['channels'] as num?)?.toInt() ?? 1,
+      );
+
+  @override
+  String toString() =>
+      '${isLoopback ? "[LOOPBACK]" : "[MIC]"} $name (${sampleRate}Hz, ${channels}ch)${isDefault ? " *default" : ""}';
+}
 
 final class _SlEngineStatsNative extends Struct {
   @Uint64()
@@ -69,6 +99,26 @@ typedef _GetStatsDart = bool Function(
   Pointer<_SlEngineStatsNative> outStats,
 );
 
+typedef _ListDevicesNative = Pointer<Utf8> Function(Bool includeLoopback);
+typedef _ListDevicesDart = Pointer<Utf8> Function(bool includeLoopback);
+
+typedef _FreeStringNative = Void Function(Pointer<Utf8> ptr);
+typedef _FreeStringDart = void Function(Pointer<Utf8> ptr);
+
+typedef _StartCaptureNative = Bool Function(
+  Pointer<Void> engine,
+  Pointer<Utf8> deviceName,
+  Bool loopback,
+);
+typedef _StartCaptureDart = bool Function(
+  Pointer<Void> engine,
+  Pointer<Utf8> deviceName,
+  bool loopback,
+);
+
+typedef _StopCaptureNative = Void Function(Pointer<Void> engine);
+typedef _StopCaptureDart = void Function(Pointer<Void> engine);
+
 /// `dart:ffi` bridge to the Rust `scripture_listener_native` shared library.
 ///
 /// Feeds raw interleaved PCM16 audio into the wait-free SPSC ring buffer and
@@ -81,6 +131,10 @@ class NativeAudioPipelineBridge {
   late final _PushPcm16Dart _pushPcm16;
   late final _PollSegmentDart _pollSegment;
   late final _GetStatsDart _getStats;
+  late final _ListDevicesDart _listDevices;
+  late final _FreeStringDart _freeString;
+  late final _StartCaptureDart _startCapture;
+  late final _StopCaptureDart _stopCapture;
 
   Pointer<Void> _handle = nullptr;
 
@@ -90,6 +144,10 @@ class NativeAudioPipelineBridge {
     _pushPcm16 = _lib.lookupFunction<_PushPcm16Native, _PushPcm16Dart>('sl_push_pcm16');
     _pollSegment = _lib.lookupFunction<_PollSegmentNative, _PollSegmentDart>('sl_poll_segment');
     _getStats = _lib.lookupFunction<_GetStatsNative, _GetStatsDart>('sl_get_stats');
+    _listDevices = _lib.lookupFunction<_ListDevicesNative, _ListDevicesDart>('sl_list_audio_devices');
+    _freeString = _lib.lookupFunction<_FreeStringNative, _FreeStringDart>('sl_free_string');
+    _startCapture = _lib.lookupFunction<_StartCaptureNative, _StartCaptureDart>('sl_start_capture');
+    _stopCapture = _lib.lookupFunction<_StopCaptureNative, _StopCaptureDart>('sl_stop_capture');
   }
 
   /// Opens `scripture_listener_native` from [libraryPath] (or default target path).
@@ -159,8 +217,44 @@ class NativeAudioPipelineBridge {
     }
   }
 
+  /// Lists all available microphone and (optionally) WASAPI loopback devices.
+  List<NativeAudioDevice> listDevices({bool includeLoopback = true}) {
+    final ptr = _listDevices(includeLoopback);
+    if (ptr == nullptr) return const [];
+    try {
+      final raw = ptr.toDartString();
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return decoded
+          .whereType<Map<String, dynamic>>()
+          .map(NativeAudioDevice.fromJson)
+          .toList();
+    } finally {
+      _freeString(ptr);
+    }
+  }
+
+  /// Starts live OS audio capture directly into the Rust wait-free ring buffer.
+  bool startCapture({String? deviceName, bool loopback = false}) {
+    if (_handle == nullptr) return false;
+    final namePtr = (deviceName != null && deviceName.isNotEmpty)
+        ? deviceName.toNativeUtf8()
+        : nullptr;
+    try {
+      return _startCapture(_handle, namePtr, loopback);
+    } finally {
+      if (namePtr != nullptr) calloc.free(namePtr);
+    }
+  }
+
+  /// Stops active OS audio capture.
+  void stopCapture() {
+    if (_handle != nullptr) _stopCapture(_handle);
+  }
+
   void dispose() {
     if (_handle != nullptr) {
+      _stopCapture(_handle);
       _destroy(_handle);
       _handle = nullptr;
     }

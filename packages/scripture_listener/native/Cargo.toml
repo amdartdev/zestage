@@ -2,11 +2,14 @@
 name = "scripture_listener_native"
 version = "0.1.0"
 edition = "2021"
-description = "Lock-free audio ring buffer, streaming resampler, and VAD-guided utterance segmenter for Zestage Scripture Listener."
+description = "Lock-free audio ring buffer, live cpal mic/loopback capture, streaming resampler, and VAD-guided utterance segmenter for Zestage Scripture Listener."
 
 [lib]
 name = "scripture_listener_native"
 crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+cpal = "0.15"
 
 [profile.release]
 opt-level = 3

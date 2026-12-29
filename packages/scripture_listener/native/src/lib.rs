@@ -1,9 +1,14 @@
+pub mod capture;
 pub mod resampler;
 pub mod ring_buffer;
 pub mod segmenter;
 
+use std::ffi::{CStr, CString};
+use std::os::raw::c_char;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
+use capture::{list_audio_devices_json, ActiveAudioCapture};
 use resampler::StreamingMonoResampler;
 use ring_buffer::SpscAudioRingBuffer;
 use segmenter::{SegmenterConfig, VadUtteranceSegmenter};
@@ -18,24 +23,26 @@ pub struct SlEngineStats {
 }
 
 pub struct ScriptureAudioEngine {
-    ring: SpscAudioRingBuffer,
+    ring: Arc<SpscAudioRingBuffer>,
     resampler: StreamingMonoResampler,
     segmenter: VadUtteranceSegmenter,
     resample_scratch: Vec<f32>,
     drain_scratch: Vec<f32>,
     segments_emitted: AtomicU64,
+    active_capture: Option<ActiveAudioCapture>,
 }
 
 impl ScriptureAudioEngine {
     pub fn new(input_sample_rate: u32, input_channels: u16) -> Self {
         // 30-second lock-free ring buffer at 16 kHz (480,000 samples -> 524,288 power-of-two)
         Self {
-            ring: SpscAudioRingBuffer::with_min_capacity(16_000 * 30),
+            ring: Arc::new(SpscAudioRingBuffer::with_min_capacity(16_000 * 30)),
             resampler: StreamingMonoResampler::new(input_sample_rate, 16_000, input_channels),
             segmenter: VadUtteranceSegmenter::new(SegmenterConfig::default()),
             resample_scratch: Vec::with_capacity(4096),
             drain_scratch: vec![0.0; 4096],
             segments_emitted: AtomicU64::new(0),
+            active_capture: None,
         }
     }
 
@@ -44,6 +51,17 @@ impl ScriptureAudioEngine {
         self.resampler
             .push_interleaved_pcm16(pcm16, &mut self.resample_scratch);
         self.ring.push_slice(&self.resample_scratch)
+    }
+
+    pub fn start_capture(&mut self, device_name: Option<&str>, loopback: bool) -> Result<(), String> {
+        self.stop_capture();
+        let cap = ActiveAudioCapture::start(Arc::clone(&self.ring), device_name, loopback)?;
+        self.active_capture = Some(cap);
+        Ok(())
+    }
+
+    pub fn stop_capture(&mut self) {
+        self.active_capture = None;
     }
 
     pub fn poll_segment(&mut self) -> Option<Vec<f32>> {
@@ -131,4 +149,43 @@ pub unsafe extern "C" fn sl_get_stats(
     }
     *out_stats = (*engine).stats();
     true
+}
+
+#[no_mangle]
+pub extern "C" fn sl_list_audio_devices(include_loopback: bool) -> *mut c_char {
+    let json = list_audio_devices_json(include_loopback);
+    CString::new(json)
+        .map(CString::into_raw)
+        .unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn sl_free_string(ptr: *mut c_char) {
+    if !ptr.is_null() {
+        drop(CString::from_raw(ptr));
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn sl_start_capture(
+    engine: *mut ScriptureAudioEngine,
+    device_name: *const c_char,
+    loopback: bool,
+) -> bool {
+    if engine.is_null() {
+        return false;
+    }
+    let name_opt = if device_name.is_null() {
+        None
+    } else {
+        CStr::from_ptr(device_name).to_str().ok().filter(|s| !s.is_empty())
+    };
+    (*engine).start_capture(name_opt, loopback).is_ok()
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn sl_stop_capture(engine: *mut ScriptureAudioEngine) {
+    if !engine.is_null() {
+        (*engine).stop_capture();
+    }
 }

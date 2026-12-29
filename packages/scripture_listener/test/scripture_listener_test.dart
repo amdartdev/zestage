@@ -149,6 +149,16 @@ void main() {
       expect(stats.droppedSamples, 0);
       expect(stats.segmentsEmitted, 1);
       expect(stats.totalSamplesPushed, greaterThan(20000));
+
+      // Device enumeration via cpal returns a valid list (may be empty on headless CI)
+      final devices = bridge.listDevices(includeLoopback: true);
+      expect(devices, isA<List<NativeAudioDevice>>());
+
+      // WAV encoder produces a valid RIFF/WAVE header for the emitted segment
+      final wav = encodeMono16kWav(segment);
+      expect(String.fromCharCodes(wav.sublist(0, 4)), 'RIFF');
+      expect(String.fromCharCodes(wav.sublist(8, 12)), 'WAVE');
+      expect(wav.length, 44 + segment.length * 2);
     });
   });
 }
