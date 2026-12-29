@@ -90,6 +90,7 @@ Future<void> main(List<String> args) async {
     var transcribing = false;
     final timer = Timer.periodic(const Duration(milliseconds: 150), (_) async {
       ticks++;
+      if (transcribing) return;
       final segment = bridge.pollSegment();
       final stats = bridge.stats();
       if (ticks % 13 == 0 && segment == null) {
@@ -104,7 +105,7 @@ Future<void> main(List<String> args) async {
         '[UTTERANCE] ${seconds}s (${segment.length} samples) | pushed=${stats.totalSamplesPushed} dropped=${stats.droppedSamples}',
       );
 
-      if (serverTranscriber != null && !transcribing) {
+      if (serverTranscriber != null) {
         transcribing = true;
         try {
           final sw = Stopwatch()..start();
