@@ -588,6 +588,7 @@ version = "0.1.0"
 dependencies = [
  "cpal",
  "windows 0.59.0",
+ "windows-core 0.59.0",
 ]
 
 [[package]]

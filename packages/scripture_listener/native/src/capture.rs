@@ -274,21 +274,183 @@ impl ActiveAudioCapture {
         ring: Arc<SpscAudioRingBuffer>,
         device_name: Option<&str>,
     ) -> Result<Self, String> {
+        use std::mem::ManuallyDrop;
         use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
         use windows::Win32::Media::Audio::{
-            eConsole, eRender, IAudioCaptureClient, IAudioClient, IMMDevice, IMMDeviceEnumerator,
-            MMDeviceEnumerator, AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_SHAREMODE_SHARED,
-            AUDCLNT_STREAMFLAGS_LOOPBACK, DEVICE_STATE_ACTIVE, WAVEFORMATEX,
-            WAVEFORMATEXTENSIBLE, WAVE_FORMAT_PCM,
+            eConsole, eMultimedia, eRender, ActivateAudioInterfaceAsync,
+            IActivateAudioInterfaceAsyncOperation, IActivateAudioInterfaceCompletionHandler,
+            IActivateAudioInterfaceCompletionHandler_Impl, IAudioCaptureClient, IAudioClient,
+            IAudioRenderClient, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator,
+            AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK,
+            AUDIOCLIENT_ACTIVATION_PARAMS, AUDIOCLIENT_ACTIVATION_PARAMS_0,
+            AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK, AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS,
+            DEVICE_STATE_ACTIVE, PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE,
+            VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK, WAVEFORMATEX, WAVEFORMATEXTENSIBLE,
+            WAVE_FORMAT_PCM,
         };
         use windows::Win32::Media::KernelStreaming::WAVE_FORMAT_EXTENSIBLE;
         use windows::Win32::Media::Multimedia::{
             KSDATAFORMAT_SUBTYPE_IEEE_FLOAT, WAVE_FORMAT_IEEE_FLOAT,
         };
-        use windows::Win32::System::Com::StructuredStorage::PropVariantToStringAlloc;
+        use windows::Win32::System::Com::StructuredStorage::{
+            PropVariantToStringAlloc, PROPVARIANT, PROPVARIANT_0, PROPVARIANT_0_0,
+            PROPVARIANT_0_0_0,
+        };
         use windows::Win32::System::Com::{
-            CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_MULTITHREADED,
-            STGM_READ,
+            CoCreateInstance, CoInitializeEx, CoTaskMemFree, IAgileObject, IAgileObject_Impl,
+            BLOB, CLSCTX_ALL, COINIT_MULTITHREADED, STGM_READ,
+        };
+        use windows::Win32::System::Variant::VT_BLOB;
+        use windows_core::Interface;
+
+        #[windows_core::implement(IActivateAudioInterfaceCompletionHandler, IAgileObject)]
+        struct LoopbackActivationHandler {
+            tx: Mutex<Option<std::sync::mpsc::Sender<Result<IAudioClient, String>>>>,
+        }
+
+        impl IAgileObject_Impl for LoopbackActivationHandler_Impl {}
+
+        impl IActivateAudioInterfaceCompletionHandler_Impl for LoopbackActivationHandler_Impl {
+            fn ActivateCompleted(
+                &self,
+                activate_operation: windows_core::Ref<'_, IActivateAudioInterfaceAsyncOperation>,
+            ) -> windows_core::Result<()> {
+                let result = (|| -> Result<IAudioClient, String> {
+                    let op = activate_operation
+                        .as_ref()
+                        .ok_or_else(|| "Missing activation operation".to_string())?;
+                    let mut hr = windows_core::HRESULT(0);
+                    let mut unk: Option<windows_core::IUnknown> = None;
+                    unsafe {
+                        op.GetActivateResult(&mut hr, &mut unk)
+                            .map_err(|e| format!("GetActivateResult failed: {e}"))?;
+                    }
+                    hr.ok()
+                        .map_err(|e| format!("Process loopback activation HRESULT: {e}"))?;
+                    let unk = unk.ok_or_else(|| "Activated interface was null".to_string())?;
+                    unk.cast::<IAudioClient>()
+                        .map_err(|e| format!("Cast to IAudioClient failed: {e}"))
+                })();
+                if let Ok(mut guard) = self.tx.lock() {
+                    if let Some(tx) = guard.take() {
+                        let _ = tx.send(result);
+                    }
+                }
+                Ok(())
+            }
+        }
+
+        let try_process_loopback = || -> Result<
+            (
+                IAudioClient,
+                Option<IAudioClient>,
+                IAudioCaptureClient,
+                u32,
+                u16,
+                bool,
+                u16,
+            ),
+            String,
+        > {
+            unsafe {
+                let mut activation_params = AUDIOCLIENT_ACTIVATION_PARAMS {
+                    ActivationType: AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK,
+                    Anonymous: AUDIOCLIENT_ACTIVATION_PARAMS_0 {
+                        ProcessLoopbackParams: AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS {
+                            TargetProcessId: std::process::id(),
+                            ProcessLoopbackMode:
+                                PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE,
+                        },
+                    },
+                };
+
+                let prop_variant = ManuallyDrop::new(PROPVARIANT {
+                    Anonymous: PROPVARIANT_0 {
+                        Anonymous: ManuallyDrop::new(PROPVARIANT_0_0 {
+                            vt: VT_BLOB,
+                            wReserved1: 0,
+                            wReserved2: 0,
+                            wReserved3: 0,
+                            Anonymous: PROPVARIANT_0_0_0 {
+                                blob: BLOB {
+                                    cbSize: std::mem::size_of::<AUDIOCLIENT_ACTIVATION_PARAMS>()
+                                        as u32,
+                                    pBlobData: (&mut activation_params
+                                        as *mut AUDIOCLIENT_ACTIVATION_PARAMS)
+                                        as *mut u8,
+                                },
+                            },
+                        }),
+                    },
+                });
+
+                let (act_tx, act_rx) = std::sync::mpsc::channel();
+                let handler: IActivateAudioInterfaceCompletionHandler =
+                    LoopbackActivationHandler {
+                        tx: Mutex::new(Some(act_tx)),
+                    }
+                    .into();
+
+                let _op = ActivateAudioInterfaceAsync(
+                    VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK,
+                    &IAudioClient::IID,
+                    Some(&*prop_variant as *const PROPVARIANT),
+                    &handler,
+                )
+                .map_err(|e| format!("ActivateAudioInterfaceAsync failed: {e}"))?;
+
+                let audio_client = act_rx
+                    .recv_timeout(Duration::from_secs(3))
+                    .map_err(|_| "Process loopback activation timed out".to_string())??;
+
+                // Standard 48 kHz stereo 16-bit PCM (matches Microsoft ApplicationLoopback sample).
+                let sample_rate: u32 = 48_000;
+                let channels: u16 = 2;
+                let bits_per_sample: u16 = 16;
+                let block_align = channels * (bits_per_sample / 8);
+                let fmt = WAVEFORMATEX {
+                    wFormatTag: WAVE_FORMAT_PCM as u16,
+                    nChannels: channels,
+                    nSamplesPerSec: sample_rate,
+                    nAvgBytesPerSec: sample_rate * (block_align as u32),
+                    nBlockAlign: block_align,
+                    wBitsPerSample: bits_per_sample,
+                    cbSize: 0,
+                };
+
+                audio_client
+                    .Initialize(
+                        AUDCLNT_SHAREMODE_SHARED,
+                        AUDCLNT_STREAMFLAGS_LOOPBACK,
+                        10_000_000,
+                        0,
+                        &fmt as *const WAVEFORMATEX,
+                        None,
+                    )
+                    .map_err(|e| format!("Process loopback Initialize failed: {e}"))?;
+
+                let capture_client: IAudioCaptureClient = audio_client
+                    .GetService()
+                    .map_err(|e| format!("Process loopback GetService failed: {e}"))?;
+
+                audio_client
+                    .Start()
+                    .map_err(|e| format!("Process loopback Start failed: {e}"))?;
+
+                eprintln!(
+                    "[scripture_listener_native] Windows Process Loopback active (all system audio excluding self, 48000Hz 2ch 16-bit PCM)"
+                );
+
+                Ok((
+                    audio_client,
+                    None,
+                    capture_client,
+                    sample_rate,
+                    channels,
+                    false,
+                    bits_per_sample,
+                ))
+            }
         };
 
         let stop_flag = Arc::new(AtomicBool::new(false));
@@ -301,9 +463,28 @@ impl ActiveAudioCapture {
                 let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
 
                 let setup = (|| -> Result<
-                    (IAudioClient, IAudioCaptureClient, u32, u16, bool, u16),
+                    (
+                        IAudioClient,
+                        Option<IAudioClient>,
+                        IAudioCaptureClient,
+                        u32,
+                        u16,
+                        bool,
+                        u16,
+                    ),
                     String,
                 > {
+                    if desired_name.is_none() {
+                        match try_process_loopback() {
+                            Ok(v) => return Ok(v),
+                            Err(err) => {
+                                eprintln!(
+                                    "[scripture_listener_native] Process loopback unavailable ({err}); falling back to endpoint loopback"
+                                );
+                            }
+                        }
+                    }
+
                     let enumerator: IMMDeviceEnumerator =
                         CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)
                             .map_err(|e| format!("MMDeviceEnumerator failed: {e}"))?;
@@ -337,9 +518,22 @@ impl ActiveAudioCapture {
                         })?
                     } else {
                         enumerator
-                            .GetDefaultAudioEndpoint(eRender, eConsole)
+                            .GetDefaultAudioEndpoint(eRender, eMultimedia)
+                            .or_else(|_| enumerator.GetDefaultAudioEndpoint(eRender, eConsole))
                             .map_err(|e| format!("GetDefaultAudioEndpoint failed: {e}"))?
                     };
+
+                    let opened_name = device
+                        .OpenPropertyStore(STGM_READ)
+                        .ok()
+                        .and_then(|store| store.GetValue(&PKEY_Device_FriendlyName).ok())
+                        .and_then(|prop| PropVariantToStringAlloc(&prop).ok())
+                        .map(|pwstr| {
+                            let s = pwstr.to_string().unwrap_or_default();
+                            CoTaskMemFree(Some(pwstr.0 as _));
+                            s
+                        })
+                        .unwrap_or_else(|| "<unknown>".to_string());
 
                     let audio_client: IAudioClient = device
                         .Activate(CLSCTX_ALL, None)
@@ -372,6 +566,30 @@ impl ActiveAudioCapture {
                         ));
                     };
 
+                    // OBS Studio keep-alive pattern: open a silent shared-mode render stream
+                    // on the same endpoint so Intel SST / Synaptics ISST drivers keep the
+                    // Windows software audio engine active and feeding loopback packets.
+                    let render_keepalive: Option<IAudioClient> = (|| {
+                        let render_client: IAudioClient = device.Activate(CLSCTX_ALL, None).ok()?;
+                        render_client
+                            .Initialize(
+                                AUDCLNT_SHAREMODE_SHARED,
+                                0,
+                                10_000_000,
+                                0,
+                                mix_ptr,
+                                None,
+                            )
+                            .ok()?;
+                        let frames = render_client.GetBufferSize().ok()?;
+                        let rc: IAudioRenderClient = render_client.GetService().ok()?;
+                        let _ptr = rc.GetBuffer(frames).ok()?;
+                        rc.ReleaseBuffer(frames, AUDCLNT_BUFFERFLAGS_SILENT.0 as u32)
+                            .ok()?;
+                        render_client.Start().ok()?;
+                        Some(render_client)
+                    })();
+
                     // 1 second shared-mode buffer, pure loopback polling (no EVENTCALLBACK).
                     let init_res = audio_client.Initialize(
                         AUDCLNT_SHAREMODE_SHARED,
@@ -392,8 +610,14 @@ impl ActiveAudioCapture {
                         .Start()
                         .map_err(|e| format!("IAudioClient::Start failed: {e}"))?;
 
+                    eprintln!(
+                        "[scripture_listener_native] WASAPI loopback active: {opened_name} ({sample_rate}Hz, {channels}ch, {bits_per_sample}-bit, float={is_float}, keepalive={})",
+                        render_keepalive.is_some()
+                    );
+
                     Ok((
                         audio_client,
+                        render_keepalive,
                         capture_client,
                         sample_rate,
                         channels,
@@ -402,28 +626,42 @@ impl ActiveAudioCapture {
                     ))
                 })();
 
-                let (audio_client, capture_client, sample_rate, channels, is_float, bits_per_sample) =
-                    match setup {
-                        Ok(v) => {
-                            let _ = init_tx.send(Ok(()));
-                            v
-                        }
-                        Err(err) => {
-                            let _ = init_tx.send(Err(err));
-                            return;
-                        }
-                    };
+                let (
+                    audio_client,
+                    render_keepalive,
+                    capture_client,
+                    sample_rate,
+                    channels,
+                    is_float,
+                    bits_per_sample,
+                ) = match setup {
+                    Ok(v) => {
+                        let _ = init_tx.send(Ok(()));
+                        v
+                    }
+                    Err(err) => {
+                        let _ = init_tx.send(Err(err));
+                        return;
+                    }
+                };
 
                 let mut resampler = StreamingMonoResampler::new(sample_rate, 16_000, channels);
                 let mut tmp_i16 = Vec::<i16>::with_capacity(4096);
                 let mut out_f32 = Vec::<f32>::with_capacity(4096);
+                let mut logged_poll_error = false;
 
                 while !stop_worker.load(Ordering::Relaxed) {
                     let mut drained_any = false;
                     loop {
                         let packet_frames = match capture_client.GetNextPacketSize() {
                             Ok(n) => n,
-                            Err(_) => break,
+                            Err(e) => {
+                                if !logged_poll_error {
+                                    eprintln!("[scripture_listener_native] GetNextPacketSize error: {e}");
+                                    logged_poll_error = true;
+                                }
+                                break;
+                            }
                         };
                         if packet_frames == 0 {
                             break;
@@ -433,10 +671,17 @@ impl ActiveAudioCapture {
                         let mut num_frames: u32 = 0;
                         let mut flags: u32 = 0;
 
-                        if capture_client
-                            .GetBuffer(&mut data_ptr, &mut num_frames, &mut flags, None, None)
-                            .is_err()
-                        {
+                        if let Err(e) = capture_client.GetBuffer(
+                            &mut data_ptr,
+                            &mut num_frames,
+                            &mut flags,
+                            None,
+                            None,
+                        ) {
+                            if !logged_poll_error {
+                                eprintln!("[scripture_listener_native] GetBuffer error: {e}");
+                                logged_poll_error = true;
+                            }
                             break;
                         }
 
@@ -486,6 +731,9 @@ impl ActiveAudioCapture {
                 }
 
                 let _ = audio_client.Stop();
+                if let Some(rc) = render_keepalive {
+                    let _ = rc.Stop();
+                }
             }
         });
 
