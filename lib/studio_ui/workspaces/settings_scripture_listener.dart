@@ -10,6 +10,7 @@ import '../../settings/services/settings_controller.dart';
 import '../components/common/studio_button.dart';
 import '../components/common/studio_primitives.dart';
 import '../components/common/studio_status_badge.dart';
+import '../components/scripture_listener/auto_project_controls.dart';
 
 /// Settings → Live Transcription section for configuring Zestage's
 /// speech-to-text engine (Local Parakeet default, Deepgram Cloud + Automatic
@@ -78,13 +79,11 @@ class _SettingsScriptureListenerSectionState
 
   bool get _isHybridMode =>
       AsrEngineMode.fromId(widget.settingsController.settings.asrEngineMode) ==
-      AsrEngineMode.autoHybrid;
-
-  bool get _isCloudOnlyMode =>
+          AsrEngineMode.autoHybrid ||
       AsrEngineMode.fromId(widget.settingsController.settings.asrEngineMode) ==
-      AsrEngineMode.deepgramCloud;
+          AsrEngineMode.deepgramCloud;
 
-  bool get _isLocalMode => !_isHybridMode && !_isCloudOnlyMode;
+  bool get _isLocalMode => !_isHybridMode;
 
   Future<void> _selectMode(String modeId) async {
     final settings = widget.settingsController.settings;
@@ -261,23 +260,18 @@ class _SettingsScriptureListenerSectionState
               runSpacing: StudioSpacing.sm,
               children: [
                 _ModeChoiceCard(
-                  title: 'Local Offline (Default)',
-                  subtitle: 'Uses ${defaultSpec.name} — zero internet needed',
+                  title: 'Local Only (Offline)',
+                  subtitle:
+                      '100% offline using ${defaultSpec.name} — zero internet needed',
                   selected: _isLocalMode,
                   onTap: () => _selectMode('local'),
                 ),
                 _ModeChoiceCard(
-                  title: 'Deepgram + Local Failover',
+                  title: 'Hybrid (Deepgram + Local Failover)',
                   subtitle:
                       'Deepgram Nova-3 primary; auto-switches to ${defaultSpec.name} if offline',
                   selected: _isHybridMode,
                   onTap: () => _selectMode(AsrEngineMode.autoHybrid.id),
-                ),
-                _ModeChoiceCard(
-                  title: 'Deepgram Cloud Only',
-                  subtitle: 'Cloud streaming only (requires internet & API key)',
-                  selected: _isCloudOnlyMode,
-                  onTap: () => _selectMode(AsrEngineMode.deepgramCloud.id),
                 ),
               ],
             ),
@@ -324,8 +318,8 @@ class _SettingsScriptureListenerSectionState
               ),
             ],
 
-            // 2. Deepgram API Key (shown for Hybrid or Cloud Only)
-            if (_isHybridMode || _isCloudOnlyMode) ...[
+            // 2. Deepgram API Key (shown for Hybrid mode)
+            if (_isHybridMode) ...[
               const SizedBox(height: StudioSpacing.lg),
               Text(
                 'Deepgram API Key',
@@ -367,6 +361,39 @@ class _SettingsScriptureListenerSectionState
                 ],
               ),
             ],
+
+            // 3. Projection Behavior (Auto-Project toggle + 90% default base confidence)
+            const SizedBox(height: StudioSpacing.xl),
+            Text(
+              'Projection Behavior',
+              style: TextStyle(
+                color: palette.textPrimary,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: StudioSpacing.xs),
+            AutoProjectControls(
+              enabled: settings.scriptureListenerAutoProject,
+              minConfidence: settings.scriptureListenerAutoProjectConfidence,
+              onEnabledChanged: (value) async {
+                await widget.settingsController.updateSettings(
+                  settings.copyWith(scriptureListenerAutoProject: value),
+                );
+                widget.onFeedback(
+                  value
+                      ? 'Auto-Project enabled (≥ ${(settings.scriptureListenerAutoProjectConfidence * 100).round()}% confidence).'
+                      : 'Auto-Project disabled (manual preview/go-live only).',
+                );
+              },
+              onConfidenceChanged: (value) {
+                widget.settingsController.updateSettings(
+                  settings.copyWith(
+                    scriptureListenerAutoProjectConfidence: value,
+                  ),
+                );
+              },
+            ),
 
             // 3. Local Speech Model Manager
             const SizedBox(height: StudioSpacing.xl),

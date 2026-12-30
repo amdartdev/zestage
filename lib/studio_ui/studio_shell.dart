@@ -25,6 +25,7 @@ import '../broadcast/ndi/ndi_frame_capturer.dart';
 import '../broadcast/ndi/ndi_sender_service.dart';
 import '../broadcast/projector_output_window.dart';
 import '../core/licensing/license_controller.dart';
+import '../core/scripture_listener/live_scripture_controller.dart';
 import '../core/shortcuts/contextual_save_scope.dart';
 import '../core/updates/app_update_controller.dart';
 import '../core/shortcuts/shortcut_binding.dart';
@@ -53,6 +54,7 @@ import 'components/library/song_editor_dialog.dart';
 import 'components/library/songbook_catalog_dialog.dart';
 import 'components/licensing/evaluation_reminder_dialog.dart';
 import 'components/licensing/license_purchase.dart';
+import 'components/scripture_listener/live_scripture_panel.dart';
 import 'components/updates/update_available_dialog.dart';
 import 'components/media/media_manager_view.dart';
 import 'components/sequence/cue_document_adapter.dart';
@@ -104,6 +106,8 @@ class _StudioShellState extends State<StudioShell> {
   bool _overlayLayout = false;
   bool _quickJumpOpen = false;
   bool _recordingSettingsShortcut = false;
+  bool _liveScripturePanelOpen = false;
+  LiveScriptureController? _liveScriptureController;
   final _toasts = StudioToastController();
   bool _gridCues = false;
   bool _compactCues = false;
@@ -844,6 +848,7 @@ class _StudioShellState extends State<StudioShell> {
     _searchController.dispose();
     _windowsGlobalHotkeys?.dispose();
     _shortcutController.dispose();
+    _liveScriptureController?.dispose();
     _formattingController.dispose();
     super.dispose();
   }
@@ -874,6 +879,66 @@ class _StudioShellState extends State<StudioShell> {
       }
     });
     if (_selectedLibraryTab == _bibleTab) _previewBibleReference(query);
+  }
+
+  LiveScriptureController _ensureLiveScriptureController() {
+    return _liveScriptureController ??= LiveScriptureController(
+      settingsController: _settingsController,
+      bibleService: _bibleService,
+      isScreenBlanked: () =>
+          widget.hub.isPanicActive(ScreenDisplayState.blackScreen) ||
+          widget.hub.isPanicActive(ScreenDisplayState.textCleared) ||
+          widget.hub.isPanicActive(ScreenDisplayState.logoScreen),
+      onAutoProjectReference: (ref) {
+        if (!mounted) return;
+        _projectListenerReference(ref, fromAutoProject: true);
+      },
+    )..addListener(() {
+      if (mounted) setState(() {});
+    });
+  }
+
+  void _toggleLiveScripturePanel() {
+    _ensureLiveScriptureController();
+    setState(() => _liveScripturePanelOpen = !_liveScripturePanelOpen);
+  }
+
+  void _previewListenerReference(String reference) {
+    if (_previewBibleReference(reference)) {
+      if (_workspace != StudioWorkspace.live) {
+        setState(() => _workspace = StudioWorkspace.live);
+      }
+      _toasts.show('Previewed $reference');
+    } else {
+      _toasts.show('$reference not found in active Bible translation');
+    }
+  }
+
+  void _projectListenerReference(
+    String reference, {
+    bool fromAutoProject = false,
+  }) {
+    if (_previewBibleReference(reference)) {
+      _cueSelected();
+      _toasts.show(
+        fromAutoProject ? 'Auto-projected $reference' : 'Projected $reference',
+      );
+    }
+  }
+
+  void _addListenerReferenceToPlan(String reference) {
+    final passage = ScripturePassage.fromQuery(reference, _bibleService);
+    if (passage == null) {
+      _toasts.show('$reference not found in active Bible translation');
+      return;
+    }
+    final verses = passage.verses;
+    final first = verses.first;
+    final label = verses.length == 1
+        ? first.reference
+        : '${first.reference}-${verses.last.verse}';
+    _addItemToPlan(PlaylistItem.fromVerses(verses, label: label));
+    _toasts.show('Added $label to service plan');
   }
 
   bool _previewBibleReference(String query) {
@@ -1813,6 +1878,12 @@ class _StudioShellState extends State<StudioShell> {
                                       .settings
                                       .broadcastPort,
                                 ),
+                                scriptureListenerOpen: _liveScripturePanelOpen,
+                                scriptureListenerActive:
+                                    _liveScriptureController?.isListening ==
+                                    true,
+                                onToggleScriptureListener:
+                                    _toggleLiveScripturePanel,
                                 onTriggerPanic: (action) => _handleStudioAction(
                                   StudioActionIntent(action),
                                 ),
@@ -1840,6 +1911,56 @@ class _StudioShellState extends State<StudioShell> {
                                       ),
                                       Expanded(
                                         child: _buildWorkspace(context, narrow),
+                                      ),
+                                      RepaintBoundary(
+                                        child: AnimatedSize(
+                                          duration:
+                                              MediaQuery.disableAnimationsOf(
+                                                context,
+                                              )
+                                              ? Duration.zero
+                                              : const Duration(
+                                                  milliseconds: 220,
+                                                ),
+                                          curve: Curves.easeOutCubic,
+                                          alignment: Alignment.centerRight,
+                                          child: _liveScripturePanelOpen
+                                              ? Padding(
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                        left: StudioSpacing
+                                                            .bayGap,
+                                                      ),
+                                                  child: LiveScripturePanel(
+                                                    controller:
+                                                        _ensureLiveScriptureController(),
+                                                    onPreviewReference:
+                                                        _previewListenerReference,
+                                                    onGoLiveReference: (ref) =>
+                                                        _projectListenerReference(
+                                                          ref,
+                                                        ),
+                                                    onAddReferenceToPlan:
+                                                        _addListenerReferenceToPlan,
+                                                    onOpenSettings: () {
+                                                      setState(() {
+                                                        _settingsSection =
+                                                            SettingsSection
+                                                                .scriptureListener;
+                                                        _workspace =
+                                                            StudioWorkspace
+                                                                .settings;
+                                                      });
+                                                    },
+                                                    onClose: () => setState(
+                                                      () =>
+                                                          _liveScripturePanelOpen =
+                                                              false,
+                                                    ),
+                                                  ),
+                                                )
+                                              : const SizedBox.shrink(),
+                                        ),
                                       ),
                                     ],
                                   ),

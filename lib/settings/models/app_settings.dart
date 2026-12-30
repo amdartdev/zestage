@@ -88,6 +88,20 @@ class AppSettings {
   /// Optional Deepgram API key for cloud / hybrid failover transcription.
   final String? deepgramApiKey;
 
+  /// Whether detected scriptures should auto-project to Live (default: false —
+  /// never auto-project unless explicitly enabled by the operator).
+  final bool scriptureListenerAutoProject;
+
+  /// Minimum confidence required before a match auto-projects (0.60..1.00,
+  /// default: 0.90 = 90%).
+  final double scriptureListenerAutoProjectConfidence;
+
+  /// Last selected audio device name for Live Scripture Listener (`null` = system default).
+  final String? scriptureListenerDeviceName;
+
+  /// Whether to capture Windows system audio (WASAPI Process Loopback) instead of mic.
+  final bool scriptureListenerUseLoopback;
+
   const AppSettings({
     this.churchName = 'Grace Sanctuary',
     this.operatorName = 'Media Team',
@@ -137,6 +151,10 @@ class AppSettings {
     this.asrEngineMode = 'parakeet',
     this.defaultLocalSpeechModelId = 'parakeet-tdt-0.6b-v2-int8',
     this.deepgramApiKey,
+    this.scriptureListenerAutoProject = false,
+    this.scriptureListenerAutoProjectConfidence = 0.90,
+    this.scriptureListenerDeviceName,
+    this.scriptureListenerUseLoopback = false,
   });
 
   static const AppSettings defaults = AppSettings();
@@ -279,6 +297,11 @@ class AppSettings {
     String? defaultLocalSpeechModelId,
     String? deepgramApiKey,
     bool clearDeepgramApiKey = false,
+    bool? scriptureListenerAutoProject,
+    double? scriptureListenerAutoProjectConfidence,
+    String? scriptureListenerDeviceName,
+    bool clearScriptureListenerDeviceName = false,
+    bool? scriptureListenerUseLoopback,
   }) {
     return AppSettings(
       churchName: churchName ?? this.churchName,
@@ -362,6 +385,17 @@ class AppSettings {
       deepgramApiKey: clearDeepgramApiKey
           ? null
           : (deepgramApiKey ?? this.deepgramApiKey),
+      scriptureListenerAutoProject:
+          scriptureListenerAutoProject ?? this.scriptureListenerAutoProject,
+      scriptureListenerAutoProjectConfidence:
+          (scriptureListenerAutoProjectConfidence ??
+                  this.scriptureListenerAutoProjectConfidence)
+              .clamp(0.60, 1.00),
+      scriptureListenerDeviceName: clearScriptureListenerDeviceName
+          ? null
+          : (scriptureListenerDeviceName ?? this.scriptureListenerDeviceName),
+      scriptureListenerUseLoopback:
+          scriptureListenerUseLoopback ?? this.scriptureListenerUseLoopback,
     );
   }
 
@@ -419,6 +453,12 @@ class AppSettings {
       'defaultLocalSpeechModelId': defaultLocalSpeechModelId,
       if (deepgramApiKey != null && deepgramApiKey!.isNotEmpty)
         'deepgramApiKey': deepgramApiKey,
+      'scriptureListenerAutoProject': scriptureListenerAutoProject,
+      'scriptureListenerAutoProjectConfidence':
+          scriptureListenerAutoProjectConfidence,
+      if (scriptureListenerDeviceName != null)
+        'scriptureListenerDeviceName': scriptureListenerDeviceName,
+      'scriptureListenerUseLoopback': scriptureListenerUseLoopback,
     };
   }
 
@@ -507,6 +547,17 @@ class AppSettings {
           json['defaultLocalSpeechModelId'] as String? ??
           'parakeet-tdt-0.6b-v2-int8',
       deepgramApiKey: json['deepgramApiKey'] as String?,
+      scriptureListenerAutoProject:
+          json['scriptureListenerAutoProject'] as bool? ?? false,
+      scriptureListenerAutoProjectConfidence:
+          ((json['scriptureListenerAutoProjectConfidence'] as num?)
+                      ?.toDouble() ??
+                  0.90)
+              .clamp(0.60, 1.00),
+      scriptureListenerDeviceName:
+          json['scriptureListenerDeviceName'] as String?,
+      scriptureListenerUseLoopback:
+          json['scriptureListenerUseLoopback'] as bool? ?? false,
     );
   }
 
