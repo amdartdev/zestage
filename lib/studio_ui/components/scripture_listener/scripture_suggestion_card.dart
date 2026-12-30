@@ -71,16 +71,24 @@ class _ScriptureSuggestionCardState extends State<ScriptureSuggestionCard> {
     final c = widget.candidate;
     final pct = (c.confidence * 100).round();
 
-    final badgeLabel = c.kind == ScriptureMatchKind.exactReference
-        ? '$pct% EXACT'
-        : c.band == ScriptureConfidenceBand.confident
-            ? '$pct% MATCH'
-            : '$pct% MAYBE';
-    final badgeStatus = c.kind == ScriptureMatchKind.exactReference
-        ? StudioBadgeStatus.ok
-        : c.band == ScriptureConfidenceBand.confident
-            ? StudioBadgeStatus.accent
-            : StudioBadgeStatus.neutral;
+    final (badgeLabel, badgeStatus) = switch (c.kind) {
+      ScriptureMatchKind.exactReference => (
+        '$pct% EXACT',
+        StudioBadgeStatus.ok,
+      ),
+      ScriptureMatchKind.contextualFollowUp => (
+        '$pct% FOLLOW-UP',
+        StudioBadgeStatus.telemetry,
+      ),
+      ScriptureMatchKind.chapterReference => (
+        '$pct% CHAPTER',
+        StudioBadgeStatus.accent,
+      ),
+      ScriptureMatchKind.indirectQuote =>
+        c.band == ScriptureConfidenceBand.confident
+            ? ('$pct% MATCH', StudioBadgeStatus.accent)
+            : ('$pct% MAYBE', StudioBadgeStatus.neutral),
+    };
 
     final card = MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),

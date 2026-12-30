@@ -44,6 +44,250 @@ void main() {
         ['Psalms 119:105'],
       );
     });
+
+    test('parses natural preaching bridge phrases and book wrapper prefixes', () {
+      expect(
+        SpokenReferenceParser.extractReferences(
+          'Open your Bibles to the book of John chapter 3 from verse 12',
+        ).map((r) => r.formatted).toList(),
+        ['John 3:12'],
+      );
+
+      expect(
+        SpokenReferenceParser.extractReferences(
+          'Turn to the gospel according to Luke chapter 4, starting at verse 18',
+        ).map((r) => r.formatted).toList(),
+        ['Luke 4:18'],
+      );
+
+      expect(
+        SpokenReferenceParser.extractReferences(
+          'The gospel according to St. Luke chapter 4 read with me from verse 18',
+        ).map((r) => r.formatted).toList(),
+        ['Luke 4:18'],
+      );
+
+      expect(
+        SpokenReferenceParser.extractReferences(
+          'In the epistle to the Romans chapter 8 reading from verse 28',
+        ).map((r) => r.formatted).toList(),
+        ['Romans 8:28'],
+      );
+
+      expect(
+        SpokenReferenceParser.extractReferences(
+          'Romans chapter 8 verses 28 down to 31',
+        ).map((r) => r.formatted).toList(),
+        ['Romans 8:28-31'],
+      );
+
+      expect(
+        SpokenReferenceParser.extractReferences(
+          'Romans chapter 8 verses 28 up to 31',
+        ).map((r) => r.formatted).toList(),
+        ['Romans 8:28-31'],
+      );
+
+      expect(
+        SpokenReferenceParser.extractReferences(
+          'John chapter 3 verse 1 to the end',
+        ).map((r) => r.formatted).toList(),
+        ['John 3:1'],
+      );
+
+      expect(
+        SpokenReferenceParser.extractReferences(
+          "John chapter 3 let's read from verse 16",
+        ).map((r) => r.formatted).toList(),
+        ['John 3:16'],
+      );
+
+      expect(
+        SpokenReferenceParser.extractReferences(
+          'John chapter 3 look down at verse 16',
+        ).map((r) => r.formatted).toList(),
+        ['John 3:16'],
+      );
+    });
+
+    test('parses single-chapter books without requiring chapter 1', () {
+      expect(
+        SpokenReferenceParser.extractReferences('Jude verse 24')
+            .map((r) => r.formatted)
+            .toList(),
+        ['Jude 1:24'],
+      );
+
+      expect(
+        SpokenReferenceParser.extractReferences('Philemon verse 6')
+            .map((r) => r.formatted)
+            .toList(),
+        ['Philemon 1:6'],
+      );
+
+      expect(
+        SpokenReferenceParser.extractReferences('3 John verse 2')
+            .map((r) => r.formatted)
+            .toList(),
+        ['3 John 1:2'],
+      );
+
+      expect(
+        SpokenReferenceParser.extractReferences('Second John from verses 4 to 6')
+            .map((r) => r.formatted)
+            .toList(),
+        ['2 John 1:4-6'],
+      );
+
+      expect(
+        SpokenReferenceParser.extractReferences('Obadiah verse 15')
+            .map((r) => r.formatted)
+            .toList(),
+        ['Obadiah 1:15'],
+      );
+    });
+
+    test('parses reversed reference order and chapter ordinals', () {
+      expect(
+        SpokenReferenceParser.extractReferences('verse 12 of John chapter 3')
+            .map((r) => r.formatted)
+            .toList(),
+        ['John 3:12'],
+      );
+
+      expect(
+        SpokenReferenceParser.extractReferences(
+          'the third chapter of John, verse 16',
+        ).map((r) => r.formatted).toList(),
+        ['John 3:16'],
+      );
+
+      expect(
+        SpokenReferenceParser.extractReferences(
+          'the twentieth chapter of Exodus from verse 3',
+        ).map((r) => r.formatted).toList(),
+        ['Exodus 20:3'],
+      );
+
+      expect(
+        SpokenReferenceParser.extractReferences('verse 24 of Jude')
+            .map((r) => r.formatted)
+            .toList(),
+        ['Jude 1:24'],
+      );
+
+      final chapOnly = SpokenReferenceParser.extractReferences(
+        'chapter 8 of Romans',
+      );
+      expect(chapOnly, hasLength(1));
+      expect(chapOnly.first.isChapterOnly, isTrue);
+      expect(chapOnly.first.formatted, 'Romans 8');
+    });
+
+    test('parses chapter-only announcements and avoids duplicates on full refs', () {
+      final romans = SpokenReferenceParser.extractReferences(
+        'Turn with me to Romans chapter 8',
+      );
+      expect(romans, hasLength(1));
+      expect(romans.first.isChapterOnly, isTrue);
+      expect(romans.first.formatted, 'Romans 8');
+
+      final psalm = SpokenReferenceParser.extractReferences(
+        'Let us open to Psalm 23',
+      );
+      expect(psalm, hasLength(1));
+      expect(psalm.first.isChapterOnly, isTrue);
+      expect(psalm.first.formatted, 'Psalms 23');
+
+      final fullPsalm = SpokenReferenceParser.extractReferences(
+        'Let us open to Psalm 23 verse 1',
+      );
+      expect(fullPsalm.map((r) => r.formatted).toList(), ['Psalms 23:1']);
+    });
+
+    test('enforces canonical 66-book chapter and verse bounds', () {
+      expect(SpokenReferenceParser.canonicalChapterCounts.length, 66);
+      expect(
+        SpokenReferenceParser.extractReferences('John chapter 25 verse 1'),
+        isEmpty,
+      );
+      expect(
+        SpokenReferenceParser.extractReferences('Jude chapter 2 verse 1'),
+        isEmpty,
+      );
+      expect(
+        SpokenReferenceParser.extractReferences('Psalms chapter 151 verse 1'),
+        isEmpty,
+      );
+      expect(
+        SpokenReferenceParser.extractReferences('John chapter 25'),
+        isEmpty,
+      );
+      expect(
+        SpokenReferenceParser.extractReferences('John 3:200'),
+        isEmpty,
+      );
+    });
+
+    test('extracts contextual follow-ups against active passage', () {
+      expect(
+        SpokenReferenceParser.extractContextualFollowUp(
+          'from verse 12',
+          activeBook: 'John',
+          activeChapter: 3,
+        )?.formatted,
+        'John 3:12',
+      );
+
+      expect(
+        SpokenReferenceParser.extractContextualFollowUp(
+          'now look at verse 16',
+          activeBook: 'John',
+          activeChapter: 3,
+          activeVerse: 12,
+        )?.formatted,
+        'John 3:16',
+      );
+
+      expect(
+        SpokenReferenceParser.extractContextualFollowUp(
+          'chapter 4 verse 1',
+          activeBook: 'John',
+          activeChapter: 3,
+          activeVerse: 16,
+        )?.formatted,
+        'John 4:1',
+      );
+
+      expect(
+        SpokenReferenceParser.extractContextualFollowUp(
+          'chapter 25 verse 1',
+          activeBook: 'John',
+          activeChapter: 3,
+          activeVerse: 16,
+        ),
+        isNull,
+      );
+
+      expect(
+        SpokenReferenceParser.extractContextualFollowUp(
+          'the next verse',
+          activeBook: 'John',
+          activeChapter: 3,
+          activeVerse: 16,
+        )?.formatted,
+        'John 3:17',
+      );
+
+      expect(
+        SpokenReferenceParser.extractContextualFollowUp(
+          'the next verse',
+          activeBook: 'John',
+          activeChapter: 3,
+        ),
+        isNull,
+      );
+    });
   });
 
   group('IndirectQuoteMatcher & ScriptureListenerEngine', () {
@@ -171,6 +415,155 @@ void main() {
         now: t0.add(const Duration(milliseconds: 1500)),
       );
       expect(later, hasLength(1));
+    });
+
+    test('promotes armed pending chapter context when a verse immediately follows', () {
+      final engine = ScriptureListenerEngine(sampleCorpus);
+      final t0 = DateTime(2026, 12, 30, 10, 0, 0);
+
+      final chapter = engine.processTranscript(
+        'Open to Romans chapter 8',
+        now: t0,
+      );
+      expect(chapter, hasLength(1));
+      expect(chapter.first.kind, ScriptureMatchKind.chapterReference);
+      expect(chapter.first.reference, 'Romans 8');
+      expect(chapter.first.confidence, 0.85);
+
+      final promoted = engine.processTranscript(
+        'from verse 28',
+        now: t0.add(const Duration(seconds: 3)),
+      );
+      expect(promoted, hasLength(1));
+      expect(promoted.first.kind, ScriptureMatchKind.exactReference);
+      expect(promoted.first.reference, 'Romans 8:28');
+      expect(promoted.first.confidence, 0.95);
+      expect(promoted.first.previewText, contains('work together for good'));
+
+      // Promoted chapter upgraded to confirmed passage context
+      final followUp = engine.processTranscript(
+        'look at the next verse',
+        now: t0.add(const Duration(seconds: 6)),
+      );
+      expect(followUp, hasLength(1));
+      expect(followUp.first.kind, ScriptureMatchKind.contextualFollowUp);
+      expect(followUp.first.reference, 'Romans 8:29');
+      expect(followUp.first.confidence, 0.85);
+    });
+
+    test('auto-disarms pending chapter context after 2 non-verse utterances, >15s, or another book', () {
+      final engine = ScriptureListenerEngine(sampleCorpus);
+      final t0 = DateTime(2026, 12, 30, 10, 0, 0);
+
+      // 1. Disarm after 2 unrelated utterances
+      final chap1 = engine.processTranscript('Open to Romans chapter 8', now: t0);
+      expect(chap1.first.reference, 'Romans 8');
+
+      expect(
+        engine.processTranscript(
+          'Before we read, remember the youth retreat is this Saturday.',
+          now: t0.add(const Duration(seconds: 3)),
+        ),
+        isEmpty,
+      );
+      expect(
+        engine.processTranscript(
+          'Please sign up in the lobby right after service.',
+          now: t0.add(const Duration(seconds: 6)),
+        ),
+        isEmpty,
+      );
+      expect(
+        engine.processTranscript(
+          'verse 5',
+          now: t0.add(const Duration(seconds: 9)),
+        ),
+        isEmpty,
+      );
+
+      // 2. Disarm after >15 seconds
+      engine.resetContext();
+      final chap2 = engine.processTranscript('Open to Romans chapter 8', now: t0);
+      expect(chap2.first.reference, 'Romans 8');
+      expect(
+        engine.processTranscript(
+          'from verse 28',
+          now: t0.add(const Duration(seconds: 16)),
+        ),
+        isEmpty,
+      );
+
+      // 3. Disarm when another book is mentioned
+      engine.resetContext();
+      final chap3 = engine.processTranscript('Open to Romans chapter 8', now: t0);
+      expect(chap3.first.reference, 'Romans 8');
+      expect(
+        engine.processTranscript(
+          'Isaiah also speaks about this in verse 5',
+          now: t0.add(const Duration(seconds: 3)),
+        ),
+        isEmpty,
+      );
+    });
+
+    test('resolves contextual follow-ups within 3-minute confirmed passage window', () {
+      final engine = ScriptureListenerEngine(sampleCorpus);
+      final t0 = DateTime(2026, 12, 30, 10, 0, 0);
+
+      final initial = engine.processTranscript(
+        'Open your Bibles to the book of John chapter 3 from verse 12',
+        now: t0,
+      );
+      expect(initial, hasLength(1));
+      expect(initial.first.kind, ScriptureMatchKind.exactReference);
+      expect(initial.first.reference, 'John 3:12');
+      expect(initial.first.confidence, 1.0);
+
+      final v16 = engine.processTranscript(
+        'now look at verse 16',
+        now: t0.add(const Duration(seconds: 10)),
+      );
+      expect(v16, hasLength(1));
+      expect(v16.first.kind, ScriptureMatchKind.contextualFollowUp);
+      expect(v16.first.reference, 'John 3:16');
+      expect(v16.first.confidence, 0.85);
+      expect(v16.first.previewText, contains('For God so loved the world'));
+
+      final v17 = engine.processTranscript(
+        'the next verse',
+        now: t0.add(const Duration(seconds: 20)),
+      );
+      expect(v17, hasLength(1));
+      expect(v17.first.kind, ScriptureMatchKind.contextualFollowUp);
+      expect(v17.first.reference, 'John 3:17');
+      expect(v17.first.confidence, 0.85);
+
+      final chap4 = engine.processTranscript(
+        'chapter 4 verse 1',
+        now: t0.add(const Duration(seconds: 30)),
+      );
+      expect(chap4, hasLength(1));
+      expect(chap4.first.kind, ScriptureMatchKind.contextualFollowUp);
+      expect(chap4.first.reference, 'John 4:1');
+      expect(chap4.first.confidence, 0.85);
+
+      // Mentioning another book does not false-trigger against active John context
+      expect(
+        engine.processTranscript(
+          'In Romans look at verse 5',
+          now: t0.add(const Duration(seconds: 40)),
+        ),
+        isEmpty,
+      );
+
+      // After 3 minutes without activity, confirmed passage context expires
+      expect(
+        engine.processTranscript(
+          'look at verse 10',
+          now: t0.add(const Duration(minutes: 4)),
+        ),
+        isEmpty,
+      );
     });
   });
 

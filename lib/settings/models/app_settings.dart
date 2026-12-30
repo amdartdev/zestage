@@ -96,6 +96,11 @@ class AppSettings {
   /// default: 0.90 = 90%).
   final double scriptureListenerAutoProjectConfidence;
 
+  /// Whether contextual follow-up verses (e.g. "verse 16", "next verse")
+  /// within the currently active passage should auto-project when Auto-Project
+  /// is enabled (default: false).
+  final bool scriptureListenerAutoProjectFollowUps;
+
   /// Last selected audio device name for Live Scripture Listener (`null` = system default).
   final String? scriptureListenerDeviceName;
 
@@ -153,6 +158,7 @@ class AppSettings {
     this.deepgramApiKey,
     this.scriptureListenerAutoProject = false,
     this.scriptureListenerAutoProjectConfidence = 0.90,
+    this.scriptureListenerAutoProjectFollowUps = false,
     this.scriptureListenerDeviceName,
     this.scriptureListenerUseLoopback = false,
   });
@@ -299,6 +305,7 @@ class AppSettings {
     bool clearDeepgramApiKey = false,
     bool? scriptureListenerAutoProject,
     double? scriptureListenerAutoProjectConfidence,
+    bool? scriptureListenerAutoProjectFollowUps,
     String? scriptureListenerDeviceName,
     bool clearScriptureListenerDeviceName = false,
     bool? scriptureListenerUseLoopback,
@@ -391,6 +398,9 @@ class AppSettings {
           (scriptureListenerAutoProjectConfidence ??
                   this.scriptureListenerAutoProjectConfidence)
               .clamp(0.60, 1.00),
+      scriptureListenerAutoProjectFollowUps:
+          scriptureListenerAutoProjectFollowUps ??
+          this.scriptureListenerAutoProjectFollowUps,
       scriptureListenerDeviceName: clearScriptureListenerDeviceName
           ? null
           : (scriptureListenerDeviceName ?? this.scriptureListenerDeviceName),
@@ -456,6 +466,8 @@ class AppSettings {
       'scriptureListenerAutoProject': scriptureListenerAutoProject,
       'scriptureListenerAutoProjectConfidence':
           scriptureListenerAutoProjectConfidence,
+      'scriptureListenerAutoProjectFollowUps':
+          scriptureListenerAutoProjectFollowUps,
       if (scriptureListenerDeviceName != null)
         'scriptureListenerDeviceName': scriptureListenerDeviceName,
       'scriptureListenerUseLoopback': scriptureListenerUseLoopback,
@@ -554,6 +566,8 @@ class AppSettings {
                       ?.toDouble() ??
                   0.90)
               .clamp(0.60, 1.00),
+      scriptureListenerAutoProjectFollowUps:
+          json['scriptureListenerAutoProjectFollowUps'] as bool? ?? false,
       scriptureListenerDeviceName:
           json['scriptureListenerDeviceName'] as String?,
       scriptureListenerUseLoopback:

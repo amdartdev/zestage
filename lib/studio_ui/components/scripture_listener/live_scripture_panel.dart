@@ -183,6 +183,8 @@ class _LiveScripturePanelState extends State<LiveScripturePanel> {
                   compact: true,
                   enabled: settings.scriptureListenerAutoProject,
                   minConfidence: settings.scriptureListenerAutoProjectConfidence,
+                  autoProjectFollowUps:
+                      settings.scriptureListenerAutoProjectFollowUps,
                   onEnabledChanged: (val) {
                     ctrl.settingsController.updateSettings(
                       settings.copyWith(scriptureListenerAutoProject: val),
@@ -192,6 +194,13 @@ class _LiveScripturePanelState extends State<LiveScripturePanel> {
                     ctrl.settingsController.updateSettings(
                       settings.copyWith(
                         scriptureListenerAutoProjectConfidence: val,
+                      ),
+                    );
+                  },
+                  onAutoProjectFollowUpsChanged: (val) {
+                    ctrl.settingsController.updateSettings(
+                      settings.copyWith(
+                        scriptureListenerAutoProjectFollowUps: val,
                       ),
                     );
                   },

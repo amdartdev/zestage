@@ -15,6 +15,8 @@ class AutoProjectControls extends StatelessWidget {
   final double minConfidence; // 0.60 .. 1.00
   final ValueChanged<bool> onEnabledChanged;
   final ValueChanged<double> onConfidenceChanged;
+  final bool autoProjectFollowUps;
+  final ValueChanged<bool>? onAutoProjectFollowUpsChanged;
   final bool compact;
 
   const AutoProjectControls({
@@ -23,6 +25,8 @@ class AutoProjectControls extends StatelessWidget {
     required this.minConfidence,
     required this.onEnabledChanged,
     required this.onConfidenceChanged,
+    this.autoProjectFollowUps = false,
+    this.onAutoProjectFollowUpsChanged,
     this.compact = false,
   });
 
@@ -179,6 +183,60 @@ class AutoProjectControls extends StatelessWidget {
                             color: palette.textMuted,
                             fontSize: 11,
                           ),
+                        ),
+                        SizedBox(
+                          height: compact ? StudioSpacing.xs : StudioSpacing.sm,
+                        ),
+                        Divider(
+                          height: 1,
+                          thickness: 1,
+                          color: palette.border.withValues(alpha: 0.6),
+                        ),
+                        SizedBox(
+                          height: compact ? StudioSpacing.xs : StudioSpacing.sm,
+                        ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Auto-project follow-up verses',
+                                    style: TextStyle(
+                                      color: palette.textPrimary,
+                                      fontSize: compact ? 11.5 : 13,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                  if (!compact) ...[
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'Automatically advance when the speaker says \'verse 16\' or \'next verse\' in the current chapter.',
+                                      style: TextStyle(
+                                        color: palette.textSecondary,
+                                        fontSize: 11.5,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: StudioSpacing.xs),
+                            Transform.scale(
+                              scale: compact ? 0.85 : 0.92,
+                              alignment: Alignment.centerRight,
+                              child: Switch(
+                                key: ValueKey(
+                                  compact
+                                      ? 'live-auto-project-followups-switch'
+                                      : 'settings-auto-project-followups-switch',
+                                ),
+                                value: autoProjectFollowUps,
+                                onChanged: onAutoProjectFollowUpsChanged,
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),

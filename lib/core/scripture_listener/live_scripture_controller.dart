@@ -160,7 +160,9 @@ class LiveScriptureController extends ChangeNotifier {
   /// Enforces:
   /// 1. Explicit opt-in (`scriptureListenerAutoProject == true`)
   /// 2. Screen not in Blackout / Clear / Logo mode
-  /// 3. `suggestion.confidence >= scriptureListenerAutoProjectConfidence` (90% default)
+  /// 3. For `contextualFollowUp`, requires `scriptureListenerAutoProjectFollowUps == true`;
+  ///    for all other kinds (including `chapterReference`), requires
+  ///    `suggestion.confidence >= scriptureListenerAutoProjectConfidence` (90% default)
   /// 4. Minimum 3-second cooldown between automatic projections
   bool shouldAutoProject(
     ScriptureSuggestion suggestion, {
@@ -170,7 +172,10 @@ class LiveScriptureController extends ChangeNotifier {
     final s = settingsController.settings;
     if (!s.scriptureListenerAutoProject) return false;
     if (screenBlanked) return false;
-    if (suggestion.confidence < s.scriptureListenerAutoProjectConfidence) {
+    if (suggestion.kind == ScriptureMatchKind.contextualFollowUp) {
+      if (!s.scriptureListenerAutoProjectFollowUps) return false;
+    } else if (suggestion.confidence <
+        s.scriptureListenerAutoProjectConfidence) {
       return false;
     }
     final ts = now ?? DateTime.now();

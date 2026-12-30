@@ -443,6 +443,8 @@ class _SettingsScriptureListenerSectionState
             AutoProjectControls(
               enabled: settings.scriptureListenerAutoProject,
               minConfidence: settings.scriptureListenerAutoProjectConfidence,
+              autoProjectFollowUps:
+                  settings.scriptureListenerAutoProjectFollowUps,
               onEnabledChanged: (value) async {
                 await widget.settingsController.updateSettings(
                   settings.copyWith(scriptureListenerAutoProject: value),
@@ -458,6 +460,18 @@ class _SettingsScriptureListenerSectionState
                   settings.copyWith(
                     scriptureListenerAutoProjectConfidence: value,
                   ),
+                );
+              },
+              onAutoProjectFollowUpsChanged: (value) async {
+                await widget.settingsController.updateSettings(
+                  settings.copyWith(
+                    scriptureListenerAutoProjectFollowUps: value,
+                  ),
+                );
+                widget.onFeedback(
+                  value
+                      ? 'Auto-project follow-up verses enabled.'
+                      : 'Auto-project follow-up verses disabled.',
                 );
               },
             ),
