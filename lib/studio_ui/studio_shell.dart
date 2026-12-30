@@ -903,12 +903,68 @@ class _StudioShellState extends State<StudioShell> {
     setState(() => _liveScripturePanelOpen = !_liveScripturePanelOpen);
   }
 
+  /// Loads the full chapter containing [reference] into the Preview/Cue Deck
+  /// (selecting the exact matched verse) AND syncs the Bible Library panel to
+  /// the same book, chapter, and verse so operators can immediately advance
+  /// through subsequent verses.
+  bool _loadListenerChapterReference(String reference) {
+    final passage = ScripturePassage.fromQuery(reference, _bibleService);
+    if (passage == null) return false;
+
+    final chapterVerses = _bibleService
+        .getChapterVerses(passage.book.number, passage.chapter)
+        .toList()
+      ..sort((a, b) => a.verse.compareTo(b.verse));
+    if (chapterVerses.isEmpty) return false;
+
+    final targetVerseNumber = passage.verses.first.verse;
+    final foundIndex = chapterVerses.indexWhere(
+      (v) => v.verse == targetVerseNumber,
+    );
+    final targetSlideIndex = foundIndex >= 0 ? foundIndex : 0;
+
+    final chapterLabel = '${passage.book.name} ${passage.chapter}';
+    final chapterKey =
+        'listener-chapter:${chapterVerses.first.translationId}:$chapterLabel';
+    final chapterItem =
+        (_lastBibleSearchPreview?.key == chapterKey &&
+                _lastBibleSearchPreview?.item == _standalonePreviewItem)
+            ? _standalonePreviewItem!
+            : PlaylistItem.fromVerses(chapterVerses, label: chapterLabel);
+
+    _flushPendingSongSave();
+    _formattingController.clearSelection();
+    setState(() {
+      _selectedLibraryTab = _bibleTab;
+      _bibleSearchQuery = reference;
+      _submittedBibleKeywords = null;
+      _bibleSearchMessage = null;
+      _searchController.value = TextEditingValue(
+        text: reference,
+        selection: TextSelection.collapsed(offset: reference.length),
+      );
+      _lastBibleSearchPreview = (key: chapterKey, item: chapterItem);
+      _standalonePreviewItem = chapterItem;
+      _activeItemIndex = -1;
+      _activeSlideIndex = targetSlideIndex;
+      _editingDeckSlideId = null;
+    });
+
+    if (targetSlideIndex < chapterItem.slides.length) {
+      _formattingController.updateActiveSlideAnnotations(
+        chapterItem.slides[targetSlideIndex].annotations,
+      );
+    }
+    _syncCueEditorDocument();
+    return true;
+  }
+
   void _previewListenerReference(String reference) {
-    if (_previewBibleReference(reference)) {
+    if (_loadListenerChapterReference(reference)) {
       if (_workspace != StudioWorkspace.live) {
         setState(() => _workspace = StudioWorkspace.live);
       }
-      _toasts.show('Previewed $reference');
+      _toasts.show('Loaded $reference (full chapter) in Preview');
     } else {
       _toasts.show('$reference not found in active Bible translation');
     }
@@ -918,7 +974,7 @@ class _StudioShellState extends State<StudioShell> {
     String reference, {
     bool fromAutoProject = false,
   }) {
-    if (_previewBibleReference(reference)) {
+    if (_loadListenerChapterReference(reference)) {
       _cueSelected();
       _toasts.show(
         fromAutoProject ? 'Auto-projected $reference' : 'Projected $reference',
