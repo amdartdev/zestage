@@ -407,6 +407,28 @@ void main() {
       expect(text.toLowerCase(), contains('after early nightfall'));
     });
 
+    test('ParakeetIsolateWorker loads and transcribes off the main isolate', () async {
+      const modelDir = '.models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8';
+      const wavPath = '.models/sherpa-onnx-streaming-zipformer-en-2023-06-26/test_wavs/0.wav';
+      if (!Directory(modelDir).existsSync() || !File(wavPath).existsSync()) {
+        markTestSkipped('Parakeet model or test WAV not present');
+        return;
+      }
+
+      final worker = await ParakeetIsolateWorker.open(modelDir: modelDir);
+      addTearDown(worker.dispose);
+
+      final bytes = File(wavPath).readAsBytesSync();
+      final bd = ByteData.sublistView(bytes, 44);
+      final samples = Float32List(bd.lengthInBytes ~/ 2);
+      for (var i = 0; i < samples.length; i++) {
+        samples[i] = bd.getInt16(i * 2, Endian.little) / 32768.0;
+      }
+
+      final text = await worker.transcribe(samples);
+      expect(text.toLowerCase(), contains('after early nightfall'));
+    });
+
     test('SpeechModelManager defaults to Parakeet, detects installed models, and removes them', () async {
       final tempDir = await Directory.systemTemp.createTemp('zestage_models_');
       addTearDown(() async {

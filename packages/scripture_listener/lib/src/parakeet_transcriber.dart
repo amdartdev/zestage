@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa_onnx;
@@ -111,5 +113,146 @@ class ParakeetOfflineTranscriber implements SpeechTranscriber {
     if (_disposed) return;
     _disposed = true;
     _recognizer.free();
+  }
+}
+
+/// Non-blocking background [Isolate] wrapper around [ParakeetOfflineTranscriber].
+///
+/// Keeps both the 650 MB ONNX model load (~2–5s) AND per-utterance CPU
+/// inference (~0.5–1.5s) completely off Flutter's main UI thread so Zestage's
+/// Studio interface stays 60 FPS even on laptops without a dedicated GPU.
+class ParakeetIsolateWorker implements SpeechTranscriber {
+  final Isolate _isolate;
+  final SendPort _commandPort;
+  final ReceivePort _responsePort;
+  final Map<int, Completer<String>> _pending = {};
+  int _nextId = 1;
+  bool _disposed = false;
+
+  ParakeetIsolateWorker._(
+    this._isolate,
+    this._commandPort,
+    this._responsePort,
+  ) {
+    _responsePort.listen((message) {
+      if (message is! List || message.length < 2) return;
+      final id = message[0] as int;
+      final completer = _pending.remove(id);
+      if (completer == null || completer.isCompleted) return;
+      if (message.length >= 3 && message[2] != null) {
+        completer.completeError(StateError(message[2].toString()));
+      } else {
+        completer.complete(message[1]?.toString() ?? '');
+      }
+    });
+  }
+
+  /// Spawns a dedicated worker isolate and loads the Parakeet-TDT model off
+  /// the calling isolate.
+  static Future<ParakeetIsolateWorker> open({
+    required String modelDir,
+    int numThreads = 4,
+    bool preferInt8 = true,
+  }) async {
+    final initPort = ReceivePort();
+    final responsePort = ReceivePort();
+
+    final isolate = await Isolate.spawn(
+      _workerEntry,
+      [
+        initPort.sendPort,
+        responsePort.sendPort,
+        modelDir,
+        numThreads,
+        preferInt8,
+      ],
+      debugName: 'ZestageParakeetWorker',
+    );
+
+    final initResult = await initPort.first;
+    initPort.close();
+
+    if (initResult is String) {
+      responsePort.close();
+      isolate.kill(priority: Isolate.immediate);
+      throw StateError(initResult);
+    }
+
+    return ParakeetIsolateWorker._(
+      isolate,
+      initResult as SendPort,
+      responsePort,
+    );
+  }
+
+  @override
+  Future<String> transcribe(Float32List mono16kSamples) {
+    if (_disposed || mono16kSamples.isEmpty) {
+      return Future.value('');
+    }
+    final id = _nextId++;
+    final completer = Completer<String>();
+    _pending[id] = completer;
+
+    // Transfer raw audio bytes with zero-copy semantics across isolates
+    final transferable = TransferableTypedData.fromList([mono16kSamples]);
+    _commandPort.send([id, transferable]);
+    return completer.future;
+  }
+
+  Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
+    for (final c in _pending.values) {
+      if (!c.isCompleted) c.complete('');
+    }
+    _pending.clear();
+    try {
+      _commandPort.send(null);
+    } catch (_) {}
+    _responsePort.close();
+    _isolate.kill(priority: Isolate.beforeNextEvent);
+  }
+
+  static void _workerEntry(List<Object?> args) {
+    final initSend = args[0] as SendPort;
+    final responseSend = args[1] as SendPort;
+    final modelDir = args[2] as String;
+    final numThreads = args[3] as int;
+    final preferInt8 = args[4] as bool;
+
+    ParakeetOfflineTranscriber transcriber;
+    try {
+      transcriber = ParakeetOfflineTranscriber.open(
+        modelDir: modelDir,
+        numThreads: numThreads,
+        preferInt8: preferInt8,
+      );
+    } catch (e) {
+      initSend.send('Failed to initialize Parakeet worker: $e');
+      return;
+    }
+
+    final commandPort = ReceivePort();
+    initSend.send(commandPort.sendPort);
+
+    commandPort.listen((message) {
+      if (message == null) {
+        transcriber.dispose();
+        commandPort.close();
+        return;
+      }
+      if (message is List && message.length == 2) {
+        final id = message[0] as int;
+        final transferable = message[1] as TransferableTypedData;
+        try {
+          final samples = transferable.materialize().asFloat32List();
+          final text = transcriber.transcribeSync(samples);
+          responseSend.send([id, text, null]);
+        } catch (e) {
+          responseSend.send([id, '', e.toString()]);
+        }
+      }
+    });
   }
 }

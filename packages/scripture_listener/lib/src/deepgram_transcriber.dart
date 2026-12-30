@@ -310,13 +310,14 @@ class DeepgramLiveTranscriber {
 class HybridAsrSwitchboard {
   final AsrEngineConfig config;
   final DeepgramLiveTranscriber? _deepgram;
-  final ParakeetOfflineTranscriber? _localParakeet;
+  final ParakeetIsolateWorker? _localParakeet;
   final SherpaStreamingTranscriber? _localZipformer;
   final String _activeLocalBackendName;
 
   AsrFailoverState _state;
   DateTime? _lastReconnectAttempt;
   bool _reconnecting = false;
+  bool _parakeetBusy = false;
   StreamSubscription<LiveTranscriptEvent>? _dgSub;
   StreamSubscription<String>? _dgErrSub;
 
@@ -333,7 +334,7 @@ class HybridAsrSwitchboard {
   HybridAsrSwitchboard._({
     required this.config,
     DeepgramLiveTranscriber? deepgram,
-    ParakeetOfflineTranscriber? localParakeet,
+    ParakeetIsolateWorker? localParakeet,
     SherpaStreamingTranscriber? localZipformer,
     required String activeLocalBackendName,
     required AsrFailoverState initialState,
@@ -377,7 +378,7 @@ class HybridAsrSwitchboard {
   }
 
   static Future<HybridAsrSwitchboard> start(AsrEngineConfig config) async {
-    ParakeetOfflineTranscriber? localParakeet;
+    ParakeetIsolateWorker? localParakeet;
     SherpaStreamingTranscriber? localZipformer;
     var localName = 'none';
 
@@ -386,10 +387,10 @@ class HybridAsrSwitchboard {
         config.mode == AsrEngineMode.localStreamingZipformer ||
             defaultSpec?.engineMode == AsrEngineMode.localStreamingZipformer;
 
-    bool tryOpenParakeet() {
+    Future<bool> tryOpenParakeet() async {
       if (config.parakeetModelDir != null &&
           Directory(config.parakeetModelDir!).existsSync()) {
-        localParakeet = ParakeetOfflineTranscriber.open(
+        localParakeet = await ParakeetIsolateWorker.open(
           modelDir: config.parakeetModelDir!,
           numThreads: config.numThreads,
         );
@@ -412,13 +413,13 @@ class HybridAsrSwitchboard {
       return false;
     }
 
-    // Load the user's configured default local model first (Parakeet by default),
+    // Load the user's configured default local model first (Parakeet off-thread by default),
     // falling back to whichever other local Sherpa model is installed.
     if (config.mode != AsrEngineMode.deepgramCloud) {
       if (preferZipformer) {
-        if (!tryOpenZipformer()) tryOpenParakeet();
+        if (!tryOpenZipformer()) await tryOpenParakeet();
       } else {
-        if (!tryOpenParakeet()) tryOpenZipformer();
+        if (!await tryOpenParakeet()) tryOpenZipformer();
       }
     }
 
@@ -564,18 +565,23 @@ class HybridAsrSwitchboard {
         _parakeetInSpeech = false;
       }
 
+      if (_parakeetBusy) return;
+      _parakeetBusy = true;
       final sw = Stopwatch()..start();
-      final text = _localParakeet!.transcribeSync(samples);
-      sw.stop();
-      if (text.isNotEmpty && !_events.isClosed) {
-        _events.add(LiveTranscriptEvent(
-          text: text,
-          isFinal: true,
-          speechFinal: true,
-          source: 'parakeet',
-          latencyMs: sw.elapsedMilliseconds,
-        ));
-      }
+      _localParakeet!.transcribe(samples).then((text) {
+        sw.stop();
+        if (text.isNotEmpty && !_events.isClosed) {
+          _events.add(LiveTranscriptEvent(
+            text: text,
+            isFinal: true,
+            speechFinal: true,
+            source: 'parakeet',
+            latencyMs: sw.elapsedMilliseconds,
+          ));
+        }
+      }).catchError((_) {}).whenComplete(() {
+        _parakeetBusy = false;
+      });
     }
   }
 
@@ -583,7 +589,7 @@ class HybridAsrSwitchboard {
     await _dgSub?.cancel();
     await _dgErrSub?.cancel();
     await _deepgram?.dispose();
-    _localParakeet?.dispose();
+    await _localParakeet?.dispose();
     _localZipformer?.dispose();
     await _events.close();
     await _statusLog.close();

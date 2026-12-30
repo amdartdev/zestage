@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -38,8 +39,9 @@ class LiveScriptureController extends ChangeNotifier {
   SpeechModelManager? _modelManager;
   NativeAudioPipelineBridge? _bridge;
   HybridAsrSwitchboard? _hybridSwitchboard;
-  ParakeetOfflineTranscriber? _parakeetTranscriber;
+  ParakeetIsolateWorker? _parakeetWorker;
   ScriptureListenerEngine? _engine;
+  String? _indexedTranslationKey;
 
   Timer? _pollTimer;
   StreamSubscription<LiveTranscriptEvent>? _eventSub;
@@ -384,20 +386,22 @@ class LiveScriptureController extends ChangeNotifier {
         deepgramApiKey: s.deepgramApiKey,
       );
 
-      // 1. Build full-Bible index from Zestage's active translation
-      _engine = _buildBibleEngine();
+      // 1. Build full-Bible index off the UI thread (cached across stop/start for active translation)
+      _statusMessage = 'Indexing active Bible translation...';
+      _safeNotify();
+      _engine = await _ensureBibleEngineAsync();
 
       // 2. Open Rust zero-drop capture bridge
       _bridge = NativeAudioPipelineBridge.open(libraryPath: dllPath);
       _devices = _bridge!.listDevices(includeLoopback: true);
 
-      // 3. Start ASR engine (Parakeet local default OR Deepgram Hybrid + default-local failover)
+      // 3. Start ASR engine off the UI thread (Parakeet background isolate OR Deepgram Hybrid)
       if (!isHybridMode &&
           defaultSpec.engineMode == AsrEngineMode.localParakeet &&
           config.parakeetModelDir != null) {
-        _statusMessage = 'Loading ${defaultSpec.name}...';
+        _statusMessage = 'Loading ${defaultSpec.name} in background...';
         _safeNotify();
-        _parakeetTranscriber = ParakeetOfflineTranscriber.open(
+        _parakeetWorker = await ParakeetIsolateWorker.open(
           modelDir: config.parakeetModelDir!,
           numThreads: config.numThreads,
         );
@@ -455,10 +459,10 @@ class LiveScriptureController extends ChangeNotifier {
           }
           _safeNotify();
         });
-      } else if (_parakeetTranscriber != null) {
+      } else if (_parakeetWorker != null) {
         _pollTimer = Timer.periodic(const Duration(milliseconds: 120), (_) async {
           final bridge = _bridge;
-          final parakeet = _parakeetTranscriber;
+          final parakeet = _parakeetWorker;
           if (bridge == null || parakeet == null || _transcribingSegment) {
             return;
           }
@@ -596,7 +600,14 @@ class LiveScriptureController extends ChangeNotifier {
     _safeNotify();
   }
 
-  ScriptureListenerEngine _buildBibleEngine() {
+  Future<ScriptureListenerEngine> _ensureBibleEngineAsync() async {
+    final activeKey =
+        bibleService.activeVersion?.id ??
+        settingsController.settings.defaultBibleVersion;
+    if (_engine != null && _indexedTranslationKey == activeKey) {
+      return _engine!;
+    }
+
     final verses = <IndexedBibleVerse>[];
     for (final book in CanonicalBibleBooks.allBooks) {
       for (var ch = 1; ch <= book.chapterCount; ch++) {
@@ -611,17 +622,21 @@ class LiveScriptureController extends ChangeNotifier {
         }
       }
     }
-    if (verses.isNotEmpty) {
-      return ScriptureListenerEngine(verses);
-    }
-    // Fallback to discovered installed JSON files if BibleService isn't populated yet
-    final discovered = BibleCorpusLoader.discoverInstalledBibleFiles();
-    if (discovered.isNotEmpty) {
-      return ScriptureListenerEngine(
-        BibleCorpusLoader.loadFromFile(discovered.first.path).verses,
-      );
-    }
-    return ScriptureListenerEngine(const []);
+
+    final builtEngine = verses.isNotEmpty
+        ? await Isolate.run(() => ScriptureListenerEngine(verses))
+        : await Isolate.run(() {
+            final discovered = BibleCorpusLoader.discoverInstalledBibleFiles();
+            if (discovered.isNotEmpty) {
+              return ScriptureListenerEngine(
+                BibleCorpusLoader.loadFromFile(discovered.first.path).verses,
+              );
+            }
+            return ScriptureListenerEngine(const []);
+          });
+
+    _indexedTranslationKey = activeKey;
+    return builtEngine;
   }
 
   Future<void> stopListening() async {
@@ -633,8 +648,8 @@ class LiveScriptureController extends ChangeNotifier {
     _statusSub = null;
     await _hybridSwitchboard?.dispose();
     _hybridSwitchboard = null;
-    _parakeetTranscriber?.dispose();
-    _parakeetTranscriber = null;
+    await _parakeetWorker?.dispose();
+    _parakeetWorker = null;
     _bridge?.dispose();
     _bridge = null;
     _isListening = false;
@@ -657,7 +672,7 @@ class LiveScriptureController extends ChangeNotifier {
     _eventSub?.cancel();
     _statusSub?.cancel();
     _hybridSwitchboard?.dispose();
-    _parakeetTranscriber?.dispose();
+    _parakeetWorker?.dispose();
     _bridge?.dispose();
     super.dispose();
   }
