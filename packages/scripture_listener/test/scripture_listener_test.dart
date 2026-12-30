@@ -203,6 +203,75 @@ void main() {
         'Let us open to Psalm 23 verse 1',
       );
       expect(fullPsalm.map((r) => r.formatted).toList(), ['Psalms 23:1']);
+
+      // Bare <Book> <Chapter> without the word "chapter"
+      final bareKings = SpokenReferenceParser.extractReferences(
+        'Alright 2 Kings 3.',
+      );
+      expect(bareKings, hasLength(1));
+      expect(bareKings.first.isChapterOnly, isTrue);
+      expect(bareKings.first.formatted, '2 Kings 3');
+
+      final bareMark = SpokenReferenceParser.extractReferences(
+        'Turn to Mark 4',
+      );
+      expect(bareMark, hasLength(1));
+      expect(bareMark.first.isChapterOnly, isTrue);
+      expect(bareMark.first.formatted, 'Mark 4');
+
+      // False-positive safety on common English words
+      expect(
+        SpokenReferenceParser.extractReferences(
+          'Please mark 2 things down on your notepad',
+        ),
+        isEmpty,
+      );
+      expect(
+        SpokenReferenceParser.extractReferences('It acts 2 times faster now'),
+        isEmpty,
+      );
+      expect(
+        SpokenReferenceParser.extractReferences('I had a job 3 years ago'),
+        isEmpty,
+      );
+    });
+
+    test('parses gapped references with interjections between chapter and verse', () {
+      expect(
+        SpokenReferenceParser.extractReferences(
+          'Alright 2 Kings 3 pardon me verse 27.',
+        ).map((r) => r.formatted).toList(),
+        ['2 Kings 3:27'],
+      );
+
+      expect(
+        SpokenReferenceParser.extractReferences(
+          'Alright, 2 Kings 3. Pardon me, verse 27.',
+        ).map((r) => r.formatted).toList(),
+        ['2 Kings 3:27'],
+      );
+
+      expect(
+        SpokenReferenceParser.extractReferences(
+          'Second Kings 3, sorry everyone, from verse 27 to 30',
+        ).map((r) => r.formatted).toList(),
+        ['2 Kings 3:27-30'],
+      );
+
+      expect(
+        SpokenReferenceParser.extractReferences(
+          'Alright Acts 2 pardon me verse 4',
+        ).map((r) => r.formatted).toList(),
+        ['Acts 2:4'],
+      );
+
+      // Must NOT bridge across another Bible book mention
+      expect(
+        SpokenReferenceParser.extractReferences(
+          'Compare Romans 8 and John 3 verse 16',
+        ).map((r) => r.formatted).toList(),
+        ['Romans 8', 'John 3:16'],
+      );
     });
 
     test('enforces canonical 66-book chapter and verse bounds', () {
@@ -316,9 +385,30 @@ void main() {
       IndexedBibleVerse(
         book: 'Romans',
         chapter: 8,
+        verse: 1,
+        text:
+            'There is therefore now no condemnation to them which are in Christ Jesus.',
+      ),
+      IndexedBibleVerse(
+        book: 'Romans',
+        chapter: 8,
         verse: 28,
         text:
             'And we know that all things work together for good to them that love God, to them who are the called according to his purpose.',
+      ),
+      IndexedBibleVerse(
+        book: '2 Kings',
+        chapter: 3,
+        verse: 1,
+        text:
+            'Now Jehoram the son of Ahab began to reign over Israel in Samaria the eighteenth year of Jehoshaphat king of Judah.',
+      ),
+      IndexedBibleVerse(
+        book: '2 Kings',
+        chapter: 3,
+        verse: 27,
+        text:
+            'Then he took his eldest son that should have reigned in his stead, and offered him for a burnt offering upon the wall.',
       ),
     ];
 
@@ -427,8 +517,9 @@ void main() {
       );
       expect(chapter, hasLength(1));
       expect(chapter.first.kind, ScriptureMatchKind.chapterReference);
-      expect(chapter.first.reference, 'Romans 8');
+      expect(chapter.first.reference, 'Romans 8:1');
       expect(chapter.first.confidence, 0.85);
+      expect(chapter.first.previewText, contains('no condemnation'));
 
       final promoted = engine.processTranscript(
         'from verse 28',
@@ -440,7 +531,7 @@ void main() {
       expect(promoted.first.confidence, 0.95);
       expect(promoted.first.previewText, contains('work together for good'));
 
-      // Promoted chapter upgraded to confirmed passage context
+      // Promoted chapter stays active in the single-slot context window
       final followUp = engine.processTranscript(
         'look at the next verse',
         now: t0.add(const Duration(seconds: 6)),
@@ -451,13 +542,74 @@ void main() {
       expect(followUp.first.confidence, 0.85);
     });
 
-    test('auto-disarms pending chapter context after 2 non-verse utterances, >15s, or another book', () {
+    test('handles gapped "2 Kings 3 pardon me verse 27", split utterances, and single-slot override', () {
       final engine = ScriptureListenerEngine(sampleCorpus);
       final t0 = DateTime(2026, 12, 30, 10, 0, 0);
 
-      // 1. Disarm after 2 unrelated utterances
+      // 1. Same-utterance gapped reference
+      final sameUtterance = engine.processTranscript(
+        'Alright 2 Kings 3 pardon me verse 27.',
+        now: t0,
+      );
+      expect(sameUtterance, hasLength(1));
+      expect(sameUtterance.first.kind, ScriptureMatchKind.exactReference);
+      expect(sameUtterance.first.reference, '2 Kings 3:27');
+      expect(sameUtterance.first.confidence, 1.0);
+      expect(sameUtterance.first.previewText, contains('eldest son'));
+
+      // 2. Split across two utterances: bare chapter -> 85% verse 1, then verse 27
+      engine.resetContext();
+      final bareChap = engine.processTranscript(
+        'Alright 2 Kings 3',
+        now: t0,
+      );
+      expect(bareChap, hasLength(1));
+      expect(bareChap.first.kind, ScriptureMatchKind.chapterReference);
+      expect(bareChap.first.reference, '2 Kings 3:1');
+      expect(bareChap.first.confidence, 0.85);
+      expect(bareChap.first.previewText, contains('Jehoram'));
+
+      final pairedVerse = engine.processTranscript(
+        'pardon me verse 27.',
+        now: t0.add(const Duration(seconds: 3)),
+      );
+      expect(pairedVerse, hasLength(1));
+      expect(pairedVerse.first.kind, ScriptureMatchKind.exactReference);
+      expect(pairedVerse.first.reference, '2 Kings 3:27');
+      expect(pairedVerse.first.confidence, 0.95);
+      expect(pairedVerse.first.previewText, contains('eldest son'));
+
+      // 3. Single-slot override: recognizing a new (book, chapter) replaces the previous one
+      engine.resetContext();
+      final firstCtx = engine.processTranscript('Alright 2 Kings 3', now: t0);
+      expect(firstCtx.first.reference, '2 Kings 3:1');
+
+      final overrideCtx = engine.processTranscript(
+        'Actually turn to Romans 8',
+        now: t0.add(const Duration(seconds: 2)),
+      );
+      expect(overrideCtx, hasLength(1));
+      expect(overrideCtx.first.kind, ScriptureMatchKind.chapterReference);
+      expect(overrideCtx.first.reference, 'Romans 8:1');
+      expect(overrideCtx.first.confidence, 0.85);
+
+      final pairedAfterOverride = engine.processTranscript(
+        'verse 28',
+        now: t0.add(const Duration(seconds: 4)),
+      );
+      expect(pairedAfterOverride, hasLength(1));
+      expect(pairedAfterOverride.first.reference, 'Romans 8:28');
+      expect(pairedAfterOverride.first.kind, ScriptureMatchKind.exactReference);
+      expect(pairedAfterOverride.first.confidence, 0.95);
+    });
+
+    test('demotes fast 95% promotion after 2 non-verse utterances or >15s, and blocks other-book false pairings', () {
+      final engine = ScriptureListenerEngine(sampleCorpus);
+      final t0 = DateTime(2026, 12, 30, 10, 0, 0);
+
+      // 1. After 2 unrelated utterances, fast 95% promotion demotes to 85% contextual follow-up
       final chap1 = engine.processTranscript('Open to Romans chapter 8', now: t0);
-      expect(chap1.first.reference, 'Romans 8');
+      expect(chap1.first.reference, 'Romans 8:1');
 
       expect(
         engine.processTranscript(
@@ -473,30 +625,32 @@ void main() {
         ),
         isEmpty,
       );
-      expect(
-        engine.processTranscript(
-          'verse 5',
-          now: t0.add(const Duration(seconds: 9)),
-        ),
-        isEmpty,
+      final laterVerse = engine.processTranscript(
+        'verse 28',
+        now: t0.add(const Duration(seconds: 9)),
       );
+      expect(laterVerse, hasLength(1));
+      expect(laterVerse.first.reference, 'Romans 8:28');
+      expect(laterVerse.first.kind, ScriptureMatchKind.contextualFollowUp);
+      expect(laterVerse.first.confidence, 0.85);
 
-      // 2. Disarm after >15 seconds
+      // 2. After >15 seconds, fast 95% promotion demotes to 85% contextual follow-up
       engine.resetContext();
       final chap2 = engine.processTranscript('Open to Romans chapter 8', now: t0);
-      expect(chap2.first.reference, 'Romans 8');
-      expect(
-        engine.processTranscript(
-          'from verse 28',
-          now: t0.add(const Duration(seconds: 16)),
-        ),
-        isEmpty,
+      expect(chap2.first.reference, 'Romans 8:1');
+      final after16s = engine.processTranscript(
+        'from verse 28',
+        now: t0.add(const Duration(seconds: 16)),
       );
+      expect(after16s, hasLength(1));
+      expect(after16s.first.reference, 'Romans 8:28');
+      expect(after16s.first.kind, ScriptureMatchKind.contextualFollowUp);
+      expect(after16s.first.confidence, 0.85);
 
-      // 3. Disarm when another book is mentioned
+      // 3. Mentioning another book prevents false pairing against active Romans context
       engine.resetContext();
       final chap3 = engine.processTranscript('Open to Romans chapter 8', now: t0);
-      expect(chap3.first.reference, 'Romans 8');
+      expect(chap3.first.reference, 'Romans 8:1');
       expect(
         engine.processTranscript(
           'Isaiah also speaks about this in verse 5',

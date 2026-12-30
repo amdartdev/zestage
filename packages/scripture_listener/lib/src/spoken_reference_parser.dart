@@ -262,6 +262,18 @@ class SpokenReferenceParser {
     caseSensitive: false,
   );
 
+  /// Pattern A2: Gapped reference where the preacher inserts a brief
+  /// interjection between `<Book> <Chapter>` and `verse <N>` within the same
+  /// utterance (e.g. `"Alright 2 Kings 3 pardon me verse 27."`).
+  static final RegExp _patternAGapped = RegExp(
+    r'\b(' +
+        _bookAlternation +
+        r')\s+(?:chapter\s+)?(\d{1,3})[.,]?\s+((?:[a-z0-9\x27]+\s+){1,15}?)(?:verse|verses|v\.?)\s+(\d{1,3})' +
+        _rangeSuffix +
+        r'\b',
+    caseSensitive: false,
+  );
+
   /// Pattern B: Single-chapter books where chapter 1 is omitted.
   /// e.g. `"Jude verse 24"`, `"Philemon from verse 6"`, `"3 John verse 2"`.
   static final RegExp _patternB = RegExp(
@@ -312,14 +324,50 @@ class SpokenReferenceParser {
   );
 
   /// Pattern D: Chapter-only announcements.
-  /// e.g. `"Romans chapter 8"`, `"Psalm 23"`.
+  /// e.g. `"Romans chapter 8"`, `"Psalm 23"`, `"Alright 2 Kings 3"`.
   static final RegExp _patternDChapterKeyword = RegExp(
     r'\b(' + _bookAlternation + r')\s+chapter\s+(\d{1,3})\b',
     caseSensitive: false,
   );
 
-  static final RegExp _patternDPsalm = RegExp(
-    r'\b(psalms?)\s+(\d{1,3})\b',
+  /// Full canonical book names (plus common full-word variants) eligible for
+  /// bare `<Book> <Chapter>` matching without the word `"chapter"`.
+  /// Short abbreviations (`ex`, `gen`, `num`, `rev`, etc.) are intentionally
+  /// excluded to avoid false positives in ordinary speech.
+  static final RegExp _patternDBareChapter = () {
+    final fullNames = canonicalChapterCounts.keys
+        .map((k) => k.toLowerCase())
+        .toList()
+      ..addAll(['psalm', 'revelations', 'proverb', 'song of songs'])
+      ..sort((a, b) => b.length.compareTo(a.length));
+    return RegExp(
+      r'\b(' + fullNames.map(RegExp.escape).join('|') + r')\s+(\d{1,3})\b',
+      caseSensitive: false,
+    );
+  }();
+
+  /// Common English words that are also Bible book names; bare `<Book> <Chapter>`
+  /// requires a preceding scripture cue word (e.g. `"in Mark 4"`, `"alright Acts 2"`).
+  static const Set<String> _ambiguousBareBookNames = {
+    'Job',
+    'Mark',
+    'Acts',
+    'Numbers',
+    'Judges',
+  };
+
+  static final RegExp _precedingScriptureCue = RegExp(
+    r'\b(?:in|to|of|from|read|reading|open|turn|turning|go|going|look|looking|see|alright|all\s+right|okay|ok|now|at|bible|scripture|passage|text|book)\s*$',
+    caseSensitive: false,
+  );
+
+  static final RegExp _nonScriptureFollowingUnit = RegExp(
+    r'^\s*(?:am|pm|o\x27?clock|percent|%|years?|months?|weeks?|days?|hours?|minutes?|seconds?|dollars?|bucks?|cents?|people|persons?|men|women|children|kids|times?|things?|ways?|points?|steps?|miles?|feet|inches?|meters?|chapters?|books?|hundred|thousand|million|billion)\b',
+    caseSensitive: false,
+  );
+
+  static final RegExp _chapterWordPattern = RegExp(
+    r'\bchapter\b',
     caseSensitive: false,
   );
 
@@ -375,6 +423,7 @@ class SpokenReferenceParser {
     final cleaned = transcript
         .toLowerCase()
         .replaceAll(RegExp(r'[,;!?]'), ' ')
+        .replaceAll(RegExp(r'(?<!\bv)(?<!\bst)\.(?=\s|$)'), ' ')
         .replaceAll(RegExp(r'(?<=[a-z])-(?=[a-z])'), ' ')
         .replaceAll(_bookWrapperPrefixes, ' ');
     final rawTokens = cleaned
@@ -532,6 +581,24 @@ class SpokenReferenceParser {
       );
     }
 
+    // Pattern A2: Gapped reference ("Alright 2 Kings 3 pardon me verse 27")
+    for (final m in _patternAGapped.allMatches(normalized)) {
+      final gap = m.group(3) ?? '';
+      if (_bookMentionPattern.hasMatch(gap) ||
+          _chapterWordPattern.hasMatch(gap)) {
+        continue;
+      }
+      tryAdd(
+        start: m.start,
+        end: m.end,
+        rawBook: m.group(1)!,
+        chapter: int.tryParse(m.group(2) ?? ''),
+        startVerse: int.tryParse(m.group(4) ?? ''),
+        endVerse: m.group(5) != null ? int.tryParse(m.group(5)!) : null,
+        matchedText: m.group(0)!,
+      );
+    }
+
     // Pattern B: Single-chapter books ("Jude verse 24", "Philemon verse 6")
     for (final m in _patternB.allMatches(normalized)) {
       tryAdd(
@@ -585,7 +652,7 @@ class SpokenReferenceParser {
       );
     }
 
-    // Pattern D: Chapter-only announcements ("Romans chapter 8", "Psalm 23")
+    // Pattern D: Chapter-only announcements ("Romans chapter 8", "Psalm 23", "2 Kings 3")
     for (final m in _patternDChapterKeyword.allMatches(normalized)) {
       tryAdd(
         start: m.start,
@@ -595,11 +662,21 @@ class SpokenReferenceParser {
         matchedText: m.group(0)!,
       );
     }
-    for (final m in _patternDPsalm.allMatches(normalized)) {
+    for (final m in _patternDBareChapter.allMatches(normalized)) {
+      final rawBook = m.group(1)!;
+      final canonicalBook = _bookAliases[rawBook.toLowerCase().trim()];
+      if (canonicalBook == null) continue;
+      final after = normalized.substring(m.end);
+      if (RegExp(r'^\s*:\s*\d').hasMatch(after)) continue;
+      if (_nonScriptureFollowingUnit.hasMatch(after)) continue;
+      if (_ambiguousBareBookNames.contains(canonicalBook)) {
+        final before = normalized.substring(0, m.start);
+        if (!_precedingScriptureCue.hasMatch(before)) continue;
+      }
       tryAdd(
         start: m.start,
         end: m.end,
-        rawBook: m.group(1)!,
+        rawBook: rawBook,
         chapter: int.tryParse(m.group(2) ?? ''),
         matchedText: m.group(0)!,
       );

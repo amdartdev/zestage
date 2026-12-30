@@ -33,30 +33,26 @@ class ScriptureSuggestion {
       '${kind.name}[${band.name}]: $reference (${(confidence * 100).round()}%)';
 }
 
-class _PendingChapterContext {
+/// Single active `(book, chapter)` context window.
+///
+/// Only one `(book, chapter)` pairing is held at a time; recognizing a new
+/// pairing immediately overrides the previous one.
+class _ActiveChapterContext {
   final String book;
   final int chapter;
+  final int? currentVerse;
   final DateTime armedAt;
+  final DateTime updatedAt;
+  bool awaitingFirstVerse;
   int nonVerseUtterancesRemaining = 2;
 
-  _PendingChapterContext({
+  _ActiveChapterContext({
     required this.book,
     required this.chapter,
     required this.armedAt,
-  });
-}
-
-class _ConfirmedPassageContext {
-  final String book;
-  final int chapter;
-  final int currentVerse;
-  final DateTime updatedAt;
-
-  const _ConfirmedPassageContext({
-    required this.book,
-    required this.chapter,
-    required this.currentVerse,
     required this.updatedAt,
+    this.currentVerse,
+    this.awaitingFirstVerse = false,
   });
 }
 
@@ -81,8 +77,7 @@ class ScriptureListenerEngine {
   Set<String> _previousEmittedRefs = const {};
   final Map<String, DateTime> _recentEmissions = {};
 
-  _PendingChapterContext? _pendingChapterContext;
-  _ConfirmedPassageContext? _confirmedPassageContext;
+  _ActiveChapterContext? _activeChapterContext;
 
   ScriptureListenerEngine(
     Iterable<IndexedBibleVerse> corpus, {
@@ -101,8 +96,7 @@ class ScriptureListenerEngine {
     _previousUtteranceTail = '';
     _previousEmittedRefs = const {};
     _recentEmissions.clear();
-    _pendingChapterContext = null;
-    _confirmedPassageContext = null;
+    _activeChapterContext = null;
   }
 
   /// Evaluates a transcribed utterance and returns ranked [ScriptureSuggestion]s:
@@ -124,24 +118,18 @@ class ScriptureListenerEngine {
     final suggestions = <ScriptureSuggestion>[];
     final seenRefs = <String>{};
 
-    // Expire stale discourse contexts before evaluating the utterance.
-    final pendingBefore = _pendingChapterContext;
-    if (pendingBefore != null &&
-        timestamp.difference(pendingBefore.armedAt) > pendingChapterTtl) {
-      _pendingChapterContext = null;
-    }
-    final confirmedBefore = _confirmedPassageContext;
-    if (confirmedBefore != null &&
-        timestamp.difference(confirmedBefore.updatedAt) > confirmedPassageTtl) {
-      _confirmedPassageContext = null;
+    // Expire stale single-slot chapter context before evaluating the utterance.
+    final activeBefore = _activeChapterContext;
+    if (activeBefore != null) {
+      if (timestamp.difference(activeBefore.updatedAt) > confirmedPassageTtl) {
+        _activeChapterContext = null;
+      } else if (activeBefore.awaitingFirstVerse &&
+          timestamp.difference(activeBefore.armedAt) > pendingChapterTtl) {
+        activeBefore.awaitingFirstVerse = false;
+      }
     }
 
-    // Disarm pending chapter context immediately if another book is mentioned.
     final mentionedBooks = SpokenReferenceParser.extractBookMentions(trimmed);
-    if (_pendingChapterContext != null &&
-        mentionedBooks.any((b) => b != _pendingChapterContext!.book)) {
-      _pendingChapterContext = null;
-    }
 
     bool isWithinDedupWindow(String reference) {
       final last = _recentEmissions[reference];
@@ -154,24 +142,24 @@ class ScriptureListenerEngine {
 
     void handleExtractedRef(SpokenScriptureReference ref) {
       if (ref.isChapterOnly) {
-        // Arm short-lived pending chapter context and clear stale passage
-        // context from a different book.
-        if (_confirmedPassageContext != null &&
-            _confirmedPassageContext!.book != ref.book) {
-          _confirmedPassageContext = null;
-        }
-        _pendingChapterContext = _PendingChapterContext(
+        // Override the single active (book, chapter) context window and
+        // suggest an 85% match of verse 1 of that chapter.
+        _activeChapterContext = _ActiveChapterContext(
           book: ref.book,
           chapter: ref.chapter,
+          currentVerse: 1,
           armedAt: timestamp,
+          updatedAt: timestamp,
+          awaitingFirstVerse: true,
         );
         emittedChapterOnlyThisTurn = true;
-        if (isWithinDedupWindow(ref.formatted)) return;
-        if (seenRefs.add(ref.formatted)) {
-          _recentEmissions[ref.formatted] = timestamp;
+        final verseOneRef = '${ref.book} ${ref.chapter}:1';
+        if (isWithinDedupWindow(verseOneRef)) return;
+        if (seenRefs.add(verseOneRef)) {
+          _recentEmissions[verseOneRef] = timestamp;
           suggestions.add(ScriptureSuggestion(
             kind: ScriptureMatchKind.chapterReference,
-            reference: ref.formatted,
+            reference: verseOneRef,
             confidence: 0.85,
             band: ScriptureConfidenceBand.confident,
             previewText: _lookupVersePreview(ref),
@@ -179,12 +167,13 @@ class ScriptureListenerEngine {
         }
       } else {
         resolvedVerseThisTurn = true;
-        _pendingChapterContext = null;
-        _confirmedPassageContext = _ConfirmedPassageContext(
+        _activeChapterContext = _ActiveChapterContext(
           book: ref.book,
           chapter: ref.chapter,
           currentVerse: ref.endVerse ?? ref.startVerse!,
+          armedAt: timestamp,
           updatedAt: timestamp,
+          awaitingFirstVerse: false,
         );
         if (isWithinDedupWindow(ref.formatted)) return;
         if (seenRefs.add(ref.formatted)) {
@@ -210,80 +199,61 @@ class ScriptureListenerEngine {
     if (_previousUtteranceTail.isNotEmpty) {
       final stitched = '$_previousUtteranceTail $trimmed';
       for (final ref in SpokenReferenceParser.extractReferences(stitched)) {
-        if (_previousEmittedRefs.contains(ref.formatted)) continue;
-        if (seenRefs.contains(ref.formatted)) continue;
+        final dedupKey =
+            ref.isChapterOnly ? '${ref.book} ${ref.chapter}:1' : ref.formatted;
+        if (_previousEmittedRefs.contains(dedupKey)) continue;
+        if (seenRefs.contains(dedupKey)) continue;
         handleExtractedRef(ref);
       }
     }
 
-    // 1c. Promote armed pending chapter context if a verse immediately follows
+    // 1c. Pair verse cue with the single active (book, chapter) context window
     if (!resolvedVerseThisTurn &&
         !emittedChapterOnlyThisTurn &&
-        _pendingChapterContext != null) {
-      final pending = _pendingChapterContext!;
-      final followUp = SpokenReferenceParser.extractContextualFollowUp(
-        trimmed,
-        activeBook: pending.book,
-        activeChapter: pending.chapter,
-      );
-      if (followUp != null && !followUp.isChapterOnly) {
-        resolvedVerseThisTurn = true;
-        _pendingChapterContext = null;
-        _confirmedPassageContext = _ConfirmedPassageContext(
-          book: followUp.book,
-          chapter: followUp.chapter,
-          currentVerse: followUp.endVerse ?? followUp.startVerse!,
-          updatedAt: timestamp,
-        );
-        if (!isWithinDedupWindow(followUp.formatted) &&
-            seenRefs.add(followUp.formatted)) {
-          _recentEmissions[followUp.formatted] = timestamp;
-          suggestions.add(ScriptureSuggestion(
-            kind: ScriptureMatchKind.exactReference,
-            reference: followUp.formatted,
-            confidence: 0.95,
-            band: ScriptureConfidenceBand.confident,
-            previewText: _lookupVersePreview(followUp),
-          ));
-        }
+        _activeChapterContext != null) {
+      final active = _activeChapterContext!;
+      final mentionsOtherBook =
+          mentionedBooks.any((b) => b != active.book);
+      if (mentionsOtherBook) {
+        // Do not falsely attach a verse cue to the previous book when another
+        // book is explicitly named in this utterance.
+        active.awaitingFirstVerse = false;
       } else {
-        pending.nonVerseUtterancesRemaining--;
-        if (pending.nonVerseUtterancesRemaining <= 0) {
-          _pendingChapterContext = null;
-        }
-      }
-    }
-
-    // 1d. Contextual follow-ups against confirmed passage context (3-min TTL)
-    if (!resolvedVerseThisTurn &&
-        !emittedChapterOnlyThisTurn &&
-        _pendingChapterContext == null &&
-        _confirmedPassageContext != null &&
-        !mentionedBooks.any((b) => b != _confirmedPassageContext!.book)) {
-      final confirmed = _confirmedPassageContext!;
-      final followUp = SpokenReferenceParser.extractContextualFollowUp(
-        trimmed,
-        activeBook: confirmed.book,
-        activeChapter: confirmed.chapter,
-        activeVerse: confirmed.currentVerse,
-      );
-      if (followUp != null && !followUp.isChapterOnly) {
-        _confirmedPassageContext = _ConfirmedPassageContext(
-          book: followUp.book,
-          chapter: followUp.chapter,
-          currentVerse: followUp.endVerse ?? followUp.startVerse!,
-          updatedAt: timestamp,
+        final followUp = SpokenReferenceParser.extractContextualFollowUp(
+          trimmed,
+          activeBook: active.book,
+          activeChapter: active.chapter,
+          activeVerse: active.awaitingFirstVerse ? null : active.currentVerse,
         );
-        if (!isWithinDedupWindow(followUp.formatted) &&
-            seenRefs.add(followUp.formatted)) {
-          _recentEmissions[followUp.formatted] = timestamp;
-          suggestions.add(ScriptureSuggestion(
-            kind: ScriptureMatchKind.contextualFollowUp,
-            reference: followUp.formatted,
-            confidence: 0.85,
-            band: ScriptureConfidenceBand.confident,
-            previewText: _lookupVersePreview(followUp),
-          ));
+        if (followUp != null && !followUp.isChapterOnly) {
+          final isPromotion = active.awaitingFirstVerse;
+          resolvedVerseThisTurn = true;
+          _activeChapterContext = _ActiveChapterContext(
+            book: followUp.book,
+            chapter: followUp.chapter,
+            currentVerse: followUp.endVerse ?? followUp.startVerse!,
+            armedAt: active.armedAt,
+            updatedAt: timestamp,
+            awaitingFirstVerse: false,
+          );
+          if (!isWithinDedupWindow(followUp.formatted) &&
+              seenRefs.add(followUp.formatted)) {
+            _recentEmissions[followUp.formatted] = timestamp;
+            suggestions.add(ScriptureSuggestion(
+              kind: isPromotion
+                  ? ScriptureMatchKind.exactReference
+                  : ScriptureMatchKind.contextualFollowUp,
+              reference: followUp.formatted,
+              confidence: isPromotion ? 0.95 : 0.85,
+              band: ScriptureConfidenceBand.confident,
+              previewText: _lookupVersePreview(followUp),
+            ));
+          }
+        } else if (active.awaitingFirstVerse) {
+          active.nonVerseUtterancesRemaining--;
+          if (active.nonVerseUtterancesRemaining <= 0) {
+            active.awaitingFirstVerse = false;
+          }
         }
       }
     }
