@@ -5,11 +5,13 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:scripture_listener/scripture_listener.dart';
 
+import '../../core/scripture_listener/live_scripture_controller.dart';
 import '../../core/theme/studio_theme.dart';
 import '../../settings/services/settings_controller.dart';
 import '../components/common/studio_button.dart';
 import '../components/common/studio_primitives.dart';
 import '../components/common/studio_status_badge.dart';
+import '../components/scripture_listener/audio_source_selector.dart';
 import '../components/scripture_listener/auto_project_controls.dart';
 
 /// Settings → Live Transcription section for configuring Zestage's
@@ -39,6 +41,7 @@ class _SettingsScriptureListenerSectionState
     extends State<SettingsScriptureListenerSection> {
   SpeechModelManager? _modelManager;
   bool _loadingManager = true;
+  List<NativeAudioDevice> _audioDevices = const [];
   final Map<String, SpeechModelDownloadProgress> _activeDownloads = {};
   final TextEditingController _deepgramKeyController = TextEditingController();
   bool _obscureApiKey = true;
@@ -49,6 +52,25 @@ class _SettingsScriptureListenerSectionState
     _deepgramKeyController.text =
         widget.settingsController.settings.deepgramApiKey ?? '';
     _initModelManager();
+    _refreshAudioDevices();
+  }
+
+  void _refreshAudioDevices() {
+    try {
+      final dllPath = LiveScriptureController.resolveNativeLibraryPath();
+      if (dllPath == null) return;
+      final bridge = NativeAudioPipelineBridge.open(libraryPath: dllPath);
+      try {
+        final found = bridge.listDevices(includeLoopback: true);
+        if (mounted) {
+          setState(() => _audioDevices = found);
+        }
+      } finally {
+        bridge.dispose();
+      }
+    } catch (_) {
+      // Keep graceful defaults if native audio library is unavailable
+    }
   }
 
   @override
@@ -362,7 +384,52 @@ class _SettingsScriptureListenerSectionState
               ),
             ],
 
-            // 3. Projection Behavior (Auto-Project toggle + 90% default base confidence)
+            // 3. Connected Audio Source
+            const SizedBox(height: StudioSpacing.xl),
+            Text(
+              'Audio Input Device',
+              style: TextStyle(
+                color: palette.textPrimary,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: StudioSpacing.xs),
+            Text(
+              'Choose the connected microphone, mixer/USB interface, NDI input, or Windows system audio loopback to listen to.',
+              style: TextStyle(color: palette.textSecondary, fontSize: 12.5),
+            ),
+            const SizedBox(height: StudioSpacing.sm),
+            AudioSourceSelector(
+              devices: _audioDevices,
+              selectedDeviceName: settings.scriptureListenerDeviceName,
+              useLoopback: settings.scriptureListenerUseLoopback,
+              onSelected: ({String? deviceName, required bool loopback}) async {
+                await widget.settingsController.updateSettings(
+                  deviceName == null
+                      ? settings.copyWith(
+                          clearScriptureListenerDeviceName: true,
+                          scriptureListenerUseLoopback: loopback,
+                        )
+                      : settings.copyWith(
+                          scriptureListenerDeviceName: deviceName,
+                          scriptureListenerUseLoopback: loopback,
+                        ),
+                );
+                widget.onFeedback(
+                  loopback
+                      ? (deviceName == null
+                          ? 'Audio source set to System Audio (All Apps Loopback).'
+                          : 'Audio source set to Loopback: $deviceName.')
+                      : (deviceName == null
+                          ? 'Audio source set to Default Microphone.'
+                          : 'Audio source set to $deviceName.'),
+                );
+              },
+              onRefresh: _refreshAudioDevices,
+            ),
+
+            // 4. Projection Behavior (Auto-Project toggle + 90% default base confidence)
             const SizedBox(height: StudioSpacing.xl),
             Text(
               'Projection Behavior',

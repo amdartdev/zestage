@@ -372,11 +372,9 @@ class LiveScriptureController extends ChangeNotifier {
         });
       }
 
-      // 4. Start OS audio capture (mic or Windows Process Loopback)
+      // 4. Start OS audio capture (selected mic, specific output loopback, or Windows Process Loopback)
       final started = _bridge!.startCapture(
-        deviceName: s.scriptureListenerUseLoopback
-            ? null
-            : s.scriptureListenerDeviceName,
+        deviceName: s.scriptureListenerDeviceName,
         loopback: s.scriptureListenerUseLoopback,
       );
       if (!started) {

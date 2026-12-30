@@ -7,6 +7,7 @@ import '../common/studio_button.dart';
 import '../common/studio_primitives.dart';
 import '../common/studio_status_badge.dart';
 import 'audio_level_meter.dart';
+import 'audio_source_selector.dart';
 import 'auto_project_controls.dart';
 import 'scripture_suggestion_card.dart';
 
@@ -77,20 +78,6 @@ class _LiveScripturePanelState extends State<LiveScripturePanel> {
         final ctrl = widget.controller;
         final settings = ctrl.settingsController.settings;
         final isHybrid = ctrl.isHybridMode;
-
-        // Build audio source dropdown entries (System Audio Loopback + detected mics)
-        const loopbackKey = '__loopback__';
-        const defaultMicKey = '__default_mic__';
-        final micDevices =
-            ctrl.devices.where((d) => !d.isLoopback).toList();
-        final selectedSourceKey = settings.scriptureListenerUseLoopback
-            ? loopbackKey
-            : (settings.scriptureListenerDeviceName != null &&
-                      micDevices.any(
-                        (d) => d.name == settings.scriptureListenerDeviceName,
-                      ))
-                  ? settings.scriptureListenerDeviceName!
-                  : defaultMicKey;
 
         return SizedBox(
           width: 344,
@@ -164,66 +151,18 @@ class _LiveScripturePanelState extends State<LiveScripturePanel> {
                 const SizedBox(height: StudioSpacing.sm),
 
                 // 2. Audio source selector + isolated live RMS meter
-                Row(
-                  children: [
-                    Expanded(
-                      child: StudioDropdown<String>(
-                        value: selectedSourceKey,
-                        isExpanded: true,
-                        items: [
-                          const DropdownMenuItem(
-                            value: defaultMicKey,
-                            child: Text(
-                              'Default Microphone',
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          const DropdownMenuItem(
-                            value: loopbackKey,
-                            child: Text(
-                              'System Audio (Loopback)',
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          for (final dev in micDevices)
-                            DropdownMenuItem(
-                              value: dev.name,
-                              child: Text(
-                                dev.name,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                        ],
-                        onChanged: (val) {
-                          if (val == null) return;
-                          if (val == loopbackKey) {
-                            ctrl.selectAudioSource(
-                              deviceName: null,
-                              loopback: true,
-                            );
-                          } else if (val == defaultMicKey) {
-                            ctrl.selectAudioSource(
-                              deviceName: null,
-                              loopback: false,
-                            );
-                          } else {
-                            ctrl.selectAudioSource(
-                              deviceName: val,
-                              loopback: false,
-                            );
-                          }
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    StudioButton(
-                      icon: Icons.refresh_rounded,
-                      tooltip: 'Refresh audio devices',
-                      dense: true,
-                      variant: StudioButtonVariant.ghost,
-                      onPressed: ctrl.refreshDevices,
-                    ),
-                  ],
+                AudioSourceSelector(
+                  compact: true,
+                  devices: ctrl.devices,
+                  selectedDeviceName: settings.scriptureListenerDeviceName,
+                  useLoopback: settings.scriptureListenerUseLoopback,
+                  onSelected: ({String? deviceName, required bool loopback}) {
+                    ctrl.selectAudioSource(
+                      deviceName: deviceName,
+                      loopback: loopback,
+                    );
+                  },
+                  onRefresh: ctrl.refreshDevices,
                 ),
                 const SizedBox(height: StudioSpacing.xs),
                 AudioLevelMeter(
