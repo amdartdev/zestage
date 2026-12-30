@@ -437,4 +437,36 @@ void main() {
       expect(mgr.isInstalled(SpeechModelManager.defaultModelId), isFalse);
     });
   });
+
+  group('TranscriptStitcher', () {
+    test('deduplicates exact overlap words and merges incomplete sentences', () {
+      final res = TranscriptStitcher.stitch(
+        previousText: 'The bible says in John that',
+        incomingText: 'that whosoever believes',
+        elapsedSincePrevious: const Duration(seconds: 2),
+      );
+      expect(res.shouldMergeWithPrevious, isTrue);
+      expect(res.text, 'The bible says in John that whosoever believes');
+    });
+
+    test('repairs clipped mid-word prefixes across chunk boundaries', () {
+      final res = TranscriptStitcher.stitch(
+        previousText: 'The bible says in John that who',
+        incomingText: 'whosoever believes',
+        elapsedSincePrevious: const Duration(seconds: 2),
+      );
+      expect(res.shouldMergeWithPrevious, isTrue);
+      expect(res.text, 'The bible says in John that whosoever believes');
+    });
+
+    test('starts a clean new line after terminal punctuation while stripping overlap stutter', () {
+      final res = TranscriptStitcher.stitch(
+        previousText: 'For God so loved the world.',
+        incomingText: 'world He gave His only begotten Son.',
+        elapsedSincePrevious: const Duration(seconds: 2),
+      );
+      expect(res.shouldMergeWithPrevious, isFalse);
+      expect(res.text, 'He gave His only begotten Son.');
+    });
+  });
 }

@@ -172,6 +172,36 @@ void main() {
       final notes = ctrl.formatTranscriptForNotes(filterQuery: 'faith fear');
       expect(notes, '[10:00:25] Revelation will bring faith and dissipate fear');
     });
+
+    test('coalesces clipped and overlapped chunks into clean complete sentences', () {
+      final ctrl = LiveScriptureController(
+        settingsController: SettingsController(),
+        bibleService: BibleService(),
+        isScreenBlanked: () => false,
+        onAutoProjectReference: (_) {},
+      );
+      addTearDown(ctrl.dispose);
+
+      final t0 = DateTime(2026, 12, 30, 10, 5, 0);
+      ctrl.handleTranscript(
+        'The bible says in John that who',
+        isFinal: true,
+        source: 'parakeet',
+        now: t0,
+      );
+      ctrl.handleTranscript(
+        'whosoever believes in Him shall not perish.',
+        isFinal: true,
+        source: 'parakeet',
+        now: t0.add(const Duration(seconds: 2)),
+      );
+
+      expect(ctrl.sessionTranscripts, hasLength(1));
+      expect(
+        ctrl.sessionTranscripts.first.text,
+        'The bible says in John that whosoever believes in Him shall not perish.',
+      );
+    });
   });
 
   group('AutoProjectControls widget', () {

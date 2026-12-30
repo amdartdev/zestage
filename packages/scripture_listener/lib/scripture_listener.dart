@@ -9,3 +9,4 @@ export 'src/sherpa_streaming_transcriber.dart';
 export 'src/speech_model_manager.dart';
 export 'src/spoken_reference_parser.dart';
 export 'src/transcriber.dart';
+export 'src/transcript_stitcher.dart';

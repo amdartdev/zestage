@@ -525,12 +525,35 @@ class LiveScriptureController extends ChangeNotifier {
     }
 
     _livePartialTranscript = '';
-    _sessionTranscripts.add(
-      LiveTranscriptLine(text: trimmed, source: source, timestamp: ts),
+    final previous =
+        _sessionTranscripts.isNotEmpty ? _sessionTranscripts.last : null;
+    final stitched = TranscriptStitcher.stitch(
+      previousText: previous?.text,
+      incomingText: trimmed,
+      elapsedSincePrevious:
+          previous == null ? null : ts.difference(previous.timestamp),
     );
+    if (stitched.text.isEmpty) {
+      _safeNotify();
+      return;
+    }
+
+    if (stitched.shouldMergeWithPrevious && _sessionTranscripts.isNotEmpty) {
+      // Update the open incomplete sentence in-place for a smooth, complete transcript
+      _sessionTranscripts[_sessionTranscripts.length - 1] = LiveTranscriptLine(
+        text: stitched.text,
+        source: source,
+        timestamp: previous!.timestamp,
+      );
+    } else {
+      _sessionTranscripts.add(
+        LiveTranscriptLine(text: stitched.text, source: source, timestamp: ts),
+      );
+    }
 
     if (engine != null) {
-      final matches = engine.processTranscript(trimmed, now: ts);
+      // Evaluate the clean, seam-stitched sentence for higher scripture match accuracy
+      final matches = engine.processTranscript(stitched.text, now: ts);
       _ingestSuggestions(matches, now: ts);
     }
     _safeNotify();
