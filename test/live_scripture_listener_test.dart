@@ -139,6 +139,39 @@ void main() {
       );
       expect(projected, ['John 3:16']);
     });
+
+    test('retains full session transcript history with multi-term search and notes export', () async {
+      final ctrl = LiveScriptureController(
+        settingsController: SettingsController(),
+        bibleService: BibleService(),
+        isScreenBlanked: () => false,
+        onAutoProjectReference: (_) {},
+      );
+      addTearDown(ctrl.dispose);
+
+      final base = DateTime(2026, 12, 30, 10, 0, 0);
+      for (var i = 0; i < 20; i++) {
+        ctrl.handleTranscript(
+          i == 5
+              ? 'Revelation will bring faith and dissipate fear'
+              : 'Sermon point number $i about grace and truth',
+          isFinal: true,
+          source: 'parakeet',
+          now: base.add(Duration(seconds: i * 5)),
+        );
+      }
+
+      // Stopping listening must NOT wipe the open-session transcript history
+      await ctrl.stopListening();
+      expect(ctrl.sessionTranscripts.length, 20);
+
+      final hits = ctrl.searchTranscripts('faith fear');
+      expect(hits, hasLength(1));
+      expect(hits.first.text, contains('dissipate fear'));
+
+      final notes = ctrl.formatTranscriptForNotes(filterQuery: 'faith fear');
+      expect(notes, '[10:00:25] Revelation will bring faith and dissipate fear');
+    });
   });
 
   group('AutoProjectControls widget', () {

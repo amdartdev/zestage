@@ -10,6 +10,7 @@ import 'audio_level_meter.dart';
 import 'audio_source_selector.dart';
 import 'auto_project_controls.dart';
 import 'scripture_suggestion_card.dart';
+import 'transcript_history_view.dart';
 
 /// Dockable Operator Studio panel for live speech-to-text scripture detection.
 ///
@@ -23,6 +24,7 @@ class LiveScripturePanel extends StatefulWidget {
   final ValueChanged<String> onPreviewReference;
   final ValueChanged<String> onGoLiveReference;
   final ValueChanged<String>? onAddReferenceToPlan;
+  final ValueChanged<String>? onFeedback;
   final VoidCallback onOpenSettings;
   final VoidCallback onClose;
 
@@ -32,6 +34,7 @@ class LiveScripturePanel extends StatefulWidget {
     required this.onPreviewReference,
     required this.onGoLiveReference,
     this.onAddReferenceToPlan,
+    this.onFeedback,
     required this.onOpenSettings,
     required this.onClose,
   });
@@ -41,6 +44,8 @@ class LiveScripturePanel extends StatefulWidget {
 }
 
 class _LiveScripturePanelState extends State<LiveScripturePanel> {
+  int _activeTab = 0; // 0 = Detected Scriptures, 1 = Searchable Transcript History
+
   @override
   void initState() {
     super.initState();
@@ -237,115 +242,162 @@ class _LiveScripturePanelState extends State<LiveScripturePanel> {
 
                 const SizedBox(height: StudioSpacing.sm),
 
-                // 4. Compact live transcript strip (RepaintBoundary isolated)
-                RepaintBoundary(
-                  child: Container(
-                    padding: const EdgeInsets.all(StudioSpacing.sm),
-                    constraints: const BoxConstraints(minHeight: 54, maxHeight: 74),
-                    decoration: BoxDecoration(
-                      color: palette.subPanel,
-                      borderRadius: BorderRadius.circular(StudioRadii.sm),
-                      border: Border.all(color: palette.border),
-                    ),
-                    child: AnimatedSwitcher(
-                      duration: reducedMotion
-                          ? Duration.zero
-                          : const Duration(milliseconds: 140),
-                      child: Align(
-                        key: ValueKey(
-                          ctrl.livePartialTranscript.isNotEmpty
-                              ? ctrl.livePartialTranscript
-                              : ctrl.recentTranscripts.isNotEmpty
-                                  ? ctrl.recentTranscripts.first.text
-                                  : 'idle',
-                        ),
-                        alignment: Alignment.topLeft,
-                        child: Text(
-                          ctrl.livePartialTranscript.isNotEmpty
-                              ? ctrl.livePartialTranscript
-                              : ctrl.recentTranscripts.isNotEmpty
-                                  ? ctrl.recentTranscripts.first.text
-                                  : ctrl.isListening
-                                      ? 'Listening for scripture references...'
-                                      : 'Press Start Listening to transcribe sermon audio.',
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: ctrl.livePartialTranscript.isNotEmpty
-                                ? palette.textPrimary
-                                : palette.textSecondary,
-                            fontSize: 12,
-                            fontStyle: ctrl.livePartialTranscript.isNotEmpty
-                                ? FontStyle.italic
-                                : FontStyle.normal,
-                            height: 1.35,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                // 4. Segmented switcher: Detected Scriptures vs Searchable Session Transcript
+                StudioSegmentedControl<int>(
+                  labels: {
+                    0: 'Scriptures (${ctrl.suggestions.length})',
+                    1: 'Transcript (${ctrl.sessionTranscripts.length})',
+                  },
+                  value: _activeTab,
+                  onChanged: (tab) => setState(() => _activeTab = tab),
                 ),
 
                 const SizedBox(height: StudioSpacing.sm),
 
-                // 5. Detected Suggestions header + list
-                Row(
-                  children: [
-                    Text(
-                      'Detected Scriptures',
-                      style: TextStyle(
-                        color: palette.textSecondary,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const Spacer(),
-                    if (ctrl.suggestions.isNotEmpty)
-                      StudioButton(
-                        label: 'Clear',
-                        dense: true,
-                        variant: StudioButtonVariant.ghost,
-                        onPressed: ctrl.clearSuggestions,
-                      ),
-                  ],
-                ),
-                const SizedBox(height: StudioSpacing.xs),
                 Expanded(
-                  child: ctrl.suggestions.isEmpty
-                      ? Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(StudioSpacing.md),
-                            child: Text(
-                              'Spoken references (e.g. "John 3:16") and quoted verses will appear here for 1-click Preview or Go Live.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: palette.textMuted,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
-                        )
-                      : ListView.separated(
-                          itemCount: ctrl.suggestions.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: StudioSpacing.xs),
-                          itemBuilder: (context, index) {
-                            final cand = ctrl.suggestions[index];
-                            return ScriptureSuggestionCard(
-                              key: ValueKey(cand.id),
-                              candidate: cand,
-                              onPreview: () =>
-                                  widget.onPreviewReference(cand.reference),
-                              onGoLive: () =>
-                                  widget.onGoLiveReference(cand.reference),
-                              onAddToPlan: widget.onAddReferenceToPlan == null
-                                  ? null
-                                  : () => widget.onAddReferenceToPlan!(
-                                        cand.reference,
+                  child: AnimatedSwitcher(
+                    duration: reducedMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 160),
+                    child: _activeTab == 1
+                        ? TranscriptHistoryView(
+                            key: const ValueKey('tab-transcript'),
+                            controller: ctrl,
+                            onCopiedFeedback: widget.onFeedback,
+                          )
+                        : Column(
+                            key: const ValueKey('tab-scriptures'),
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              // Compact latest-line ticker (tap to jump to full transcript)
+                              InkWell(
+                                onTap: () => setState(() => _activeTab = 1),
+                                borderRadius: BorderRadius.circular(
+                                  StudioRadii.sm,
+                                ),
+                                child: RepaintBoundary(
+                                  child: Container(
+                                    padding: const EdgeInsets.all(
+                                      StudioSpacing.sm,
+                                    ),
+                                    constraints: const BoxConstraints(
+                                      minHeight: 46,
+                                      maxHeight: 62,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: palette.subPanel,
+                                      borderRadius: BorderRadius.circular(
+                                        StudioRadii.sm,
                                       ),
-                            );
-                          },
-                        ),
+                                      border: Border.all(color: palette.border),
+                                    ),
+                                    child: Align(
+                                      alignment: Alignment.topLeft,
+                                      child: Text(
+                                        ctrl.livePartialTranscript.isNotEmpty
+                                            ? ctrl.livePartialTranscript
+                                            : ctrl.recentTranscripts.isNotEmpty
+                                                ? ctrl
+                                                    .recentTranscripts
+                                                    .first
+                                                    .text
+                                                : ctrl.isListening
+                                                    ? 'Listening for scripture references...'
+                                                    : 'Press Start Listening to transcribe sermon audio.',
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: ctrl
+                                                  .livePartialTranscript
+                                                  .isNotEmpty
+                                              ? palette.textPrimary
+                                              : palette.textSecondary,
+                                          fontSize: 12,
+                                          fontStyle: ctrl
+                                                  .livePartialTranscript
+                                                  .isNotEmpty
+                                              ? FontStyle.italic
+                                              : FontStyle.normal,
+                                          height: 1.35,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: StudioSpacing.sm),
+                              Row(
+                                children: [
+                                  Text(
+                                    'Detected Scriptures',
+                                    style: TextStyle(
+                                      color: palette.textSecondary,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  if (ctrl.suggestions.isNotEmpty)
+                                    StudioButton(
+                                      label: 'Clear',
+                                      dense: true,
+                                      variant: StudioButtonVariant.ghost,
+                                      onPressed: ctrl.clearSuggestions,
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: StudioSpacing.xs),
+                              Expanded(
+                                child: ctrl.suggestions.isEmpty
+                                    ? Center(
+                                        child: Padding(
+                                          padding: const EdgeInsets.all(
+                                            StudioSpacing.md,
+                                          ),
+                                          child: Text(
+                                            'Spoken references (e.g. "John 3:16") and quoted verses will appear here for 1-click Preview or Go Live.',
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              color: palette.textMuted,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        ),
+                                      )
+                                    : ListView.separated(
+                                        itemCount: ctrl.suggestions.length,
+                                        separatorBuilder: (_, _) =>
+                                            const SizedBox(
+                                              height: StudioSpacing.xs,
+                                            ),
+                                        itemBuilder: (context, index) {
+                                          final cand = ctrl.suggestions[index];
+                                          return ScriptureSuggestionCard(
+                                            key: ValueKey(cand.id),
+                                            candidate: cand,
+                                            onPreview: () =>
+                                                widget.onPreviewReference(
+                                                  cand.reference,
+                                                ),
+                                            onGoLive: () =>
+                                                widget.onGoLiveReference(
+                                                  cand.reference,
+                                                ),
+                                            onAddToPlan:
+                                                widget.onAddReferenceToPlan ==
+                                                    null
+                                                ? null
+                                                : () => widget
+                                                    .onAddReferenceToPlan!(
+                                                      cand.reference,
+                                                    ),
+                                          );
+                                        },
+                                      ),
+                              ),
+                            ],
+                          ),
+                  ),
                 ),
               ],
             ),

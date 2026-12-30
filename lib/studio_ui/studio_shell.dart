@@ -1942,6 +1942,7 @@ class _StudioShellState extends State<StudioShell> {
                                                         ),
                                                     onAddReferenceToPlan:
                                                         _addListenerReferenceToPlan,
+                                                    onFeedback: _toasts.show,
                                                     onOpenSettings: () {
                                                       setState(() {
                                                         _settingsSection =

@@ -58,7 +58,10 @@ class LiveScriptureController extends ChangeNotifier {
   double _currentRms = 0.0;
   int _droppedSamples = 0;
   String _livePartialTranscript = '';
-  final List<LiveTranscriptLine> _recentTranscripts = [];
+
+  /// Full chronological transcript history kept for the entire open session
+  /// until the app is closed (survives stop/start listening cycles).
+  final List<LiveTranscriptLine> _sessionTranscripts = [];
   final List<LiveScriptureCandidate> _suggestions = [];
   DateTime? _lastAutoProjectAt;
   int _candidateSeq = 0;
@@ -83,10 +86,66 @@ class LiveScriptureController extends ChangeNotifier {
   double get currentRms => _currentRms;
   int get droppedSamples => _droppedSamples;
   String get livePartialTranscript => _livePartialTranscript;
+
+  /// Full chronological transcript history for the entire open session
+  /// (oldest first, ideal for reading and creating sermon notes).
+  List<LiveTranscriptLine> get sessionTranscripts =>
+      List.unmodifiable(_sessionTranscripts);
+
+  /// Most recent transcripts (newest first).
   List<LiveTranscriptLine> get recentTranscripts =>
-      List.unmodifiable(_recentTranscripts);
+      List.unmodifiable(_sessionTranscripts.reversed);
+
   List<LiveScriptureCandidate> get suggestions =>
       List.unmodifiable(_suggestions);
+
+  /// Searches the full open-session transcript history.
+  ///
+  /// Matches lines containing all whitespace-separated query terms
+  /// (case-insensitive), preserving chronological order.
+  List<LiveTranscriptLine> searchTranscripts(String query) {
+    final terms = query
+        .trim()
+        .toLowerCase()
+        .split(RegExp(r'\s+'))
+        .where((t) => t.isNotEmpty)
+        .toList();
+    if (terms.isEmpty) return sessionTranscripts;
+    return _sessionTranscripts.where((line) {
+      final lower = line.text.toLowerCase();
+      for (final term in terms) {
+        if (!lower.contains(term)) return false;
+      }
+      return true;
+    }).toList();
+  }
+
+  /// Formats the session transcript (or filtered search results) as clean
+  /// timestamped lines ready to paste into Sermon Notes or Slide Studio.
+  String formatTranscriptForNotes({
+    String? filterQuery,
+    bool includeTimestamps = true,
+  }) {
+    final lines = (filterQuery != null && filterQuery.trim().isNotEmpty)
+        ? searchTranscripts(filterQuery)
+        : _sessionTranscripts;
+    if (lines.isEmpty) return '';
+    return lines
+        .map((line) {
+          if (!includeTimestamps) return line.text;
+          final hh = line.timestamp.hour.toString().padLeft(2, '0');
+          final mm = line.timestamp.minute.toString().padLeft(2, '0');
+          final ss = line.timestamp.second.toString().padLeft(2, '0');
+          return '[$hh:$mm:$ss] ${line.text}';
+        })
+        .join('\n');
+  }
+
+  /// Explicitly clears the session transcript history if requested by operator.
+  void clearSessionTranscripts() {
+    _sessionTranscripts.clear();
+    _safeNotify();
+  }
 
   bool get isHybridMode {
     final mode = AsrEngineMode.fromId(settingsController.settings.asrEngineMode);
@@ -466,13 +525,9 @@ class LiveScriptureController extends ChangeNotifier {
     }
 
     _livePartialTranscript = '';
-    _recentTranscripts.insert(
-      0,
+    _sessionTranscripts.add(
       LiveTranscriptLine(text: trimmed, source: source, timestamp: ts),
     );
-    while (_recentTranscripts.length > 12) {
-      _recentTranscripts.removeLast();
-    }
 
     if (engine != null) {
       final matches = engine.processTranscript(trimmed, now: ts);
@@ -510,9 +565,6 @@ class LiveScriptureController extends ChangeNotifier {
           wasAutoProjected: autoProjected,
         ),
       );
-      while (_suggestions.length > 15) {
-        _suggestions.removeLast();
-      }
     }
   }
 
