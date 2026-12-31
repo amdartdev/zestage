@@ -1,0 +1,5 @@
+.dart_tool/
+pubspec.lock
+native/target/
+.whisper/
+.models/

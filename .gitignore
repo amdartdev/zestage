@@ -54,3 +54,4 @@ app.*.map.json
 # Local-only reference notes & design scratch
 VIDEO_PSALM_ARCHITECTURE.md
 Ui-redesign/
+research/

@@ -19,6 +19,7 @@ import '../components/common/studio_button.dart';
 import '../components/common/studio_primitives.dart';
 import '../components/library/bible_translations_dialog.dart';
 import 'settings_license.dart';
+import 'settings_scripture_listener.dart';
 import 'settings_shortcuts.dart';
 
 enum SettingsSection {
@@ -26,6 +27,11 @@ enum SettingsSection {
     'Bible Versions',
     Icons.menu_book_outlined,
     'Download editions for offline use and pin the ones you use most.',
+  ),
+  scriptureListener(
+    'Live Transcription',
+    Icons.graphic_eq_outlined,
+    'Manage offline speech models (Parakeet default) and Deepgram cloud failover.',
   ),
   displays(
     'Displays',
@@ -281,6 +287,11 @@ class _SettingsWorkspaceState extends State<SettingsWorkspace> {
                     updateController: widget.updateController,
                     onFeedback: widget.onFeedback,
                   ),
+                  SettingsSection.scriptureListener =>
+                    SettingsScriptureListenerSection(
+                      settingsController: settings,
+                      onFeedback: widget.onFeedback,
+                    ),
                   SettingsSection.bibles => const SizedBox.shrink(),
                 },
               ],
