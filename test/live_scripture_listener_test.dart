@@ -36,24 +36,26 @@ void main() {
   });
 
   group('LiveScriptureController Auto-Project Gate', () {
-    final sampleEngine = ScriptureListenerEngine(const [
-      IndexedBibleVerse(
-        book: 'John',
-        chapter: 3,
-        verse: 16,
-        text:
-            'For God so loved the world that He gave His only begotten Son, that whoever believes in Him should not perish but have everlasting life.',
-      ),
-      IndexedBibleVerse(
-        book: 'Psalms',
-        chapter: 23,
-        verse: 4,
-        text:
-            'Yea, though I walk through the valley of the shadow of death, I will fear no evil; for You are with me.',
-      ),
-    ]);
+    ScriptureListenerEngine createSampleEngine() =>
+        ScriptureListenerEngine(const [
+          IndexedBibleVerse(
+            book: 'John',
+            chapter: 3,
+            verse: 16,
+            text:
+                'For God so loved the world that He gave His only begotten Son, that whoever believes in Him should not perish but have everlasting life.',
+          ),
+          IndexedBibleVerse(
+            book: 'Psalms',
+            chapter: 23,
+            verse: 4,
+            text:
+                'Yea, though I walk through the valley of the shadow of death, I will fear no evil; for You are with me.',
+          ),
+        ]);
 
     test('never auto-projects when Auto-Project is OFF', () {
+      final sampleEngine = createSampleEngine();
       final settings = SettingsController();
       final projected = <String>[];
       final ctrl = LiveScriptureController(
@@ -78,6 +80,7 @@ void main() {
     });
 
     test('auto-projects exact matches >= 90%, respects cooldown and blackout guard', () async {
+      final sampleEngine = createSampleEngine();
       final settings = SettingsController(
         initialSettings: AppSettings.defaults.copyWith(
           scriptureListenerAutoProject: true,
@@ -144,6 +147,7 @@ void main() {
     });
 
     test('gates contextualFollowUp auto-projection behind opt-in setting, cooldown, and blackout', () async {
+      final sampleEngine = createSampleEngine();
       final settings = SettingsController(
         initialSettings: AppSettings.defaults.copyWith(
           scriptureListenerAutoProject: true,
@@ -169,7 +173,7 @@ void main() {
       );
       const chapterRef = ScriptureSuggestion(
         kind: ScriptureMatchKind.chapterReference,
-        reference: 'Romans 8',
+        reference: 'Romans 8:1',
         confidence: 0.85,
         band: ScriptureConfidenceBand.confident,
       );
@@ -258,8 +262,8 @@ void main() {
       for (var i = 0; i < 20; i++) {
         ctrl.handleTranscript(
           i == 5
-              ? 'Revelation will bring faith and dissipate fear'
-              : 'Sermon point number $i about grace and truth',
+              ? 'Revelation will bring faith and dissipate fear.'
+              : 'Sermon point number $i about grace and truth.',
           isFinal: true,
           source: 'parakeet',
           now: base.add(Duration(seconds: i * 5)),
@@ -275,7 +279,10 @@ void main() {
       expect(hits.first.text, contains('dissipate fear'));
 
       final notes = ctrl.formatTranscriptForNotes(filterQuery: 'faith fear');
-      expect(notes, '[10:00:25] Revelation will bring faith and dissipate fear');
+      expect(
+        notes,
+        '[10:00:25] Revelation will bring faith and dissipate fear.',
+      );
     });
 
     test('coalesces clipped and overlapped chunks into clean complete sentences', () {
