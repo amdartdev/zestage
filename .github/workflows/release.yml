@@ -82,11 +82,24 @@ jobs:
 
       - name: Static analysis
         if: steps.meta.outputs.should_release == 'true'
-        run: flutter analyze
+        run: flutter analyze lib test
+
+      - name: Analyze & test scripture_listener package
+        if: steps.meta.outputs.should_release == 'true'
+        working-directory: packages/scripture_listener
+        run: |
+          dart pub get
+          dart analyze
+          dart test
 
       - name: Smoke test core suites
         if: steps.meta.outputs.should_release == 'true'
-        run: flutter test test/licensing_test.dart test/windows_global_hotkeys_test.dart test/markdown_text_output_test.dart test/app_update_test.dart test/contextual_save_scope_test.dart
+        run: flutter test test/licensing_test.dart test/windows_global_hotkeys_test.dart test/markdown_text_output_test.dart test/app_update_test.dart test/contextual_save_scope_test.dart test/live_scripture_listener_test.dart
+
+      - name: Build Rust Scripture Listener native library
+        if: steps.meta.outputs.should_release == 'true'
+        working-directory: packages/scripture_listener/native
+        run: cargo build --release
 
       - name: Build Windows release installer & portable ZIP
         if: steps.meta.outputs.should_release == 'true'
