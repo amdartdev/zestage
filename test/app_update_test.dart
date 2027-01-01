@@ -113,6 +113,8 @@ void main() {
       );
       expect(installedScript, contains('/SILENT'));
       expect(installedScript, contains('4242'));
+      expect(installedScript, contains('Get-Process -Id'));
+      expect(installedScript, contains('-WindowStyle Hidden'));
 
       final portableScript = AppUpdateService.buildWindowsUpdateScript(
         pid: 4242,

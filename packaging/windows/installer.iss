@@ -3,7 +3,7 @@
 
 #define MyAppName "Zestage"
 #ifndef MyAppVersion
-#define MyAppVersion "1.1.3"
+#define MyAppVersion "1.2.0"
 #endif
 #define MyAppPublisher "Zestage Open Source Project"
 #define MyAppURL "https://github.com/vidpsalm/vidpsalm"

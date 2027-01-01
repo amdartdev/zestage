@@ -31,6 +31,9 @@ class BroadcastHeaderBar extends StatelessWidget {
     required this.onToggleProjector,
     required this.onToggleNdi,
     required this.onToggleObs,
+    this.scriptureListenerOpen = false,
+    this.scriptureListenerActive = false,
+    this.onToggleScriptureListener,
     required this.onTriggerPanic,
     required this.onThemeChanged,
   });
@@ -50,6 +53,9 @@ class BroadcastHeaderBar extends StatelessWidget {
   final VoidCallback onToggleProjector;
   final VoidCallback onToggleNdi;
   final VoidCallback onToggleObs;
+  final bool scriptureListenerOpen;
+  final bool scriptureListenerActive;
+  final VoidCallback? onToggleScriptureListener;
   final ValueChanged<StudioAction> onTriggerPanic;
   final ValueChanged<String> onThemeChanged;
 
@@ -157,6 +163,19 @@ class BroadcastHeaderBar extends StatelessWidget {
                 onPressed: onToggleObs,
               ),
             ),
+            if (onToggleScriptureListener != null)
+              Semantics(
+                toggled: scriptureListenerOpen || scriptureListenerActive,
+                child: StudioTallyButton(
+                  key: const ValueKey('header-listen-toggle'),
+                  label: scriptureListenerActive ? 'Listening' : 'Listen',
+                  active: scriptureListenerActive || scriptureListenerOpen,
+                  tone: scriptureListenerActive
+                      ? StudioTallyTone.live
+                      : StudioTallyTone.telemetry,
+                  onPressed: onToggleScriptureListener!,
+                ),
+              ),
           ],
         ),
       ),

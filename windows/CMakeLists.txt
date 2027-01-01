@@ -93,6 +93,14 @@ install(DIRECTORY "${NATIVE_ASSETS_DIR}"
    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
    COMPONENT Runtime)
 
+# Bundle Rust Scripture Listener native audio capture library when built.
+set(SCRIPTURE_LISTENER_DLL "${CMAKE_CURRENT_SOURCE_DIR}/../packages/scripture_listener/native/target/release/scripture_listener_native.dll")
+if(EXISTS "${SCRIPTURE_LISTENER_DLL}")
+  install(FILES "${SCRIPTURE_LISTENER_DLL}"
+    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+    COMPONENT Runtime)
+endif()
+
 # Fully re-copy the assets directory on each build to avoid having stale files
 # from a previous install.
 set(FLUTTER_ASSET_DIR_NAME "flutter_assets")

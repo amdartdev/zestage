@@ -29,7 +29,14 @@ jobs:
         run: flutter pub get
 
       - name: Static analysis
-        run: flutter analyze
+        run: flutter analyze lib test
+
+      - name: Analyze & test scripture_listener package
+        working-directory: packages/scripture_listener
+        run: |
+          dart pub get
+          dart analyze
+          dart test
 
       - name: Core smoke tests
-        run: flutter test test/licensing_test.dart test/windows_global_hotkeys_test.dart test/markdown_text_output_test.dart test/app_update_test.dart test/contextual_save_scope_test.dart
+        run: flutter test test/licensing_test.dart test/windows_global_hotkeys_test.dart test/markdown_text_output_test.dart test/app_update_test.dart test/contextual_save_scope_test.dart test/live_scripture_listener_test.dart

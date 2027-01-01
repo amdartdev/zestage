@@ -76,6 +76,37 @@ class AppSettings {
   final List<SongbookFeedSource> customSongbookFeeds;
   final Map<String, String> installedSongbookCatalogVersions;
 
+  // Live Transcription & AI Scripture Listener
+  /// Recognition engine mode: `'parakeet'` (default local), `'auto'` (Deepgram
+  /// + automatic local failover), `'deepgram'`, `'zipformer'`, `'whisper'`.
+  final String asrEngineMode;
+
+  /// ID of the default local speech model (used in local mode AND as the
+  /// automatic failover target when using Deepgram hybrid mode).
+  final String defaultLocalSpeechModelId;
+
+  /// Optional Deepgram API key for cloud / hybrid failover transcription.
+  final String? deepgramApiKey;
+
+  /// Whether detected scriptures should auto-project to Live (default: false —
+  /// never auto-project unless explicitly enabled by the operator).
+  final bool scriptureListenerAutoProject;
+
+  /// Minimum confidence required before a match auto-projects (0.60..1.00,
+  /// default: 0.90 = 90%).
+  final double scriptureListenerAutoProjectConfidence;
+
+  /// Whether contextual follow-up verses (e.g. "verse 16", "next verse")
+  /// within the currently active passage should auto-project when Auto-Project
+  /// is enabled (default: false).
+  final bool scriptureListenerAutoProjectFollowUps;
+
+  /// Last selected audio device name for Live Scripture Listener (`null` = system default).
+  final String? scriptureListenerDeviceName;
+
+  /// Whether to capture Windows system audio (WASAPI Process Loopback) instead of mic.
+  final bool scriptureListenerUseLoopback;
+
   const AppSettings({
     this.churchName = 'Grace Sanctuary',
     this.operatorName = 'Media Team',
@@ -122,6 +153,14 @@ class AppSettings {
     this.stageDisplayId,
     this.customSongbookFeeds = const [],
     this.installedSongbookCatalogVersions = const {},
+    this.asrEngineMode = 'parakeet',
+    this.defaultLocalSpeechModelId = 'parakeet-tdt-0.6b-v2-int8',
+    this.deepgramApiKey,
+    this.scriptureListenerAutoProject = false,
+    this.scriptureListenerAutoProjectConfidence = 0.90,
+    this.scriptureListenerAutoProjectFollowUps = false,
+    this.scriptureListenerDeviceName,
+    this.scriptureListenerUseLoopback = false,
   });
 
   static const AppSettings defaults = AppSettings();
@@ -260,6 +299,16 @@ class AppSettings {
     bool clearCustomShortcuts = false,
     List<SongbookFeedSource>? customSongbookFeeds,
     Map<String, String>? installedSongbookCatalogVersions,
+    String? asrEngineMode,
+    String? defaultLocalSpeechModelId,
+    String? deepgramApiKey,
+    bool clearDeepgramApiKey = false,
+    bool? scriptureListenerAutoProject,
+    double? scriptureListenerAutoProjectConfidence,
+    bool? scriptureListenerAutoProjectFollowUps,
+    String? scriptureListenerDeviceName,
+    bool clearScriptureListenerDeviceName = false,
+    bool? scriptureListenerUseLoopback,
   }) {
     return AppSettings(
       churchName: churchName ?? this.churchName,
@@ -337,6 +386,26 @@ class AppSettings {
       installedSongbookCatalogVersions: installedSongbookCatalogVersions != null
           ? Map.unmodifiable(installedSongbookCatalogVersions)
           : this.installedSongbookCatalogVersions,
+      asrEngineMode: asrEngineMode ?? this.asrEngineMode,
+      defaultLocalSpeechModelId:
+          defaultLocalSpeechModelId ?? this.defaultLocalSpeechModelId,
+      deepgramApiKey: clearDeepgramApiKey
+          ? null
+          : (deepgramApiKey ?? this.deepgramApiKey),
+      scriptureListenerAutoProject:
+          scriptureListenerAutoProject ?? this.scriptureListenerAutoProject,
+      scriptureListenerAutoProjectConfidence:
+          (scriptureListenerAutoProjectConfidence ??
+                  this.scriptureListenerAutoProjectConfidence)
+              .clamp(0.60, 1.00),
+      scriptureListenerAutoProjectFollowUps:
+          scriptureListenerAutoProjectFollowUps ??
+          this.scriptureListenerAutoProjectFollowUps,
+      scriptureListenerDeviceName: clearScriptureListenerDeviceName
+          ? null
+          : (scriptureListenerDeviceName ?? this.scriptureListenerDeviceName),
+      scriptureListenerUseLoopback:
+          scriptureListenerUseLoopback ?? this.scriptureListenerUseLoopback,
     );
   }
 
@@ -390,6 +459,18 @@ class AppSettings {
       'customShortcutsJson': customShortcutsJson,
       'customSongbookFeeds': customSongbookFeeds.map((f) => f.toJson()).toList(),
       'installedSongbookCatalogVersions': installedSongbookCatalogVersions,
+      'asrEngineMode': asrEngineMode,
+      'defaultLocalSpeechModelId': defaultLocalSpeechModelId,
+      if (deepgramApiKey != null && deepgramApiKey!.isNotEmpty)
+        'deepgramApiKey': deepgramApiKey,
+      'scriptureListenerAutoProject': scriptureListenerAutoProject,
+      'scriptureListenerAutoProjectConfidence':
+          scriptureListenerAutoProjectConfidence,
+      'scriptureListenerAutoProjectFollowUps':
+          scriptureListenerAutoProjectFollowUps,
+      if (scriptureListenerDeviceName != null)
+        'scriptureListenerDeviceName': scriptureListenerDeviceName,
+      'scriptureListenerUseLoopback': scriptureListenerUseLoopback,
     };
   }
 
@@ -473,6 +554,24 @@ class AppSettings {
                 const {})
             .map((k, v) => MapEntry(k, v.toString())),
       ),
+      asrEngineMode: json['asrEngineMode'] as String? ?? 'parakeet',
+      defaultLocalSpeechModelId:
+          json['defaultLocalSpeechModelId'] as String? ??
+          'parakeet-tdt-0.6b-v2-int8',
+      deepgramApiKey: json['deepgramApiKey'] as String?,
+      scriptureListenerAutoProject:
+          json['scriptureListenerAutoProject'] as bool? ?? false,
+      scriptureListenerAutoProjectConfidence:
+          ((json['scriptureListenerAutoProjectConfidence'] as num?)
+                      ?.toDouble() ??
+                  0.90)
+              .clamp(0.60, 1.00),
+      scriptureListenerAutoProjectFollowUps:
+          json['scriptureListenerAutoProjectFollowUps'] as bool? ?? false,
+      scriptureListenerDeviceName:
+          json['scriptureListenerDeviceName'] as String?,
+      scriptureListenerUseLoopback:
+          json['scriptureListenerUseLoopback'] as bool? ?? false,
     );
   }
 
