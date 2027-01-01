@@ -11,6 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.2.0+18] - 2027-01-01
+
+### Added
+- **Live Scripture Listener & Real-Time Sermon Transcription (`packages/scripture_listener/`, `lib/core/scripture_listener/`)**:
+  - **Zero-Drop Rust Audio Capture (`scripture_listener_native.dll`)**: Lock-free SPSC ring buffer, streaming 48 kHz → 16 kHz resampler, 80 Hz high-pass filter, soft clip-guard, 2.5s VAD segmenter with 500ms overlap, microphone selection, and Windows 10/11 Process Loopback (`VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK`) to capture browser/livestream audio even on Intel SST / Synaptics ISST hardware.
+  - **Local & Hybrid Speech Recognition**: Default local **NVIDIA Parakeet-TDT-0.6B-v2 (INT8)** via `sherpa-onnx` running off the UI thread in a background Dart isolate (`0.24x–0.37x` CPU RTF), optional streaming Zipformer EN, on-demand **SpeechModelManager** (keeps core Windows installer ≤ 30 MB), and **Hybrid Deepgram Nova-3 + Automatic Local Failover**.
+  - **Preacher-Natural Scripture Detection & Single-Slot Chapter Context**: Recognizes exact references, spoken numbers/ordinals, natural preaching bridge phrases (`"the book of John chapter 3 from verse 12"`), single-chapter books (`"Jude verse 24"`), reversed references, gapped interjections (`"Alright 2 Kings 3 pardon me verse 27"`), bare `<Book> <Chapter>` announcements (emitting an 85% match of verse 1 into a single-slot active chapter context), contextual follow-ups (`"verse 27"`, `"the next verse"`), and indirect Bible quote matching across all 31,102 verses.
+  - **Operator Studio Integration**: Dockable **Live Scripture** panel toggled from the header bar with live audio meter, connected audio source picker, **TranscriptStitcher** seam healing, full open-session searchable transcript history with 1-click timestamped copy for sermon notes, confidence-gated **Auto-Project** (default OFF, 90% base threshold, opt-in follow-up auto-project, 3s cooldown, blackout guard), and full-chapter loading into the Cue Deck & Bible Library on Preview / Go Live.
+- **CI & Release Native Build Automation**:
+  - Updated `.github/workflows/release.yml` to compile `scripture_listener_native.dll` via `cargo build --release` before packaging Windows releases, and added `packages/scripture_listener` static analysis & unit tests to `.github/workflows/ci.yml` and `.github/workflows/release.yml`.
+
+---
+
 ## [1.1.4+17] - 2026-12-28
 
 ### Fixed
